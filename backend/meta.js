@@ -21,21 +21,51 @@ function extractIncoming(body) {
   return { from: msg.from, text, id: msg.id };
 }
 
-/** Send a plain text message via the Graph API. */
+// The engine formats menus as numbered text. For the dedicated Clickable Menu
+// block, convert that exact format into WhatsApp Cloud API reply buttons when it
+// meets Meta's limits (maximum 3 buttons, 20 chars per title). Other menu blocks
+// and unsupported sizes remain readable numbered text.
+function parseReplyButtons(text) {
+  const raw = String(text || "");
+  if (raw.startsWith("\u2063MENU:")) {
+    try {
+      const menu = JSON.parse(raw.slice("\u2063MENU:".length));
+      const options = (menu.options || []).map((x) => String(x));
+      const body = String(menu.prompt || "Choose an option");
+      if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20) || !body || body.length > 1024) return null;
+      return { body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+    } catch { return null; }
+  }
+  // Backwards compatibility for older exported flows that used the original marker.
+  if (!raw.startsWith("\u2063")) return null;
+  const cleanText = raw.slice(1);
+  const m = /^([\s\S]*?)\n+((?:\s*\d+\.\s.+\n?)+)\s*Reply with a number\.?\s*$/i.exec(cleanText);
+  if (!m) return null;
+  const options = m[2].split(/\n/).map((line) => line.replace(/^\s*\d+\.\s*/, "").trim()).filter(Boolean);
+  if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20)) return null;
+  const body = m[1].trim();
+  if (!body || body.length > 1024) return null;
+  return { body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+}
+
+/** Send text, or native tappable reply buttons when a Clickable Menu fits. */
 async function sendText(creds, to, text) {
   const url = `${GRAPH_API_BASE}/${creds.phoneNumberId}/messages`;
+  const menu = parseReplyButtons(text);
+  const payload = menu ? {
+    messaging_product: "whatsapp", to, type: "interactive",
+    interactive: { type: "button", body: { text: menu.body }, action: { buttons: menu.buttons } },
+  } : {
+    messaging_product: "whatsapp", to, type: "text",
+      text: { body: text },
+  };
   const res = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${creds.accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      messaging_product: "whatsapp",
-      to,
-      type: "text",
-      text: { body: text },
-    }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
@@ -65,4 +95,4 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
-module.exports = { extractIncoming, sendText, sendMedia, GRAPH_API_BASE };
+module.exports = { extractIncoming, sendText, sendMedia, parseReplyButtons, GRAPH_API_BASE };

@@ -7,7 +7,7 @@
 // ============================================================
 
 const ALLOWED_TYPES = new Set([
-  "welcome", "menu", "faq", "collect", "goodbye", "text", "quick_reply", "link", "image",
+  "welcome", "menu", "clickable_menu", "faq", "collect", "goodbye", "text", "quick_reply", "link", "image",
   "coupon", "product_card", "catalog", "product_search", "order_status", "tracking_link",
   "appointment", "booking_confirm", "lead_qualify", "collect_email", "collect_phone",
   "collect_address", "csat", "feedback", "language", "business_hours", "human_handoff",
@@ -21,7 +21,7 @@ const STEP_KINDS = new Set(["say", "ask", "set", "api", "ai", "choice"]);
 const CATALOG = `
 welcome{message} — entry point, exactly ONE per flow, cannot receive edges
 text{message} · goodbye{message} (ends conversation, 0 outputs) · human_handoff{message}
-menu{prompt,options[2-6]} · quick_reply{prompt,options} · lead_qualify{prompt,options} · language{prompt,options} — one output port per option
+menu{prompt,options[2-6]} · clickable_menu{prompt,options[1-3], short button labels} · quick_reply{prompt,options} · lead_qualify{prompt,options} · language{prompt,options} — one output port per option
 faq{pairs:[{k:"keyword",a:"answer"}]} — keyword Q&A loop, customer types 0 to continue (1 output)
 collect{question,field} · collect_email{question} · collect_phone{question} · collect_address{question} · collect_number{question,field,ack} — save reply as {field}
 order_status{question,ack} (saves {orderId}) · tracking_link{question,baseUrl,ack} (saves {trackingId}) · appointment{question,ack} (saves {appointmentTime}) · feedback{question,ack} (saves {feedback})

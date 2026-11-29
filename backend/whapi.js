@@ -12,15 +12,20 @@ function cleanBase(apiUrl) {
 }
 
 function extractText(msg) {
+  const buttonTitle = msg?.reply?.buttons_reply?.title;
+  const buttonId = msg?.reply?.buttons_reply?.id;
+  const buttonSelection = buttonTitle || (String(buttonId || "").match(/clickable_menu_(\d+)/)?.[1] || buttonId) || "";
   return (
-    msg?.text?.body ??
-    msg?.link_preview?.body ??
-    msg?.reply?.buttons_reply?.title ??
-    msg?.reply?.list_reply?.title ??
-    msg?.interactive?.body ??
-    msg?.document?.caption ??
-    msg?.image?.caption ??
-    msg?.video?.caption ??
+    msg?.text?.body ||
+    msg?.link_preview?.body ||
+    buttonSelection ||
+    msg?.reply?.list_reply?.title ||
+    msg?.interactive?.button_reply?.title ||
+    msg?.interactive?.list_reply?.title ||
+    msg?.interactive?.body ||
+    msg?.document?.caption ||
+    msg?.image?.caption ||
+    msg?.video?.caption ||
     ""
   );
 }
@@ -35,6 +40,29 @@ function extractIncoming(body) {
 }
 
 /** Send a plain text message via Whapi.cloud. */
+async function sendInteractiveMenu(creds, to, menu) {
+  const options = (menu.options || []).filter((x) => String(x).trim());
+  if (!options.length || options.length > 3 || options.some((x) => String(x).length > 20)) {
+    return sendText(creds, to, `${menu.prompt}\n\n${(menu.options || []).map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`);
+  }
+  const url = `${cleanBase(creds.apiUrl)}/messages/interactive`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      to,
+      type: "button",
+      body: { text: String(menu.prompt || "Choose an option").slice(0, 1024) },
+      action: { buttons: options.map((title, i) => ({ type: "quick_reply", title, id: `clickable_menu_${i + 1}` })) },
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Whapi interactive ${res.status}: ${detail.slice(0, 300)}`);
+  }
+  return res.json();
+}
+
 async function sendText(creds, to, text) {
   const url = `${cleanBase(creds.apiUrl)}/messages/text`;
   const res = await fetch(url, {
@@ -52,4 +80,4 @@ async function sendText(creds, to, text) {
   return res.json();
 }
 
-module.exports = { extractIncoming, sendText, WHAPI_API_BASE };
+module.exports = { extractIncoming, sendText, sendInteractiveMenu, WHAPI_API_BASE };

@@ -214,3 +214,15 @@ flowbot/
   Green API, or Whapi.cloud — all standalone and needing only `express`.
 - Twilio replies use TwiML; Meta, Green API, and Whapi.cloud receive JSON
   webhooks and send replies through their REST APIs.
+
+## Clickable Menu block
+
+The **Clickable Menu** block sends native WhatsApp reply buttons on supported providers:
+
+- **Meta Cloud API:** native interactive reply buttons (up to 3 short labels).
+- **Whapi.cloud:** `/messages/interactive` quick-reply buttons (up to 3).
+- **Green API:** `sendInteractiveButtonsReply` (up to 3; Green API currently documents this endpoint as beta).
+- **Whinta:** native reply-button payloads (up to 3 short labels).
+- **Twilio:** add a Twilio WhatsApp `twilio/quick-reply` Content Template SID to the Clickable Menu block. The template's button labels/order must match the block options; use `{{1}}` in the template body for the prompt. Without a Content SID, the bot safely falls back to a numbered text menu.
+
+When a provider rejects an interactive menu or its option limits are exceeded, FlowBot falls back to a numbered text menu so the conversation can continue.
