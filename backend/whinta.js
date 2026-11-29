@@ -101,7 +101,18 @@ function extractIncoming(body) {
 // fits, send it as tappable buttons instead of a numbered list. The tapped
 // button's title comes back as the reply, which the menu matches by option text.
 function parseMenuButtons(text) {
-  const m = /^([\s\S]*?)\n+((?:\s*\d+\.\s.+\n?)+)\s*Reply with a number\.?\s*$/i.exec(text || "");
+  const raw = String(text || "");
+  if (raw.startsWith("\u2063MENU:")) {
+    try {
+      const menu = JSON.parse(raw.slice("\u2063MENU:".length));
+      const options = (menu.options || []).map(String);
+      if (!options.length || options.length > 3 || options.some((o) => o.length > 20)) return null;
+      return { prompt: String(menu.prompt || "Choose an option"), buttons: options.map((title, i) => ({ id: `clickable_menu_${i + 1}`, title })) };
+    } catch { return null; }
+  }
+  if (!raw.startsWith("\u2063")) return null;
+  const cleanText = raw.slice(1);
+  const m = /^([\s\S]*?)\n+((?:\s*\d+\.\s.+\n?)+)\s*Reply with a number\.?\s*$/i.exec(cleanText);
   if (!m) return null;
   const prompt = m[1].trim();
   const options = m[2]
