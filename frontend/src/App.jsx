@@ -201,6 +201,11 @@ const NODE_TYPES = {
     desc: "Marks handoff and tells the user a person will take over.",
     defaults: () => ({ message: "I am connecting you to a human teammate. Please wait." }),
   },
+  human_handoff_resolver: {
+    label: "Human Handover (Resolver)", icon: "🧑‍💼", color: "#FB7185",
+    desc: "Pauses this customer’s bot, notifies the configured resolver on WhatsApp with a numeric ticket ID, and resumes only when that resolver sends #TICKET_ID to this bot number. The command is intercepted before the bot engine and never receives a reply.",
+    defaults: () => ({ resolverName: "Support Agent", countryCode: "+91", phone: "", message: "Your query has been handed over to a human agent. Please wait." }),
+  },
   tag_customer: {
     label: "Tag Customer", icon: "🏷️", color: "#FB923C",
     desc: "Adds a lightweight tag to session variables.",
@@ -2198,6 +2203,16 @@ function Builder({ user, onAuthed, onLogout }) {
                       onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
                   </Field>
                 )}
+
+                {selNode.type === "human_handoff_resolver" && (<>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 12, padding: 10, background: "#fff7ed", borderRadius: 8 }}>
+                    On handover, FlowBot pauses this customer’s bot and sends the resolver a WhatsApp ticket notification. To resolve, the resolver sends <b>#TICKET_ID</b> (for example <b>#12345</b>) to this bot’s WhatsApp number. The command is private, is not passed to the flow engine, and gets no bot reply. Only this configured resolver can resolve tickets created by this block.
+                  </div>
+                  <Field label="Resolver Name"><input style={S.input} value={selNode.config.resolverName || ""} onChange={(e) => updateConfig(selNode.id, { resolverName: e.target.value })} /></Field>
+                  <Field label="Country Code"><input style={S.input} placeholder="+91" value={selNode.config.countryCode || "+91"} onChange={(e) => updateConfig(selNode.id, { countryCode: e.target.value.replace(/[^+\d]/g, "") })} /></Field>
+                  <Field label="Resolver WhatsApp Number"><input style={S.input} placeholder="9876543210" value={selNode.config.phone || ""} onChange={(e) => updateConfig(selNode.id, { phone: e.target.value.replace(/\D/g, "") })} /></Field>
+                  <Field label="Customer Handover Message"><textarea style={S.textarea} rows={3} value={selNode.config.message || ""} onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} /></Field>
+                </>)}
 
                 {selNode.type === "collect" && (<>
                   <Field label="Question to ask">
