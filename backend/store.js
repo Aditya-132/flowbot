@@ -171,6 +171,11 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Resumable sending: recipient snapshot, progress cursor, heartbeat (for stuck-run recovery), last error.
+  await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS recipients JSONB;`);
+  await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS processed INT NOT NULL DEFAULT 0;`);
+  await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();`);
+  await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS last_error TEXT;`);
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -548,35 +553,52 @@ module.exports = {
 
   createBroadcast: async (b) => {
     const { rows } = await pool.query(
-      `INSERT INTO broadcasts (id, bot_id, message, total) VALUES ($1, $2, $3, $4) RETURNING *`,
-      [b.id, b.botId, b.message, b.total]
+      `INSERT INTO broadcasts (id, bot_id, message, total, recipients) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [b.id, b.botId, b.message, b.total, JSON.stringify(b.recipients || [])]
     );
     return rows[0];
   },
 
   listBroadcasts: async (botId, limit = 20) => {
     const { rows } = await pool.query(
-      `SELECT id, message, status, total, sent_count, fail_count, created_at
+      `SELECT id, message, status, total, sent_count, fail_count, last_error, created_at
        FROM broadcasts WHERE bot_id = $1 ORDER BY created_at DESC LIMIT $2`,
       [botId, limit]
     );
     return rows;
   },
 
-  // claim due broadcasts atomically so overlapping ticks never double-send
+  // Claim due broadcasts atomically so overlapping ticks never double-send. Also re-claims
+  // broadcasts stuck in 'sending' whose heartbeat went stale (process killed/timed out mid-send).
   claimDueBroadcasts: async () => {
     const { rows } = await pool.query(
-      `UPDATE broadcasts SET status = 'sending' WHERE id IN (
-         SELECT id FROM broadcasts WHERE status = 'queued' AND send_at <= now() LIMIT 3
+      `UPDATE broadcasts SET status = 'sending', updated_at = now() WHERE id IN (
+         SELECT id FROM broadcasts
+         WHERE (status = 'queued' AND send_at <= now())
+            OR (status = 'sending' AND updated_at < now() - interval '2 minutes')
+         ORDER BY created_at LIMIT 3
+         FOR UPDATE SKIP LOCKED
        ) RETURNING *`
     );
     return rows;
   },
 
-  finishBroadcast: async (id, { status, sent, failed }) => {
+  // heartbeat + progress; saved often so a killed run can resume from "processed"
+  progressBroadcast: async (id, { processed, sent, failed, error }) => {
     await pool.query(
-      `UPDATE broadcasts SET status = $2, sent_count = $3, fail_count = $4 WHERE id = $1`,
-      [id, status, sent, failed]
+      `UPDATE broadcasts SET processed = $2, sent_count = $3, fail_count = $4,
+         last_error = COALESCE($5, last_error), updated_at = now() WHERE id = $1`,
+      [id, processed, sent, failed, error || null]
+    );
+  },
+
+  // status: done | failed | queued (queued = out of time budget, resume on next run)
+  finishBroadcast: async (id, { status, sent, failed, processed, error }) => {
+    await pool.query(
+      `UPDATE broadcasts SET status = $2, sent_count = $3, fail_count = $4,
+         processed = COALESCE($5, processed), last_error = COALESCE($6, last_error), updated_at = now()
+       WHERE id = $1`,
+      [id, status, sent, failed, processed ?? null, error || null]
     );
   },
 

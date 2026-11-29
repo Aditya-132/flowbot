@@ -1864,6 +1864,14 @@ function Builder({ user, onAuthed, onLogout }) {
                         </span>
                       </div>
                       <div style={{ color: "#334155", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.message}</div>
+                      {(b.status === "failed" || b.fail_count > 0) && (
+                        <div style={{ marginTop: 6, padding: "6px 9px", borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: 11.5, lineHeight: 1.45 }}>
+                          {b.last_error && <div style={{ wordBreak: "break-word" }}>Error: {b.last_error}</div>}
+                          <div style={{ fontWeight: 700 }}>
+                            Contact <a href="tel:+919949269933" style={{ color: "inherit" }}>+91 9949269933</a> for fix
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
