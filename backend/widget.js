@@ -39,6 +39,7 @@ const NODE_META = {
   language: ["Language Router", "#2dd4bf"],
   business_hours: ["Business Hours", "#fbbf24"],
   human_handoff: ["Human Handoff", "#f87171"],
+  human_handoff_resolver: ["Human Handover (Resolver)", "#fb7185"],
   tag_customer: ["Tag Customer", "#94a3b8"],
   set_variable: ["Set Variable", "#cbd5e1"],
   condition: ["Condition", "#818cf8"],
