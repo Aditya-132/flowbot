@@ -687,35 +687,62 @@ app.post("/api/flows/:id/broadcasts", wrap(async (req, res) => {
   if (!f.active) return res.status(400).json({ error: "activate your bot on a WhatsApp provider first" });
   const contacts = await store.broadcastContacts(f.id, f.provider);
   if (!contacts.length) return res.status(400).json({ error: "no contacts yet — people who message your bot become reachable" });
-  const b = await store.createBroadcast({ id: crypto.randomBytes(6).toString("hex"), botId: f.id, message, total: contacts.length });
+  const b = await store.createBroadcast({ id: crypto.randomBytes(6).toString("hex"), botId: f.id, message, total: contacts.length, recipients: contacts });
+  // Start sending right away instead of waiting for the next timer/cron tick. On a persistent host
+  // this runs in the background; on serverless the work must finish before we respond, so it is
+  // time-boxed and the remainder is picked up by the next cron hit.
+  if (process.env.VERCEL) await processBroadcasts(25000).catch((e) => console.error("broadcast kick failed:", e.message));
+  else processBroadcasts().catch((e) => console.error("broadcast kick failed:", e.message));
   res.status(201).json(b);
 }));
 
 // scheduler: pick up queued broadcasts and send with a gentle pace so
-// provider rate limits stay comfortable
-async function processBroadcasts() {
-  const due = await store.claimDueBroadcasts();
-  for (const b of due) {
-    let sent = 0, failed = 0;
-    try {
-      const f = await store.get(b.bot_id);
-      if (!f || !f.active) throw new Error("bot inactive");
-      const contacts = await store.broadcastContacts(f.id, f.provider);
-      for (const to of contacts) {
-        try {
-          await sendToCustomer(f, f.provider, to, b.message);
-          store.logChatMessages(f.id, `${f.id}|${to}`, f.provider, [["agent", b.message]]).catch(() => {});
-          sent++;
-        } catch {
-          failed++;
+// provider rate limits stay comfortable. Resumable: progress is saved as it goes, and if the
+// time budget runs out (serverless) the broadcast goes back to 'queued' to continue next run.
+let broadcastsRunning = false;
+async function processBroadcasts(budgetMs = process.env.VERCEL ? 45000 : Infinity) {
+  if (broadcastsRunning) return; // one drain per process at a time
+  broadcastsRunning = true;
+  const startedAt = Date.now();
+  const CHUNK = 5; // send a few in parallel, then pause
+  try {
+    const due = await store.claimDueBroadcasts();
+    for (const b of due) {
+      let sent = b.sent_count || 0, failed = b.fail_count || 0, processed = b.processed || 0, lastError = null;
+      try {
+        const f = await store.get(b.bot_id);
+        if (!f || !f.active) throw new Error("bot inactive");
+        const contacts = Array.isArray(b.recipients) && b.recipients.length ? b.recipients : await store.broadcastContacts(f.id, f.provider);
+        while (processed < contacts.length) {
+          if (Date.now() - startedAt > budgetMs) break;
+          const chunk = contacts.slice(processed, processed + CHUNK);
+          const results = await Promise.allSettled(chunk.map((to) => sendToCustomer(f, f.provider, to, b.message)));
+          results.forEach((r, i) => {
+            if (r.status === "fulfilled") {
+              sent++;
+              store.logChatMessages(f.id, `${f.id}|${chunk[i]}`, f.provider, [["agent", b.message]]).catch(() => {});
+            } else {
+              failed++;
+              lastError = String(r.reason?.message || r.reason).slice(0, 300);
+              console.error(`broadcast ${b.id} send to ${chunk[i]} failed:`, lastError);
+            }
+          });
+          processed += chunk.length;
+          await store.progressBroadcast(b.id, { processed, sent, failed, error: lastError });
+          await new Promise((r) => setTimeout(r, 300));
         }
-        await new Promise((r) => setTimeout(r, 300));
+        const finished = processed >= contacts.length;
+        await store.finishBroadcast(b.id, {
+          status: finished ? (failed && !sent ? "failed" : "done") : "queued",
+          sent, failed, processed, error: lastError,
+        });
+      } catch (e) {
+        console.error(`broadcast ${b.id} failed:`, e.message);
+        await store.finishBroadcast(b.id, { status: "failed", sent, failed, processed, error: e.message.slice(0, 300) }).catch(() => {});
       }
-      await store.finishBroadcast(b.id, { status: failed && !sent ? "failed" : "done", sent, failed });
-    } catch (e) {
-      console.error(`broadcast ${b.id} failed:`, e.message);
-      await store.finishBroadcast(b.id, { status: "failed", sent, failed }).catch(() => {});
     }
+  } finally {
+    broadcastsRunning = false;
   }
 }
 // A persistent host drains the broadcast queue on a 15s timer. Serverless has
