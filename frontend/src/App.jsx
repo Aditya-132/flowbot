@@ -56,6 +56,12 @@ const NODE_TYPES = {
     defaults: () => ({ prompt: "How can I help you today?", options: ["Browse products", "Order status", "Talk to a human"] }),
     outputs: (c) => (c.options || []).length,
   },
+  clickable_menu: {
+    label: "Clickable Menu", icon: "🖱️", color: "#14B8A6",
+    desc: "Sends tappable WhatsApp reply buttons (up to 3 short options). Each button branches to another block.",
+    defaults: () => ({ prompt: "How can I help you today?", options: ["Book appointment", "Our services", "Talk to staff"] }),
+    outputs: (c) => (c.options || []).length,
+  },
   faq: {
     label: "FAQ Auto-Reply", icon: "💬", color: "#4EA8DE",
     desc: "Keyword → answer table. Replies when a keyword matches.",
@@ -327,7 +333,7 @@ const NODE_TYPES = {
   },
 };
 
-const menuLikeTypes = new Set(["menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
+const menuLikeTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 const branchLabels = {
   condition: ["true", "false"],
   business_hours: ["open", "closed"],
@@ -469,11 +475,10 @@ function runFlowDoctor(nodes, edges) {
     }
     // WhatsApp only turns a menu into tappable buttons when it has <=3 options
     // each <=20 chars — longer text silently falls back to a numbered list.
-    if (menuLikeTypes.has(n.type) && n.type !== "interactive_list") {
+    if (n.type === "clickable_menu") {
       const opts = n.config?.options || [];
-      if (opts.length && opts.length <= 3 && opts.some((o) => String(o).length > 20)) {
-        issues.push({ severity: "info", nodeId: n.id, message: `"${typeInfo(n).label}" has an option over 20 characters — WhatsApp can't show it as a tappable button, so it'll fall back to a numbered list.` });
-      }
+      if (opts.length > 3) issues.push({ severity: "warn", nodeId: n.id, message: `"Clickable Menu" has more than 3 options — WhatsApp reply buttons support up to 3, so this menu will fall back to a numbered list.` });
+      if (opts.some((o) => String(o).length > 20)) issues.push({ severity: "warn", nodeId: n.id, message: `"Clickable Menu" has an option over 20 characters — shorten it to keep the WhatsApp button tappable.` });
     }
   }
 
@@ -1214,11 +1219,28 @@ function Builder({ user, onAuthed, onLogout }) {
     setChat((c) => [...c, { side: "me", text }]);
     try {
       const { replies } = await api.simulate(botId, { from: "simulator", message: text });
-      setChat((c) => [...c, ...replies.map((t) => ({ side: "bot", text: t }))]);
+      setChat((c) => [...c, ...replies.map((t) => {
+        const match = String(t).match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
+        const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
+        const displayText = options ? String(t).replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : t;
+        return { side: "bot", text: displayText, options };
+      })]);
     } catch (e) {
       setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]);
     }
   }
+
+  const chooseSimulatorOption = (option) => {
+    setChat((c) => [...c, { side: "me", text: option }]);
+    api.simulate(botId, { from: "simulator", message: option }).then(({ replies }) => {
+      setChat((c) => [...c, ...replies.map((t) => {
+        const match = String(t).match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
+        const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
+        const displayText = options.length ? String(t).replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : t;
+        return { side: "bot", text: displayText, options };
+      })]);
+    }).catch((e) => setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]));
+  };
 
   const copyCode = () => {
     const ta = document.createElement("textarea");
@@ -2247,6 +2269,16 @@ function Builder({ user, onAuthed, onLogout }) {
                       <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { options: [...(selNode.config.options || []), "New option"] })}>+ Add option</button>
                     )}
                   </Field>
+                  {selNode.type === "clickable_menu" && (<>
+                    <Field label="Twilio Quick Reply Content SID (optional)">
+                      <input style={S.input} placeholder="HXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        value={selNode.config.twilioContentSid || ""}
+                        onChange={(e) => updateConfig(selNode.id, { twilioContentSid: e.target.value.trim() })} />
+                    </Field>
+                    <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5, marginTop: -5, marginBottom: 10 }}>
+                      Twilio only: create and approve a WhatsApp Quick Reply Content Template with the same button labels in the same order. Use {"{{1}}"} in the template body for this block's prompt. Leave blank for numbered-text fallback.
+                    </div>
+                  </>)}
                 </>)}
 
                 {selNode.type === "business_hours" && (<>
@@ -2701,7 +2733,12 @@ function Builder({ user, onAuthed, onLogout }) {
               )}
               {chat.map((m, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: m.side === "me" ? "flex-end" : "flex-start" }}>
-                  <div style={{ ...S.bubble, ...(m.side === "me" ? S.bubbleMe : S.bubbleBot) }}>{m.text}</div>
+                  <div style={{ ...S.bubble, ...(m.side === "me" ? S.bubbleMe : S.bubbleBot) }}>
+                    <div>{m.text}</div>
+                    {m.side === "bot" && m.options?.length > 0 && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
+                      {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
+                    </div>}
+                  </div>
                 </div>
               ))}
               <div ref={chatEndRef} />
