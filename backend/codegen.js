@@ -45,20 +45,48 @@ const FLOW = ${flowJson(flow)};
 ${embeddedEngine()}
 
 const sessions = {};
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const twiml = (msgs) =>
-  '<?xml version="1.0" encoding="UTF-8"?><Response>' +
-  msgs.map(m => "<Message>" + esc(m) + "</Message>").join("") +
-  "</Response>";
+const twiml = () => '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+const withPrefix = (n) => String(n).startsWith("whatsapp:") ? String(n) : "whatsapp:" + n;
+
+function parseClickableMenu(message) {
+  const raw = String(message || "");
+  if (!raw.startsWith("\\u2063MENU:")) return null;
+  try { return JSON.parse(raw.slice("\\u2063MENU:".length)); } catch { return null; }
+}
+
+async function twilioPost(to, fields) {
+  const url = "https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(TWILIO.accountSid) + "/Messages.json";
+  const form = new URLSearchParams({ From: withPrefix(TWILIO.whatsappNumber), To: withPrefix(to), ...fields });
+  const res = await fetch(url, { method: "POST", headers: {
+    Authorization: "Basic " + Buffer.from(TWILIO.accountSid + ":" + TWILIO.authToken).toString("base64"),
+    "Content-Type": "application/x-www-form-urlencoded",
+  }, body: form });
+  if (!res.ok) console.error("Twilio send error", res.status, await res.text().catch(() => ""));
+}
+
+async function sendTwilioText(to, body) { return twilioPost(to, { Body: body }); }
+async function sendTwilioMenu(to, menu) {
+  const options = (menu.options || []).map(String);
+  if (!menu.twilioContentSid || options.length < 1 || options.length > 3 || options.some(x => x.length > 20)) {
+    return sendTwilioText(to, String(menu.prompt || "Choose an option") + "\\n\\n" + options.map((x, i) => (i + 1) + ". " + x).join("\\n") + "\\n\\nReply with a number.");
+  }
+  return twilioPost(to, { ContentSid: menu.twilioContentSid, ContentVariables: JSON.stringify({ "1": String(menu.prompt || "Choose an option") }) });
+}
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
 
 app.post("/whatsapp", async (req, res) => {
   const from = req.body.From || "unknown";
-  const body = req.body.Body || "";
+  const body = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
   const s = sessions[from] || (sessions[from] = { state: null, vars: {} });
-  res.type("text/xml").send(twiml(await handleMessage(FLOW, body, s)));
+  res.type("text/xml").send(twiml());
+  (async () => {
+    for (const reply of await handleMessage(FLOW, body, s)) {
+      const menu = parseClickableMenu(reply);
+      if (menu) await sendTwilioMenu(from, menu); else await sendTwilioText(from, reply);
+    }
+  })().catch((e) => console.error("Twilio webhook failed:", e.message));
 });
 
 app.get("/", (_req, res) => res.send("${title(flow)} is running. Webhook: POST /whatsapp"));
@@ -91,11 +119,37 @@ ${embeddedEngine()}
 
 const sessions = {};
 
+function parseReplyButtons(body) {
+  body = String(body || "");
+  if (body.startsWith("\\u2063MENU:")) {
+    try {
+      const menu = JSON.parse(body.slice("\\u2063MENU:".length));
+      const options = (menu.options || []).map(String);
+      const prompt = String(menu.prompt || "Choose an option");
+      if (options.length < 1 || options.length > 3 || options.some(o => o.length > 20) || !prompt || prompt.length > 1024) return null;
+      return { prompt, buttons: options.map((title, i) => ({ type: "reply", reply: { id: "clickable_menu_" + (i + 1), title } })) };
+    } catch { return null; }
+  }
+  if (!body.startsWith("\\u2063")) return null;
+  body = body.slice(1);
+  const m = /^([\\s\\S]*?)\\n+((?:\\s*\\d+\\.\\s.+\\n?)+)\\s*Reply with a number\\.?\\s*$/i.exec(String(body || ""));
+  if (!m) return null;
+  const options = m[2].split(/\\n/).map((line) => line.replace(/^\\s*\\d+\\.\\s*/, "").trim()).filter(Boolean);
+  if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20)) return null;
+  const prompt = m[1].trim();
+  if (!prompt || prompt.length > 1024) return null;
+  return { prompt, buttons: options.map((title, i) => ({ type: "reply", reply: { id: "clickable_menu_" + (i + 1), title } })) };
+}
+
 async function sendText(to, body) {
+  const menu = parseReplyButtons(body);
+  const payload = menu
+    ? { messaging_product: "whatsapp", to, type: "interactive", interactive: { type: "button", body: { text: menu.prompt }, action: { buttons: menu.buttons } } }
+    : { messaging_product: "whatsapp", to, type: "text", text: { body } };
   const res = await fetch(META.graphBase + "/" + META.phoneNumberId + "/messages", {
     method: "POST",
     headers: { Authorization: "Bearer " + META.accessToken, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body } }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) console.error("Graph API error", res.status, await res.text().catch(() => ""));
 }
@@ -153,13 +207,35 @@ const sessions = {};
 function extractIncoming(body) {
   if (body?.typeWebhook !== "incomingMessageReceived") return null;
   const messageData = body.messageData || {};
+  const buttonReply = messageData.interactiveButtonsReply || messageData.interactiveButtonReply || messageData.buttonsResponseMessageData || messageData.templateButtonReplyMessage || {};
+  const buttonText = buttonReply.selectedDisplayText || buttonReply.selectedButtonText || buttonReply.buttonText;
+  const buttonId = buttonReply.selectedId || buttonReply.selectedButtonId || buttonReply.buttonId;
+  const buttonSelection = buttonText || (String(buttonId || "").match(/clickable_menu_(\d+)/)?.[1] || buttonId) || "";
   const text =
     messageData.textMessageData?.textMessage ??
     messageData.extendedTextMessageData?.text ??
+    buttonSelection ??
     messageData.quotedMessage?.textMessage ??
     "";
   const from = body.senderData?.chatId || body.senderData?.sender || "";
   return from ? { from, text } : null;
+}
+
+function parseClickableMenu(message) {
+  const raw = String(message || "");
+  if (!raw.startsWith("\\u2063MENU:")) return null;
+  try { return JSON.parse(raw.slice("\\u2063MENU:".length)); } catch { return null; }
+}
+
+async function sendInteractiveMenu(chatId, menu) {
+  const options = (menu.options || []).map(String);
+  if (!options.length || options.length > 3 || options.some(x => x.length > 25)) {
+    return sendText(chatId, String(menu.prompt || "Choose an option") + "\\n\\n" + options.map((x, i) => (i + 1) + ". " + x).join("\\n") + "\\n\\nReply with a number.");
+  }
+  const url = GREEN.apiUrl + "/waInstance" + GREEN.idInstance + "/sendInteractiveButtonsReply/" + GREEN.apiTokenInstance;
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chatId, body: menu.prompt || "Choose an option", buttons: options.map((buttonText, i) => ({ buttonId: "clickable_menu_" + (i + 1), buttonText })) }) });
+  if (!res.ok) console.error("Green interactive error", res.status, await res.text().catch(() => ""));
 }
 
 async function sendText(chatId, message) {
@@ -179,7 +255,10 @@ app.post("/webhook", async (req, res) => {
   const incoming = extractIncoming(req.body);
   if (incoming) {
     const s = sessions[incoming.from] || (sessions[incoming.from] = { state: null, vars: {} });
-    for (const reply of await handleMessage(FLOW, incoming.text, s)) await sendText(incoming.from, reply);
+    for (const reply of await handleMessage(FLOW, incoming.text, s)) {
+      const menu = parseClickableMenu(reply);
+      if (menu) await sendInteractiveMenu(incoming.from, menu); else await sendText(incoming.from, reply);
+    }
   }
   res.sendStatus(200);
 });
@@ -217,6 +296,7 @@ function extractText(msg) {
     msg?.text?.body ??
     msg?.link_preview?.body ??
     msg?.reply?.buttons_reply?.title ??
+    msg?.reply?.buttons_reply?.id ??
     msg?.reply?.list_reply?.title ??
     msg?.document?.caption ??
     msg?.image?.caption ??
@@ -230,6 +310,24 @@ function extractIncoming(body) {
   if (!msg) return null;
   const from = msg.chat_id || msg.from || "";
   return from ? { from, text: extractText(msg) } : null;
+}
+
+function parseClickableMenu(message) {
+  const raw = String(message || "");
+  if (!raw.startsWith("\\u2063MENU:")) return null;
+  try { return JSON.parse(raw.slice("\\u2063MENU:".length)); } catch { return null; }
+}
+
+async function sendInteractiveMenu(to, menu) {
+  const options = (menu.options || []).map(String);
+  if (!options.length || options.length > 3 || options.some(x => x.length > 20)) {
+    return sendText(to, String(menu.prompt || "Choose an option") + "\\n\\n" + options.map((x, i) => (i + 1) + ". " + x).join("\\n") + "\\n\\nReply with a number.");
+  }
+  const res = await fetch(WHAPI.apiUrl + "/messages/interactive", {
+    method: "POST", headers: { Authorization: "Bearer " + WHAPI.token, "Content-Type": "application/json" },
+    body: JSON.stringify({ to, type: "button", body: { text: menu.prompt || "Choose an option" }, action: { buttons: options.map((title, i) => ({ type: "quick_reply", title, id: "clickable_menu_" + (i + 1) })) } }),
+  });
+  if (!res.ok) console.error("Whapi interactive error", res.status, await res.text().catch(() => ""));
 }
 
 async function sendText(to, body) {
@@ -248,7 +346,10 @@ app.post("/webhook", async (req, res) => {
   const incoming = extractIncoming(req.body);
   if (incoming) {
     const s = sessions[incoming.from] || (sessions[incoming.from] = { state: null, vars: {} });
-    for (const reply of await handleMessage(FLOW, incoming.text, s)) await sendText(incoming.from, reply);
+    for (const reply of await handleMessage(FLOW, incoming.text, s)) {
+      const menu = parseClickableMenu(reply);
+      if (menu) await sendInteractiveMenu(incoming.from, menu); else await sendText(incoming.from, reply);
+    }
   }
   res.sendStatus(200);
 });
