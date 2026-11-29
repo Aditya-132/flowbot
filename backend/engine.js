@@ -534,6 +534,23 @@ async function processMessage(flow, text, session, trace, dryRun) {
           out.push(interp(c.message || "I am connecting you to a human teammate.", session.vars));
           cur = next(cur.id, 0);
           break;
+        case "human_handoff_resolver": {
+          if (dryRun) {
+            out.push(interp(c.message || "Your query has been handed over to a human agent. Please wait.", session.vars));
+            cur = next(cur.id, 0);
+            break;
+          }
+          const countryCode = String(c.countryCode || "").replace(/[^+\d]/g, "");
+          const phone = String(c.phone || "").replace(/\D/g, "");
+          if (!String(c.resolverName || "").trim() || !countryCode || !phone) {
+            out.push("Human handover is not configured: add resolver name, country code and WhatsApp number.");
+            return;
+          }
+          session.agentMode = true;
+          session.vars.handoff = "true";
+          out.push("\u0000HANDOFF:" + JSON.stringify({ resolverName: String(c.resolverName).trim(), resolverPhone: (countryCode.replace(/^\+/, "") + phone), message: interp(c.message || "Your query has been handed over to a human agent. Please wait.", session.vars) }));
+          return;
+        }
 
         case "tag_customer": {
           const tags = new Set(String(session.vars.tags || "").split(",").filter(Boolean));
