@@ -9,6 +9,18 @@ const store = require("./store");
 const SESSION_DAYS = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/* ---------- timezone: device local time minus server UTC time ----------
+   offset = deviceLocalMs - serverNowMs. Network delay and small clock drift add
+   a few seconds of noise, so the result is rounded to the nearest 15 minutes
+   (the granularity real timezones use). Positive = ahead of UTC (IST = +330). */
+function tzOffsetFromDevice(deviceLocalMs) {
+  const n = Number(deviceLocalMs);
+  if (!Number.isFinite(n)) return 0;
+  const diffMin = (n - Date.now()) / 60000;
+  const rounded = Math.round(diffMin / 15) * 15;
+  return Math.max(-720, Math.min(840, rounded)); // valid range UTC-12 to UTC+14
+}
+
 /* ---------- password hashing (crypto.scrypt, salt:hash hex) ---------- */
 const hashPassword = (password) =>
   new Promise((resolve, reject) => {
@@ -41,7 +53,7 @@ async function createSession(userId) {
   return token;
 }
 
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, countryCode: u.country_code, phone: u.phone });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, countryCode: u.country_code, phone: u.phone, tzOffsetMinutes: u.tz_offset_minutes });
 
 /* ---------- middleware: attaches req.user or replies 401 ---------- */
 async function requireAuth(req, res, next) {
@@ -79,12 +91,13 @@ async function signup(req, res) {
   const existing = await store.pool.query(`SELECT 1 FROM users WHERE email = $1`, [email]);
   if (existing.rows[0]) return res.status(409).json({ error: "an account with this email already exists" });
 
+  const tzOffsetMinutes = tzOffsetFromDevice(req.body.deviceLocalMs);
   const id = crypto.randomBytes(6).toString("hex");
   const passwordHash = await hashPassword(password);
   const { rows } = await store.pool.query(
-    `INSERT INTO users (id, email, name, password_hash, country_code, phone) VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, email, name, country_code, phone`,
-    [id, email, name || email.split("@")[0], passwordHash, countryCode, phone]
+    `INSERT INTO users (id, email, name, password_hash, country_code, phone, tz_offset_minutes) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, email, name, country_code, phone, tz_offset_minutes`,
+    [id, email, name || email.split("@")[0], passwordHash, countryCode, phone, tzOffsetMinutes]
   );
   const token = await createSession(id);
   res.status(201).json({ token, user: publicUser(rows[0]) });
