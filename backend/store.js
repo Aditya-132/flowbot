@@ -76,6 +76,8 @@ async function init() {
   // Signup phone details (safe for existing databases).
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT '+91';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
+  // Timezone offset from UTC in minutes (e.g. IST = 330), derived at signup from device time vs server time.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tz_offset_minutes INTEGER NOT NULL DEFAULT 0;`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token      TEXT PRIMARY KEY,
