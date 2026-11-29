@@ -762,7 +762,8 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   if (secret && req.headers.authorization !== `Bearer ${secret}`) {
     return res.status(401).json({ error: "unauthorized" });
   }
-  await processBroadcasts();
+  // cron-job.org gives up after 30s, so stay under that; leftovers resume on the next minute's hit
+  await processBroadcasts(20000);
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   res.json({ ok: true });
