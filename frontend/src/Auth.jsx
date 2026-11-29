@@ -28,7 +28,11 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
     try {
       const res =
         mode === "signup"
-          ? await api.signup({ name, email, password, countryCode, phone: phone.trim() })
+          ? await api.signup({
+              name, email, password, countryCode, phone: phone.trim(),
+              // device wall-clock time (ms) written as if it were UTC; server subtracts its own UTC time
+              deviceLocalMs: Date.now() - new Date().getTimezoneOffset() * 60000,
+            })
           : await api.login({ email, password });
       setToken(res.token);
       onAuth(res.user);
