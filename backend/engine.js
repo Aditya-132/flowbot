@@ -11,7 +11,7 @@ const interp = (msg, vars) => String(msg || "").replace(/\{(\w+)\}/g, (m, k) => 
 // (pause / native media) and renders them as plain text on every other surface.
 const CTRL = "\u0000";
 
-const menuTypes = new Set(["menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
+const menuTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 const collectConfig = {
   collect: { field: "field", question: "question", ack: "Got it." },
   collect_number: { field: "field", question: "Please share a number:", ack: "Got it." },
@@ -420,7 +420,16 @@ async function processMessage(flow, text, session, trace, dryRun) {
       }
 
       if (menuTypes.has(cur.type)) {
-        out.push(optionPrompt(c, session.vars, "Choose an option"));
+        const prompt = optionPrompt(c, session.vars, "Choose an option");
+        // Invisible marker lets WhatsApp adapters distinguish this dedicated
+        // block from legacy numbered menus without changing the visible copy.
+        out.push(cur.type === "clickable_menu"
+          ? `\u2063MENU:${JSON.stringify({
+              prompt: interp(c.prompt || "Choose an option", session.vars),
+              options: (c.options || []).map((o) => interp(o, session.vars)),
+              twilioContentSid: String(c.twilioContentSid || "").trim(),
+            })}`
+          : prompt);
         session.state = cur.id;
         return;
       }
