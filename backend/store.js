@@ -63,6 +63,15 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
 
+  // Numeric tickets for the separate resolver-based human handover block.
+  await pool.query(`CREATE TABLE IF NOT EXISTS human_handoff_tickets (
+    id BIGSERIAL PRIMARY KEY, bot_id TEXT NOT NULL, session_key TEXT NOT NULL,
+    resolver_phone TEXT NOT NULL, resolver_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resolved_at TIMESTAMPTZ
+  );`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS human_handoff_open_idx ON human_handoff_tickets (bot_id, resolver_phone, status, id);`);
+
   // auth: user accounts + bearer-token sessions; flows are owned per user
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -424,6 +433,44 @@ module.exports = {
       totalSessions: total.rows[0].sessions,
       nodes: Object.fromEntries(perNode.rows.map((r) => [r.node_id, { sessions: r.sessions, visits: r.visits }])),
     };
+  },
+
+  createHandoffTicket: async (botId, sessionKey, resolverPhone, resolverName) => {
+    const { rows } = await pool.query(
+      `INSERT INTO human_handoff_tickets (bot_id, session_key, resolver_phone, resolver_name) VALUES ($1,$2,$3,$4) RETURNING id`,
+      [botId, sessionKey, resolverPhone, resolverName]
+    );
+    return String(rows[0].id);
+  },
+
+  isHandoffResolver: async (botId, resolverPhone) => {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM human_handoff_tickets WHERE bot_id=$1 AND resolver_phone=$2 AND status='open' LIMIT 1`,
+      [botId, resolverPhone]
+    );
+    return !!rows.length;
+  },
+
+  resolveHandoffTicket: async (botId, ticketId, resolverPhone) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        `UPDATE human_handoff_tickets SET status='resolved', resolved_at=now() WHERE id=$1 AND bot_id=$2 AND resolver_phone=$3 AND status='open' RETURNING session_key`,
+        [ticketId, botId, resolverPhone]
+      );
+      if (!rows[0]) { await client.query("ROLLBACK"); return null; }
+      const key = rows[0].session_key;
+      const session = await client.query(`SELECT data FROM chat_sessions WHERE key=$1 AND bot_id=$2 FOR UPDATE`, [key, botId]);
+      if (session.rows[0]) {
+        const data = session.rows[0].data || {};
+        data.agentMode = false;
+        await client.query(`UPDATE chat_sessions SET data=$2, last_seen=now() WHERE key=$1`, [key, JSON.stringify(data)]);
+      }
+      await client.query("COMMIT");
+      return key;
+    } catch (e) { await client.query("ROLLBACK"); throw e; }
+    finally { client.release(); }
   },
 
   /* ---------- inbox: message history + human takeover ---------- */

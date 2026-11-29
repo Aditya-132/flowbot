@@ -123,10 +123,38 @@ async function deliverReplies(sendFn, replies, sendMediaFn) {
 // background. A Delay/HTTP/SMTP block can take many seconds; blocking the webhook
 // response that long makes WhatsApp providers time out and RETRY, double-processing
 // the message. Fire-and-forget keeps each inbound handled exactly once.
+function normalizePhone(value) { return String(value || "").replace(/\D/g, ""); }
+
+async function handleResolverCommand(f, incoming) {
+  const match = /^#(\d+)$/.exec(String(incoming.text || "").trim());
+  if (!match) return false;
+  const phone = normalizePhone(incoming.from);
+  // Only configured resolver numbers are allowed to invoke ticket commands.
+  // A customer's ordinary text such as #123 remains a normal customer message.
+  if (!(await store.isHandoffResolver(f.id, phone))) return false;
+  await store.resolveHandoffTicket(f.id, match[1], phone);
+  return true; // authorized resolver commands never enter the engine or get a reply
+}
+
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn) {
-  runBot(f, channel, incoming.from, incoming.text)
-    .then((replies) => deliverReplies(sendFn, replies, sendMediaFn))
-    .catch((e) => console.error(`${channel} inbound failed:`, e.message));
+  (async () => {
+    if (await handleResolverCommand(f, incoming)) return; // private owner command; no reply
+    const replies = await runBot(f, channel, incoming.from, incoming.text);
+    const customerReplies = [];
+    for (const reply of replies) {
+      if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
+        let spec;
+        try { spec = JSON.parse(reply.slice("\u0000HANDOFF:".length)); } catch { continue; }
+        const key = `${f.id}|${incoming.from}`;
+        const ticketId = await store.createHandoffTicket(f.id, key, normalizePhone(spec.resolverPhone), spec.resolverName);
+        customerReplies.push(spec.message);
+        const notice = `New human handover\nTicket: #${ticketId}\nCustomer: ${incoming.from}\nResolver: ${spec.resolverName}\n\nAfter resolving the customer’s query, send #${ticketId} to this bot’s WhatsApp number to resume the bot.`;
+        try { await sendFn(notice, spec.resolverPhone); }
+        catch (e) { console.error("resolver notification failed:", e.message); }
+      } else customerReplies.push(reply);
+    }
+    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn);
+  })().catch((e) => console.error(`${channel} inbound failed:`, e.message));
 }
 
 // Background timers only run on a persistent process. On Vercel there is no
@@ -462,7 +490,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   if (!incoming) return res.sendStatus(200); // delivery/read status events — nothing to do
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "meta", incoming,
-    (msg) => metaApi.sendText(f.meta, incoming.from, msg),
+    (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg),
     (spec) => metaApi.sendMedia(f.meta, incoming.from, spec));
 }));
 
@@ -475,7 +503,7 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "green", incoming,
-    (msg) => greenApi.sendText(f.green, incoming.from, msg));
+    (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg));
 }));
 
 /* ------------------- Whapi.cloud webhook ------------------- */
@@ -487,7 +515,7 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "whapi", incoming,
-    (msg) => whapi.sendText(f.whapi, incoming.from, msg));
+    (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg));
 }));
 
 /* ------------------- Whinta (app.whinta.com) webhook ------------------- */
@@ -507,7 +535,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   if (!incoming || !incoming.text) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "whinta", incoming,
-    (msg) => whintaApi.sendText(f.whinta, incoming.from, msg));
+    (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg));
 }));
 
 /* ------------------- Public bot surfaces: widget embed, chat page, share page ------------------- */
