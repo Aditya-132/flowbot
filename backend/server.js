@@ -102,10 +102,36 @@ const stripControl = (replies) => {
   return out;
 };
 
+function parseClickableMenu(text) {
+  const raw = String(text || "");
+  if (!raw.startsWith("\u2063MENU:")) return null;
+  try {
+    const menu = JSON.parse(raw.slice("\u2063MENU:".length));
+    if (!menu || !Array.isArray(menu.options) || !menu.options.length) return null;
+    return {
+      prompt: String(menu.prompt || "Choose an option"),
+      options: menu.options.map((x) => String(x)),
+      twilioContentSid: String(menu.twilioContentSid || ""),
+    };
+  } catch { return null; }
+}
+
 // Deliver replies over a live channel: pause on Delay, send native media when the
-// channel supports it (sendMediaFn), otherwise fall back to a caption + link.
-async function deliverReplies(sendFn, replies, sendMediaFn) {
+// channel supports it, and render Clickable Menu blocks as native buttons when possible.
+async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
   for (const m of replies) {
+    const menu = parseClickableMenu(m);
+    if (menu) {
+      try {
+        if (sendMenuFn) await sendMenuFn(menu);
+        else await sendFn(`${menu.prompt}\n\n${menu.options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`);
+      } catch (e) {
+        console.error("interactive menu send failed, falling back to text:", e.message);
+        try { await sendFn(`${menu.prompt}\n\n${menu.options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`); }
+        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); }
+      }
+      continue;
+    }
     const ctl = parseControl(m);
     if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); } continue; }
     if (ctl.kind === "delay") { await new Promise((r) => setTimeout(r, ctl.seconds * 1000)); continue; }
@@ -136,7 +162,7 @@ async function handleResolverCommand(f, incoming) {
   return true; // authorized resolver commands never enter the engine or get a reply
 }
 
-function handleInbound(f, channel, incoming, sendFn, sendMediaFn) {
+function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming)) return; // private owner command; no reply
     const replies = await runBot(f, channel, incoming.from, incoming.text);
@@ -153,7 +179,7 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn) {
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
     }
-    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn);
+    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null);
   })().catch((e) => console.error(`${channel} inbound failed:`, e.message));
 }
 
@@ -465,8 +491,17 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "twilio") return res.type("text/xml").send(twiml(["This bot is not active."]));
   const from = req.body.From || "unknown";
-  const replies = await runBot(f, "twilio", from, req.body.Body || "");
-  res.type("text/xml").send(twiml(stripControl(replies)));
+  const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
+  res.type("text/xml").send(twiml([]));
+  (async () => {
+    const replies = await runBot(f, "twilio", from, incomingText);
+    await deliverReplies(
+      (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
+      replies,
+      null,
+      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu)
+    );
+  })().catch((e) => console.error("twilio inbound failed:", e.message));
 }));
 
 /* ------------------- Meta Cloud API webhook ------------------- */
@@ -491,7 +526,8 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "meta", incoming,
     (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg),
-    (spec) => metaApi.sendMedia(f.meta, incoming.from, spec));
+    (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
+    (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
 }));
 
 /* ------------------- Green API webhook ------------------- */
@@ -503,7 +539,9 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "green", incoming,
-    (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg));
+    (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg),
+    null,
+    (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
 }));
 
 /* ------------------- Whapi.cloud webhook ------------------- */
@@ -515,7 +553,9 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "whapi", incoming,
-    (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg));
+    (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg),
+    null,
+    (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
 }));
 
 /* ------------------- Whinta (app.whinta.com) webhook ------------------- */
@@ -535,7 +575,9 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   if (!incoming || !incoming.text) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "whinta", incoming,
-    (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg));
+    (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
+    null,
+    (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `\u2063MENU:${JSON.stringify(menu)}`));
 }));
 
 /* ------------------- Public bot surfaces: widget embed, chat page, share page ------------------- */
