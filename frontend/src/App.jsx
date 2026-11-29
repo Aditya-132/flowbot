@@ -1205,6 +1205,24 @@ function Builder({ user, onAuthed, onLogout }) {
     finally { setBusy(false); }
   }
 
+  // Convert backend's private clickable-menu marker into simulator UI data.
+  // The invisible separator may be stripped by transport/logging, so accept both forms.
+  function parseSimulatorReply(value) {
+    const raw = String(value ?? "");
+    const marker = raw.match(/(?:\u2063)?MENU:\s*(\{[\s\S]*\})\s*$/);
+    if (marker) {
+      try {
+        const menu = JSON.parse(marker[1]);
+        const options = Array.isArray(menu.options) ? menu.options.map((v) => String(v).trim()).filter(Boolean) : [];
+        return { side: "bot", text: String(menu.prompt || "Choose an option"), options };
+      } catch { /* malformed marker: fall through to safe plain-text rendering */ }
+    }
+    const match = raw.match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
+    const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
+    const displayText = options.length ? raw.replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : raw.replace(/\u2063/g, "");
+    return { side: "bot", text: displayText, options };
+  }
+
   async function resetChat(idOverride) {
     const id = idOverride || botId;
     if (!id) return;
@@ -1219,12 +1237,7 @@ function Builder({ user, onAuthed, onLogout }) {
     setChat((c) => [...c, { side: "me", text }]);
     try {
       const { replies } = await api.simulate(botId, { from: "simulator", message: text });
-      setChat((c) => [...c, ...replies.map((t) => {
-        const match = String(t).match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
-        const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
-        const displayText = options ? String(t).replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : t;
-        return { side: "bot", text: displayText, options };
-      })]);
+      setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
     } catch (e) {
       setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]);
     }
@@ -1233,12 +1246,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const chooseSimulatorOption = (option) => {
     setChat((c) => [...c, { side: "me", text: option }]);
     api.simulate(botId, { from: "simulator", message: option }).then(({ replies }) => {
-      setChat((c) => [...c, ...replies.map((t) => {
-        const match = String(t).match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
-        const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
-        const displayText = options.length ? String(t).replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : t;
-        return { side: "bot", text: displayText, options };
-      })]);
+      setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
     }).catch((e) => setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]));
   };
 
