@@ -188,6 +188,12 @@ Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies thro
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
 
+## Connect AI clients with MCP
+
+FlowBot provides a remote MCP endpoint so compatible AI clients can create, inspect, edit and simulate bots using the model provider's own AI subscription — no OpenAI/Claude/Gemini API key needs to be entered into FlowBot for these tools.
+
+See [MCP.md](MCP.md) for setup, token creation, supported tools and revocation. Endpoint: `/mcp`.
+
 ## API reference (backend)
 
 Endpoints under `/api/flows` and `/api/blocks` require `Authorization: Bearer <token>` (token from
