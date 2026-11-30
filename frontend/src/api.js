@@ -59,3 +59,20 @@ export const api = {
       return r.blob();
     }),
 };
+
+// ---------- community forum ----------
+const qs = (o) => {
+  const p = new URLSearchParams();
+  Object.entries(o).forEach(([k, v]) => v !== "" && v != null && p.set(k, v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+export const forumApi = {
+  list: (params = {}) => get(`/api/forum/posts${qs(params)}`).then(j),
+  get: (id) => get(`/api/forum/posts/${id}`).then(j),
+  create: (body) => send("/api/forum/posts", "POST", body).then(j),
+  reply: (id, body) => send(`/api/forum/posts/${id}/replies`, "POST", { body }).then(j),
+  setSolved: (id, solved) => send(`/api/forum/posts/${id}/solved`, "PUT", { solved }).then(j),
+  removePost: (id) => fetch(`/api/forum/posts/${id}`, { method: "DELETE", headers: headers() }).then(j),
+  removeReply: (id) => fetch(`/api/forum/replies/${id}`, { method: "DELETE", headers: headers() }).then(j),
+};
