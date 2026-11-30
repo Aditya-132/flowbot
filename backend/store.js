@@ -185,6 +185,35 @@ async function init() {
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS processed INT NOT NULL DEFAULT 0;`);
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();`);
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS last_error TEXT;`);
+
+  // community forum: people paste their queries, others reply
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS forum_posts (
+      id          TEXT PRIMARY KEY,
+      user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL DEFAULT '',
+      title       TEXT NOT NULL,
+      body        TEXT NOT NULL,
+      tag         TEXT NOT NULL DEFAULT 'question',
+      solved      BOOLEAN NOT NULL DEFAULT false,
+      views       INT NOT NULL DEFAULT 0,
+      reply_count INT NOT NULL DEFAULT 0,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_activity TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS forum_posts_activity ON forum_posts (last_activity DESC);`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS forum_replies (
+      id          TEXT PRIMARY KEY,
+      post_id     TEXT NOT NULL REFERENCES forum_posts(id) ON DELETE CASCADE,
+      user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL DEFAULT '',
+      body        TEXT NOT NULL,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS forum_replies_post ON forum_replies (post_id, created_at);`);
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
