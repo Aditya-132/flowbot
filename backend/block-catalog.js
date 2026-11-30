@@ -88,7 +88,10 @@ function getBlock(type) {
 }
 function listBlocks(){return BLOCKS.map((b)=>getBlock(b[0]));}
 function searchBlocks(query){
-  const q=String(query||"").toLowerCase().trim();
-  return listBlocks().filter((b)=>!q||[b.type,b.label,b.description,...b.configFields].join(" ").toLowerCase().includes(q));
+  const terms=String(query||"").toLowerCase().trim().split(/\\s+/).filter(Boolean);
+  return listBlocks().filter((b)=>{
+    const haystack=[b.type,b.label,b.description,...b.configFields].join(" ").toLowerCase();
+    return !terms.length || terms.every((term)=>haystack.includes(term));
+  });
 }
 module.exports={BLOCKS,STEP_KINDS,PORT_RULES,outputCount,getBlock,listBlocks,searchBlocks};
