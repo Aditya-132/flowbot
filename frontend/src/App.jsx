@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
+import McpIntegration from "./plugins/mcp/McpIntegration.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
