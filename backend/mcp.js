@@ -42,14 +42,14 @@ async function requireMcpToken(req, res, next) {
       const oauth = require("./oauth");
       const userId = await oauth.authenticateAccessToken(token);
       if (!userId) {
-        res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\/$/, "") + '/.well-known/oauth-protected-resource"');
+        res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\/$/, "") + '/.well-known/oauth-protected-resource/mcp"');
         return res.status(401).json({ error: "invalid or expired OAuth access token" });
       }
       req.mcpUserId = userId;
       return next();
     }
     if (!token.startsWith("fbm_")) {
-      res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\/$/, "") + '/.well-known/oauth-protected-resource"');
+      res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\/$/, "") + '/.well-known/oauth-protected-resource/mcp"');
       return res.status(401).json({ error: "OAuth authorization required" });
     }
     const tokenHash = hashToken(token);
