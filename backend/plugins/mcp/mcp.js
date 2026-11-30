@@ -8,6 +8,7 @@ const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const { inspectFlow, optimizeFlow, generateTests } = require("../../workflow-intelligence");
 const blockCatalog = require("../../block-catalog");
+const docs = require("../../docs");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -102,6 +103,7 @@ function validateFlow(nodes, edges) {
   for (const node of nodes) {
     if (!node || typeof node.id !== "string" || !node.id || typeof node.type !== "string" || !node.type)
       return "each block needs a string id and type";
+    if (!blockCatalog.getBlock(node.type)) return "unknown block type: " + node.type + "; call get_block_catalog for all supported types";
     if (ids.has(node.id)) return "block ids must be unique";
     if (node.config !== undefined && (!node.config || typeof node.config !== "object" || Array.isArray(node.config)))
       return "block config must be an object";
@@ -119,6 +121,10 @@ function validateFlow(nodes, edges) {
     if (!edge || !ids.has(edge.from) || !ids.has(edge.to)) return "a connection references a missing block";
     if (edge.from === edge.to) return "self-connections are not allowed";
     if (nodes.find((node) => node.id === edge.to)?.type === "welcome") return "Welcome cannot be a connection target";
+    const source = nodes.find((node) => node.id === edge.from);
+    const ports = blockCatalog.outputCount(source.type, source.config || {});
+    const fromPort = Number.isInteger(edge.fromPort) ? edge.fromPort : 0;
+    if (fromPort < 0 || fromPort >= ports) return "invalid output port " + fromPort + " for " + source.type + "; this block has " + ports + " output(s)";
   }
   return null;
 }
@@ -254,6 +260,10 @@ function buildServer(userId) {
       return result(generateTests(flow));
     } catch (error) { return fail(error.message); }
   });
+
+  server.tool("list_documentation", "List all FlowBot documentation pages available to the AI, including setup, blocks, variables, Block Lab, go-live, widget, inbox/testing, AI and code export.", {}, async () => result(docs.DOCS.map(({ slug, title, desc, navLabel }) => ({ slug, title, description: desc, section: navLabel }))));
+
+  server.tool("get_documentation", "Read the complete content of a FlowBot documentation page. Call list_documentation first if you do not know the slug. Use slug blocks for the full block guide.", { slug: z.string().max(120) }, async ({ slug }) => { const doc = docs.DOCS.find((entry) => entry.slug === slug); return doc ? result({ slug: doc.slug, title: doc.title, description: doc.desc, content: doc.body }) : fail("Documentation page not found. Call list_documentation to see valid slugs."); });
 
   server.tool("get_block_catalog", "Return the complete authoritative FlowBot built-in and custom block catalog, every block's config fields, output ports, behavior and workflow rules. Always call this before creating or editing flows.", {}, async () => result({ builtInTypes: blockCatalog.listBlocks(), customStepKinds: blockCatalog.STEP_KINDS, connectionShape: { from: "source block id", fromPort: "zero-based output index", to: "target block id" }, rules: blockCatalog.PORT_RULES }));
 
