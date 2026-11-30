@@ -1,64 +1,82 @@
-// FlowBot MCP server: lets AI clients create, inspect, edit and simulate bots.
-// Authentication uses dedicated, revocable FlowBot MCP tokens (never provider keys).
+// FlowBot remote MCP endpoint with dedicated, revocable access tokens.
 const express = require("express");
 const crypto = require("crypto");
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { z } = require("zod");
+const store = require("./store");
 const { handleMessage } = require("./engine");
 
 const router = express.Router();
 const tokenRouter = express.Router();
+let schemaPromise;
+
+function ensureSchema() {
+  if (!schemaPromise) {
+    schemaPromise = store.pool.query(`
+      CREATE TABLE IF NOT EXISTS mcp_tokens (
+        id BIGSERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_used_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (user_id, revoked_at);
+    `).catch((error) => { schemaPromise = null; throw error; });
+  }
+  return schemaPromise;
+}
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
-const owns = (flow, userId) => flow && (!flow.userId || flow.userId === userId);
+const owns = (flow, userId) => !!flow && flow.userId === userId;
 const result = (value) => ({ content: [{ type: "text", text: JSON.stringify(value, null, 2) }] });
 const fail = (message) => ({ content: [{ type: "text", text: message }], isError: true });
 
 async function requireMcpToken(req, res, next) {
   try {
+    await ensureSchema();
     const header = req.headers.authorization || "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
     if (!token.startsWith("fbm_")) return res.status(401).json({ error: "FlowBot MCP token required" });
     const tokenHash = hashToken(token);
-    const { rows } = await require("./store").pool.query(
+    const { rows } = await store.pool.query(
       "SELECT user_id FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL",
       [tokenHash]
     );
     if (!rows[0]) return res.status(401).json({ error: "invalid or revoked MCP token" });
     req.mcpUserId = rows[0].user_id;
-    require("./store").pool.query(
-      "UPDATE mcp_tokens SET last_used_at = now() WHERE token_hash = $1",
-      [tokenHash]
-    ).catch(() => {});
+    store.pool.query("UPDATE mcp_tokens SET last_used_at = now() WHERE token_hash = $1", [tokenHash]).catch(() => {});
     next();
-  } catch (e) { next(e); }
+  } catch (error) { next(error); }
 }
 
-// Create/revoke dedicated MCP credentials from an authenticated FlowBot account.
 tokenRouter.post("/token", async (req, res, next) => {
   try {
+    await ensureSchema();
     const token = "fbm_" + crypto.randomBytes(32).toString("hex");
-    await require("./store").pool.query(
+    await store.pool.query(
       "INSERT INTO mcp_tokens (user_id, token_hash) VALUES ($1, $2)",
       [req.user.id, hashToken(token)]
     );
+    const base = (process.env.PUBLIC_URL || process.env.APP_URL || "").replace(/\/$/, "");
     res.status(201).json({
       token,
-      endpoint: (process.env.PUBLIC_URL || process.env.APP_URL || "").replace(/\/$/, "") + "/mcp",
+      endpoint: base ? base + "/mcp" : "/mcp",
       warning: "Copy this token now. It is shown only once. Keep it private.",
     });
-  } catch (e) { next(e); }
+  } catch (error) { next(error); }
 });
 
 tokenRouter.delete("/token", async (req, res, next) => {
   try {
-    await require("./store").pool.query(
+    await ensureSchema();
+    await store.pool.query(
       "UPDATE mcp_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
       [req.user.id]
     );
     res.json({ ok: true, message: "All FlowBot MCP tokens have been revoked." });
-  } catch (e) { next(e); }
+  } catch (error) { next(error); }
 });
 
 function validateFlow(nodes, edges) {
@@ -72,34 +90,70 @@ function validateFlow(nodes, edges) {
     if (ids.has(node.id)) return "block ids must be unique";
     if (node.config !== undefined && (!node.config || typeof node.config !== "object" || Array.isArray(node.config)))
       return "block config must be an object";
+    if (node.type === "custom") {
+      const steps = node.config?.steps;
+      if (!Array.isArray(steps) || steps.length < 1 || steps.length > 30) return "custom blocks need 1-30 steps";
+      if (steps.some((step) => !step || !["say", "ask", "set", "api", "ai", "choice"].includes(step.kind)))
+        return "custom block contains an unsupported step";
+    }
     ids.add(node.id);
   }
+  if (nodes.filter((node) => node.type === "welcome").length !== 1)
+    return "a bot must contain exactly one Welcome block";
   for (const edge of edges) {
     if (!edge || !ids.has(edge.from) || !ids.has(edge.to)) return "a connection references a missing block";
     if (edge.from === edge.to) return "self-connections are not allowed";
+    if (nodes.find((node) => node.id === edge.to)?.type === "welcome") return "Welcome cannot be a connection target";
   }
   return null;
 }
 
-function createServer(store) {
+function cleanReplies(replies) {
+  return (replies || []).flatMap((reply) => {
+    if (typeof reply !== "string") return [];
+    if (reply.startsWith("\u0000")) {
+      if (reply.startsWith("\u0000MEDIA:")) {
+        try {
+          const media = JSON.parse(reply.slice(7));
+          return [[media.caption || "Media", media.url].filter(Boolean).join("\n")];
+        } catch { return []; }
+      }
+      return [];
+    }
+    if (reply.startsWith("\u2063MENU:")) {
+      try {
+        const menu = JSON.parse(reply.slice(7));
+        return [String(menu.prompt || "Choose an option") + "\n" + (menu.options || []).map((x, i) => (i + 1) + ". " + x).join("\n")];
+      } catch { return []; }
+    }
+    return [reply];
+  });
+}
+
+function buildServer(userId) {
   const server = new McpServer({ name: "flowbot", version: "1.0.0" });
 
-  server.tool("list_bots", "List the authenticated user's FlowBot bots. Returns names, ids, block counts and active state.", {}, async () => {
-    try { return result(await store.list(createServer.userId)); }
-    catch (e) { return fail(e.message); }
+  server.tool("list_bots", "List bots owned by the authenticated FlowBot account.", {}, async () => {
+    try {
+      const { rows } = await store.pool.query(
+        "SELECT id, name, active, updated_at, jsonb_array_length(nodes) AS blocks FROM flows WHERE user_id = $1 ORDER BY updated_at DESC",
+        [userId]
+      );
+      return result(rows.map((row) => ({ id: row.id, name: row.name, active: row.active, blocks: Number(row.blocks), updatedAt: row.updated_at })));
+    } catch (error) { return fail(error.message); }
   });
 
-  server.tool("get_bot", "Read a bot's complete flowchart (nodes and edges). Provider credentials are never exposed.", {
-    botId: z.string().min(1),
+  server.tool("get_bot", "Read a bot's full flowchart. Provider credentials and secrets are never returned.", {
+    botId: z.string().min(1).max(64),
   }, async ({ botId }) => {
     try {
       const flow = await store.get(botId);
-      if (!owns(flow, createServer.userId)) return fail("Bot not found.");
+      if (!owns(flow, userId)) return fail("Bot not found.");
       return result({ id: flow.id, name: flow.name, nodes: flow.nodes, edges: flow.edges, provider: flow.provider, active: flow.active });
-    } catch (e) { return fail(e.message); }
+    } catch (error) { return fail(error.message); }
   });
 
-  server.tool("create_bot", "Create and save a new FlowBot draft from a flowchart. Use standard FlowBot node objects {id,type,config} and edges {from,fromPort,to}. Does not activate the bot.", {
+  server.tool("create_bot", "Create a saved FlowBot draft from a complete flowchart. Use nodes shaped as {id,type,config} and edges as {from,fromPort,to}. Exactly one Welcome block is required. The bot is not activated.", {
     name: z.string().min(1).max(60),
     nodes: z.array(z.record(z.any())).min(1).max(150),
     edges: z.array(z.record(z.any())).max(1200),
@@ -107,62 +161,52 @@ function createServer(store) {
     try {
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
-      const flow = await store.upsert({
-        id: crypto.randomBytes(6).toString("hex"),
-        name: name.trim(),
-        nodes,
-        edges,
-        active: false,
-        userId: createServer.userId,
-      });
+      const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges, active: false, userId });
       return result({ ok: true, id: flow.id, name: flow.name, blocks: flow.nodes.length, active: false });
-    } catch (e) { return fail(e.message); }
+    } catch (error) { return fail(error.message); }
   });
 
-  server.tool("update_bot", "Update an existing bot's name and/or complete flowchart. Supply both nodes and edges when changing the flow. Existing provider configuration is preserved.", {
-    botId: z.string().min(1),
+  server.tool("update_bot", "Update an existing owned bot. Supply both nodes and edges to replace the flowchart. Existing provider credentials and activation settings are preserved.", {
+    botId: z.string().min(1).max(64),
     name: z.string().min(1).max(60).optional(),
     nodes: z.array(z.record(z.any())).min(1).max(150).optional(),
     edges: z.array(z.record(z.any())).max(1200).optional(),
   }, async ({ botId, name, nodes, edges }) => {
     try {
       const current = await store.get(botId);
-      if (!owns(current, createServer.userId)) return fail("Bot not found.");
-      if ((nodes && !edges) || (!nodes && edges)) return fail("Provide both nodes and edges when updating the flow.");
-      const nextNodes = nodes || current.nodes;
-      const nextEdges = edges || current.edges;
+      if (!owns(current, userId)) return fail("Bot not found.");
+      if ((nodes && !edges) || (!nodes && edges)) return fail("Provide both nodes and edges when replacing the flowchart.");
+      const nextNodes = nodes || current.nodes, nextEdges = edges || current.edges;
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
       const saved = await store.upsert({
-        id: current.id,
-        userId: createServer.userId,
-        name: name ? name.trim() : current.name,
+        id: current.id, userId, name: name ? name.trim() : current.name,
         ...(nodes ? { nodes: nextNodes, edges: nextEdges } : {}),
       });
       return result({ ok: true, id: saved.id, name: saved.name, blocks: saved.nodes.length });
-    } catch (e) { return fail(e.message); }
+    } catch (error) { return fail(error.message); }
   });
 
-  server.tool("simulate_bot", "Send a test message through the same deterministic FlowBot engine used by the simulator and live WhatsApp webhooks. Conversation state is kept separately for this MCP user; set reset=true to start over.", {
-    botId: z.string().min(1),
+  server.tool("simulate_bot", "Test a saved bot with an incoming message using FlowBot's deterministic engine. Simulation state is isolated per MCP user and bot; set reset=true to restart the test conversation. No real WhatsApp message is sent.", {
+    botId: z.string().min(1).max(64),
     message: z.string().max(3500),
     reset: z.boolean().optional(),
   }, async ({ botId, message, reset }) => {
     try {
       const flow = await store.get(botId);
-      if (!owns(flow, createServer.userId)) return fail("Bot not found.");
-      const key = `mcp|${createServer.userId}|${botId}`;
+      if (!owns(flow, userId)) return fail("Bot not found.");
+      const key = "mcp|" + userId + "|" + botId;
       if (reset) await store.deleteChatSession(key);
       const session = (await store.getChatSession(key)) || { state: null, vars: {} };
       const replies = await handleMessage(flow, message, session);
       await store.saveChatSession(key, botId, session);
-      return result({ replies: replies.filter((x) => typeof x === "string" && !x.startsWith("\\u0000")).slice(0, 30) });
-    } catch (e) { return fail(e.message); }
+      return result({ replies: cleanReplies(replies), variables: session.vars || {} });
+    } catch (error) { return fail(error.message); }
   });
 
-  server.tool("list_custom_blocks", "List this user's saved Block Lab custom blocks, including their step definitions.", {}, async () => {
-    try { return result(await store.listBlocks(createServer.userId)); }
-    catch (e) { return fail(e.message); }
+  server.tool("list_custom_blocks", "List the authenticated user's saved Block Lab custom blocks.", {}, async () => {
+    try { return result(await store.listBlocks(userId)); }
+    catch (error) { return fail(error.message); }
   });
 
   return server;
@@ -170,15 +214,13 @@ function createServer(store) {
 
 router.use(requireMcpToken);
 router.all("/", async (req, res) => {
-  const server = createServer(require("./store"));
-  // Set per-request identity without sharing state between simultaneous clients.
-  createServer.userId = req.mcpUserId;
+  const server = buildServer(req.mcpUserId);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   try {
     await server.connect(transport);
     await transport.handleRequest(req, res, req.body);
-  } catch (e) {
-    console.error("FlowBot MCP request failed:", e);
+  } catch (error) {
+    console.error("FlowBot MCP request failed:", error);
     if (!res.headersSent) res.status(500).json({ error: "MCP request failed" });
   } finally {
     await transport.close().catch(() => {});
