@@ -114,7 +114,7 @@ function cleanReplies(replies) {
     if (reply.startsWith("\u0000")) {
       if (reply.startsWith("\u0000MEDIA:")) {
         try {
-          const media = JSON.parse(reply.slice(7));
+          const media = JSON.parse(reply.slice("\\u2063MENU:".length));
           return [[media.caption || "Media", media.url].filter(Boolean).join("\n")];
         } catch { return []; }
       }
