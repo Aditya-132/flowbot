@@ -6,6 +6,8 @@ const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/ser
 const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
+const knowledge = require("./knowledge");
+const { layout: layoutFlow } = require("../../assistant");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -174,6 +176,8 @@ function buildServer(userId) {
     try {
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
+      // Place blocks in graph-depth columns and preserve exact output-port wires.
+      layoutFlow(nodes, edges);
       const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges, active: false, userId });
       return result({ ok: true, id: flow.id, name: flow.name, blocks: flow.nodes.length, active: false });
     } catch (error) { return fail(error.message); }
@@ -192,6 +196,8 @@ function buildServer(userId) {
       const nextNodes = nodes || current.nodes, nextEdges = edges || current.edges;
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
+      // Re-layout the graph so MCP edits remain readable on the visual canvas.
+      layoutFlow(nextNodes, nextEdges);
       const saved = await store.upsert({
         id: current.id, userId, name: name ? name.trim() : current.name,
         ...(nodes ? { nodes: nextNodes, edges: nextEdges } : {}),
@@ -220,6 +226,155 @@ function buildServer(userId) {
   server.tool("list_custom_blocks", "List the authenticated user's saved Block Lab custom blocks.", {}, async () => {
     try { return result(await store.listBlocks(userId)); }
     catch (error) { return fail(error.message); }
+  });
+
+  // Documentation and schema discovery: clients should consult these before authoring flows.
+  server.tool("get_flowbot_knowledge", "START HERE before creating or editing a bot. Returns the complete FlowBot documentation index, authoritative built-in block type catalog, supported custom step kinds, and workflow-generation rules. Follow up with search_flowbot_docs and get_flowbot_doc for relevant details.", {}, async () => {
+    try {
+      const catalog = knowledge.getBlockCatalog();
+      return result({
+        product: "FlowBot",
+        documentation: knowledge.pages().map(({ slug, title, path, description }) => ({ slug, title, path, description })),
+        ...catalog,
+        coreRules: [
+          "A flow has exactly one welcome block; it is the entry point and cannot be an edge target.",
+          "Use exact block type strings from builtInTypes; never invent aliases.",
+          "Edges are {from, fromPort, to}; fromPort is zero-based.",
+          "A single-output block uses port 0. Branching blocks use the documented port order.",
+          "Every reachable branch must have an intentional next step, loop, handoff, or goodbye.",
+          "AI Reply and custom AI steps require the bot owner's own provider API key; never fabricate or embed secrets.",
+          "Create and update operations save inactive drafts; they do not activate bots or send WhatsApp messages.",
+          "After building, call validate_bot and simulate_bot for each meaningful branch."
+        ]
+      });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("search_flowbot_docs", "Search all built-in FlowBot documentation pages. Use this to answer feature questions and retrieve setup, limits, provider behavior, variables, APIs, testing, and block details. Returns matching excerpts with documentation paths.", {
+    query: z.string().min(2).max(300),
+    limit: z.number().int().min(1).max(10).optional()
+  }, async ({ query, limit = 5 }) => {
+    try {
+      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const matches = knowledge.pages().map((page) => {
+        const lower = page.text.toLowerCase();
+        const score = terms.reduce((n, term) => n + (lower.split(term).length - 1), 0);
+        const first = terms.map((term) => lower.indexOf(term)).filter((i) => i >= 0).sort((a,b) => a-b)[0] ?? 0;
+        return { ...page, score, excerpt: page.text.slice(Math.max(0, first - 350), Math.min(page.text.length, first + 1800)) };
+      }).filter((page) => page.score > 0).sort((a,b) => b.score - a.score).slice(0, limit);
+      return result(matches.map(({ slug, title, path, description, score, excerpt }) => ({ slug, title, path, description, score, excerpt })));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_flowbot_doc", "Fetch one complete FlowBot documentation page by slug. Use the empty slug for the overview. The block reference page slug is 'blocks'.", {
+    slug: z.string().max(100)
+  }, async ({ slug }) => {
+    try {
+      const page = knowledge.pages().find((item) => item.slug === slug);
+      if (!page) return fail("Documentation page not found. Call get_flowbot_knowledge to list valid slugs.");
+      return result({ ...page, source: "backend/docs.js" });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_block_reference", "Return FlowBot's current built-in block type catalog, custom step kinds, AI Builder config catalog, and complete block-reference documentation. Call before generating or editing workflows; do not guess config fields or output ports.", {}, async () => {
+    try {
+      const page = knowledge.pages().find((item) => item.slug === "blocks");
+      return result({ ...knowledge.getBlockCatalog(), blockReference: page, sourceFiles: ["backend/assistant.js", "backend/docs.js"] });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_workflow_rules", "Return mandatory FlowBot workflow construction, safety, validation, and simulation rules for reliable chatbot generation.", {}, async () => result({
+    limits: { blocksPerBot: 150, edgesPerBot: 1200, customStepsPerBlock: 30 },
+    structure: { node: { required: ["id", "type"], optional: ["config"], configMustBeObject: true }, edge: { required: ["from", "to"], portField: "fromPort", portIndexing: "zero-based" } },
+    invariants: [
+      "Exactly one welcome block is required.",
+      "Welcome cannot be an edge target.",
+      "Block IDs must be unique.",
+      "No self-connections.",
+      "Every edge must reference existing node IDs.",
+      "Use only block types returned by get_block_reference.",
+      "For menu-like blocks, create one outgoing edge for each configured option in option order.",
+      "For two-output blocks, port 0 is the success/true/found/open branch and port 1 is error/false/not-found/closed as documented.",
+      "Goodbye ends the conversation; do not connect blocks after it.",
+      "Do not leave intended branches dangling. Add a clear fallback or route to a menu/handoff.",
+      "Keep AI keys empty in generated configs and tell the owner where to configure their own key.",
+      "Never claim a draft is live; create_bot and update_bot do not activate it."
+    ],
+    recommendedProcess: [
+      "Call get_flowbot_knowledge and get_block_reference.",
+      "Search relevant feature docs with search_flowbot_docs and fetch full pages with get_flowbot_doc.",
+      "Inspect existing patterns with get_bot when editing an existing bot.",
+      "Generate a complete nodes-and-edges graph using exact type names and port indices.",
+      "Check reachability, branch coverage, unique IDs, and config completeness before saving.",
+      "Call create_bot or update_bot only after the graph is internally checked.",
+      "Call simulate_bot with reset=true for the first message, then test each menu choice, invalid input, fallback, and terminal path."
+    ]
+  }));
+
+
+  server.tool("validate_bot", "Validate a proposed or saved FlowBot graph before saving. Checks structure, exact known block types, port ranges, duplicate port wires, reachability, and unconnected output branches. This does not activate or mutate the bot.", {
+    nodes: z.array(z.record(z.any())).min(1).max(150),
+    edges: z.array(z.record(z.any())).max(1200)
+  }, async ({ nodes, edges }) => {
+    try {
+      const errors = [];
+      const warnings = [];
+      const structural = validateFlow(nodes, edges);
+      if (structural) errors.push(structural);
+      const allowed = knowledge.getBlockCatalog().builtInTypes;
+      const byId = new Map(nodes.map((node) => [node.id, node]));
+      for (const node of nodes) {
+        if (!allowed.includes(node.type)) errors.push("Unknown block type '" + node.type + "' on " + node.id + ".");
+      }
+      const outputCount = (node) => {
+        const c = node.config || {};
+        if (node.type === "goodbye") return 0;
+        if (["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"].includes(node.type)) return Array.isArray(c.options) ? c.options.length : 0;
+        if (node.type === "product_search" || ["condition", "business_hours", "http_request"].includes(node.type)) return 2;
+        if (node.type === "csat") return 5;
+        if (node.type === "custom") {
+          const steps = Array.isArray(c.steps) ? c.steps : [];
+          const last = steps[steps.length - 1];
+          return last && last.kind === "choice" && Array.isArray(last.options) ? last.options.length : 1;
+        }
+        return 1;
+      };
+      const used = new Set();
+      const adjacency = new Map(nodes.map((node) => [node.id, []]));
+      for (const edge of edges) {
+        if (!edge || !byId.has(edge.from) || !byId.has(edge.to)) continue;
+        if (!Number.isInteger(edge.fromPort) || edge.fromPort < 0) {
+          errors.push("Connection from " + edge.from + " must have a non-negative integer fromPort.");
+          continue;
+        }
+        const source = byId.get(edge.from);
+        const count = outputCount(source);
+        if (edge.fromPort >= count) errors.push("Connection from " + edge.from + " uses port " + edge.fromPort + " but block " + source.type + " has " + count + " output port(s).");
+        const key = edge.from + "|" + edge.fromPort;
+        if (used.has(key)) errors.push("Output port " + edge.fromPort + " on " + edge.from + " has more than one connection.");
+        used.add(key);
+        adjacency.get(edge.from).push(edge.to);
+      }
+      const welcome = nodes.find((node) => node.type === "welcome");
+      const reachable = new Set();
+      if (welcome) {
+        const queue = [welcome.id];
+        while (queue.length) {
+          const id = queue.shift();
+          if (reachable.has(id)) continue;
+          reachable.add(id);
+          for (const next of adjacency.get(id) || []) if (!reachable.has(next)) queue.push(next);
+        }
+      }
+      for (const node of nodes) {
+        if (!reachable.has(node.id)) warnings.push("Block " + node.id + " (" + node.type + ") is unreachable from Welcome.");
+        const count = outputCount(node);
+        for (let port = 0; port < count; port++) {
+          if (!used.has(node.id + "|" + port)) warnings.push("Output port " + port + " on " + node.id + " (" + node.type + ") is not connected.");
+        }
+      }
+      return result({ valid: errors.length === 0, errors, warnings, reachableBlocks: reachable.size, totalBlocks: nodes.length, checkedConnections: edges.length, note: "Warnings require design judgment; an intentionally terminal or optional branch may be left unconnected. Simulation is still required to test actual runtime behavior." });
+    } catch (error) { return fail(error.message); }
   });
 
   return server;
