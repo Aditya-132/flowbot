@@ -1,0 +1,36 @@
+// Read-only, source-backed knowledge tools for FlowBot MCP clients.
+const docs = require("../../docs");
+const assistant = require("../../assistant");
+
+function htmlToText(html) {
+  return String(html || "")
+    .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+    .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<\\/(p|div|h[1-6]|tr|li|section|table|pre)>/gi, "\\n")
+    .replace(/<br\\s*\\/?\\s*>/gi, "\\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \\t]+/g, " ").replace(/\\n[ \\t]+/g, "\\n")
+    .replace(/\\n{3,}/g, "\\n\\n").trim();
+}
+
+const pages = () => docs.DOCS.map((doc) => ({
+  slug: doc.slug,
+  title: doc.h1 || doc.title,
+  path: docs.docPath(doc),
+  description: doc.desc,
+  text: htmlToText(doc.body),
+}));
+
+function getBlockCatalog() {
+  return {
+    builtInTypes: [...assistant.ALLOWED_TYPES].sort(),
+    customStepKinds: [...assistant.STEP_KINDS].sort(),
+    generationCatalog: assistant.CATALOG,
+    note: "This is the AI Builder's source catalog. Confirm current runtime behavior in the documentation and engine before relying on a field or port."
+  };
+}
+
+module.exports = { pages, getBlockCatalog, htmlToText };
