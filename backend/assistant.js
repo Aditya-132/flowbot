@@ -106,6 +106,44 @@ function extractJson(text) {
   throw new Error("the model returned incomplete JSON — try again");
 }
 
+// Connect model-omitted links deterministically without changing existing edges.
+function completeConnections(nodes, edges) {
+  const result = edges.map((edge) => ({ ...edge }));
+  const byId = new Map(nodes.map((node, index) => [node.id, { node, index }]));
+  const welcome = nodes.find((node) => node.type === "welcome");
+  if (!welcome) return result;
+  const incoming = new Set(result.map((edge) => edge.to));
+  const used = new Set(result.map((edge) => edge.from + "|" + edge.fromPort));
+  const depth = new Map([[welcome.id, 0]]);
+  const refreshReachability = () => {
+    const queue = [welcome.id];
+    while (queue.length) {
+      const id = queue.shift();
+      for (const edge of result) if (edge.from === id && !depth.has(edge.to)) {
+        depth.set(edge.to, (depth.get(id) || 0) + 1); queue.push(edge.to);
+      }
+    }
+  };
+  refreshReachability();
+  for (const target of nodes) {
+    if (target.id === welcome.id || incoming.has(target.id)) continue;
+    const targetIndex = byId.get(target.id).index;
+    const candidates = [];
+    for (const source of nodes) {
+      const info = byId.get(source.id);
+      if (source.id === target.id || info.index >= targetIndex || !depth.has(source.id)) continue;
+      const count = blockCatalog.outputCount(source.type, source.config || {});
+      for (let port = 0; port < count; port++) if (!used.has(source.id + "|" + port))
+        candidates.push({ source, port, count, depth: depth.get(source.id), index: info.index });
+    }
+    candidates.sort((a,b) => Number(b.count > 1)-Number(a.count > 1) || b.depth-a.depth || b.index-a.index || a.port-b.port);
+    const chosen = candidates[0];
+    if (!chosen) continue;
+    result.push({ id: "e" + (result.length + 1), from: chosen.source.id, fromPort: chosen.port, to: target.id });
+    incoming.add(target.id); used.add(chosen.source.id + "|" + chosen.port); refreshReachability();
+  }
+  return result;
+}
 // Deterministic layered auto-layout shared by AI Builder and MCP.
 // Nodes are placed left-to-right by graph depth and top-to-bottom in output-port order.
 function layout(nodes, edges) {
@@ -132,13 +170,12 @@ function layout(nodes, edges) {
     }
   }
   const maxDepth = Math.max(0, ...depth.values());
-  // Keep disconnected blocks visible after the reachable flow rather than stacking at (0,0).
+  // Put any still-unreachable blocks in a grid after the connected graph.
   let nextOrder = order.size;
-  for (const node of nodes) {
-    if (!depth.has(node.id)) {
-      depth.set(node.id, maxDepth + 1);
-      order.set(node.id, nextOrder++);
-    }
+  let disconnectedIndex = 0;
+  for (const node of nodes) if (!depth.has(node.id)) {
+    depth.set(node.id, maxDepth + 1 + Math.floor(disconnectedIndex / 4));
+    order.set(node.id, nextOrder++); disconnectedIndex++;
   }
 
   const columns = new Map();
@@ -218,8 +255,9 @@ function sanitizeFlow(raw) {
     usedPorts.add(key);
     edges.push({ id: `e${edges.length + 1}`, from: e.from, fromPort, to: e.to });
   }
-  layout(keep, edges);
-  return { nodes: keep, edges };
+  const connectedEdges = completeConnections(keep, edges);
+  layout(keep, connectedEdges);
+  return { nodes: keep, edges: connectedEdges };
 }
 
 async function generateFlow(cfg, message, history, currentFlow) {
@@ -244,4 +282,4 @@ async function generateFlow(cfg, message, history, currentFlow) {
   return { reply: String(data.reply || "Done — your flow is on the canvas!").slice(0, 1200), flow };
 }
 
-module.exports = { generateFlow, CATALOG, ALLOWED_TYPES, STEP_KINDS, layout };
+module.exports = { generateFlow, CATALOG, ALLOWED_TYPES, STEP_KINDS, layout, completeConnections };
