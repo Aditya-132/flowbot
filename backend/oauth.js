@@ -40,7 +40,7 @@ async function clientAllowed(clientId, redirectUri) {
   const q = await store.pool.query("SELECT redirect_uris FROM oauth_clients WHERE client_id=$1",[clientId]);
   if (q.rows[0]) return q.rows[0].redirect_uris.includes(redirectUri);
   return (clientId === "https://claude.ai/oauth/mcp-oauth-client-metadata" && redirectUri === "https://claude.ai/api/mcp/auth_callback") ||
-    (clientId === "https://claude.ai/oauth/claude-code-client-metadata" && (/^http:\/\/(localhost|127\\.0\\.0\\.1):\\d+\/callback$/.test(redirectUri)));
+    (clientId === "https://claude.ai/oauth/claude-code-client-metadata" && (/^http:\/\/(localhost|127\.0\.0\.1):\d+\/callback$/.test(redirectUri)));
 }
 router.post("/oauth/register", async (req,res,next) => {
   try {
