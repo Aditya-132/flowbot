@@ -564,6 +564,12 @@ export default function App() {
 
 function Builder({ user, onAuthed, onLogout }) {
   const [tab, setTab] = useState(0);
+  const [supportExitOpen, setSupportExitOpen] = useState(false);
+  const [supportExitTab, setSupportExitTab] = useState(null);
+  const [supportExitShown, setSupportExitShown] = useState(() => {
+    try { return localStorage.getItem("flowbot_support_exit_seen") === "1"; }
+    catch { return false; }
+  });
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [botName, setBotName] = useState("My WhatsApp Bot");
@@ -1023,7 +1029,22 @@ function Builder({ user, onAuthed, onLogout }) {
       }
       if (i === 2 && chat.length === 0) resetChat(id);
     }
+    if (tab === 2 && i !== 2 && !supportExitShown) {
+      setSupportExitTab(i);
+      setSupportExitOpen(true);
+      return;
+    }
     setTab(i);
+  }
+
+  function finishSupportExit(openSupport = false) {
+    try { localStorage.setItem("flowbot_support_exit_seen", "1"); } catch { /* private mode */ }
+    setSupportExitShown(true);
+    const nextTab = supportExitTab;
+    setSupportExitTab(null);
+    setSupportExitOpen(false);
+    if (openSupport) window.open("https://buymeacoffee.com/adit132", "_blank", "noopener,noreferrer");
+    if (nextTab !== null) setTab(nextTab);
   }
 
   useEffect(() => {
@@ -1322,6 +1343,11 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <button style={{ ...S.ghostBtn, padding: "8px 12px", fontSize: 12.5, color: "#92400e", borderColor: "#fcd34d", background: "#fffbeb" }}
+            onClick={() => window.open("https://buymeacoffee.com/adit132", "_blank", "noopener,noreferrer")}
+            title="Support FlowBot development">
+            ☕ {isMobile ? "Support" : "Buy me a coffee"}
+          </button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>
@@ -1386,6 +1412,24 @@ function Builder({ user, onAuthed, onLogout }) {
       </div>
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
+
+      {supportExitOpen && (
+        <div style={{ ...S.overlay, zIndex: 140 }} onClick={() => finishSupportExit(false)}>
+          <div style={{ background: "#ffffff", borderRadius: 18, padding: 24, width: "min(420px, 92vw)", textAlign: "center", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 34, marginBottom: 8 }}>☕</div>
+            <div style={{ fontSize: 19, fontWeight: 850, color: "#0f172a", marginBottom: 8 }}>Enjoying FlowBot?</div>
+            <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.65, marginBottom: 18 }}>
+              If FlowBot helped you build and test your WhatsApp chatbot, consider supporting its development. Every coffee helps keep the project going!
+            </div>
+            <button style={{ ...S.primaryBtn, width: "100%", background: "#f59e0b", borderColor: "#f59e0b", color: "#451a03", marginBottom: 9 }} onClick={() => finishSupportExit(true)}>
+              ☕ Buy me a coffee
+            </button>
+            <button style={{ ...S.ghostBtn, width: "100%" }} onClick={() => finishSupportExit(false)}>
+              Continue to FlowBot
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ============ GUIDED TOUR: first visit + ❓ button ============ */}
       {tourStep !== null && <Tour step={tourStep} setStep={setTourStep} onClose={closeTour} />}
@@ -2501,6 +2545,14 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
+          <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 12, padding: "11px 14px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 12.5, color: "#78350f", lineHeight: 1.5 }}>
+              <b>❤️ Support FlowBot</b> — help keep this WhatsApp chatbot builder free and improving.
+            </div>
+            <button style={{ ...S.ghostBtn, borderColor: "#f59e0b", color: "#92400e", whiteSpace: "nowrap" }} onClick={() => window.open("https://buymeacoffee.com/adit132", "_blank", "noopener,noreferrer")}>
+              ☕ Buy me a coffee
+            </button>
+          </div>
           <div style={S.credCard}>
             <div style={S.paneTitle}>Connect a provider</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
