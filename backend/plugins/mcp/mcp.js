@@ -6,6 +6,7 @@ const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/ser
 const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
+const knowledge = require("./knowledge");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -221,6 +222,89 @@ function buildServer(userId) {
     try { return result(await store.listBlocks(userId)); }
     catch (error) { return fail(error.message); }
   });
+
+  // Documentation and schema discovery: clients should consult these before authoring flows.
+  server.tool("get_flowbot_knowledge", "START HERE before creating or editing a bot. Returns the complete FlowBot documentation index, authoritative built-in block type catalog, supported custom step kinds, and workflow-generation rules. Follow up with search_flowbot_docs and get_flowbot_doc for relevant details.", {}, async () => {
+    try {
+      const catalog = knowledge.getBlockCatalog();
+      return result({
+        product: "FlowBot",
+        documentation: knowledge.pages().map(({ slug, title, path, description }) => ({ slug, title, path, description })),
+        ...catalog,
+        coreRules: [
+          "A flow has exactly one welcome block; it is the entry point and cannot be an edge target.",
+          "Use exact block type strings from builtInTypes; never invent aliases.",
+          "Edges are {from, fromPort, to}; fromPort is zero-based.",
+          "A single-output block uses port 0. Branching blocks use the documented port order.",
+          "Every reachable branch must have an intentional next step, loop, handoff, or goodbye.",
+          "AI Reply and custom AI steps require the bot owner's own provider API key; never fabricate or embed secrets.",
+          "Create and update operations save inactive drafts; they do not activate bots or send WhatsApp messages.",
+          "After building, call validate_bot and simulate_bot for each meaningful branch."
+        ]
+      });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("search_flowbot_docs", "Search all built-in FlowBot documentation pages. Use this to answer feature questions and retrieve setup, limits, provider behavior, variables, APIs, testing, and block details. Returns matching excerpts with documentation paths.", {
+    query: z.string().min(2).max(300),
+    limit: z.number().int().min(1).max(10).optional()
+  }, async ({ query, limit = 5 }) => {
+    try {
+      const terms = query.toLowerCase().split(/\\s+/).filter(Boolean);
+      const matches = knowledge.pages().map((page) => {
+        const lower = page.text.toLowerCase();
+        const score = terms.reduce((n, term) => n + (lower.split(term).length - 1), 0);
+        const first = terms.map((term) => lower.indexOf(term)).filter((i) => i >= 0).sort((a,b) => a-b)[0] ?? 0;
+        return { ...page, score, excerpt: page.text.slice(Math.max(0, first - 350), Math.min(page.text.length, first + 1800)) };
+      }).filter((page) => page.score > 0).sort((a,b) => b.score - a.score).slice(0, limit);
+      return result(matches.map(({ slug, title, path, description, score, excerpt }) => ({ slug, title, path, description, score, excerpt })));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_flowbot_doc", "Fetch one complete FlowBot documentation page by slug. Use the empty slug for the overview. The block reference page slug is 'blocks'.", {
+    slug: z.string().max(100)
+  }, async ({ slug }) => {
+    try {
+      const page = knowledge.pages().find((item) => item.slug === slug);
+      if (!page) return fail("Documentation page not found. Call get_flowbot_knowledge to list valid slugs.");
+      return result({ ...page, source: "backend/docs.js" });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_block_reference", "Return FlowBot's current built-in block type catalog, custom step kinds, AI Builder config catalog, and complete block-reference documentation. Call before generating or editing workflows; do not guess config fields or output ports.", {}, async () => {
+    try {
+      const page = knowledge.pages().find((item) => item.slug === "blocks");
+      return result({ ...knowledge.getBlockCatalog(), blockReference: page, sourceFiles: ["backend/assistant.js", "backend/docs.js"] });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_workflow_rules", "Return mandatory FlowBot workflow construction, safety, validation, and simulation rules for reliable chatbot generation.", {}, async () => result({
+    limits: { blocksPerBot: 150, edgesPerBot: 1200, customStepsPerBlock: 30 },
+    structure: { node: { required: ["id", "type"], optional: ["config"], configMustBeObject: true }, edge: { required: ["from", "to"], portField: "fromPort", portIndexing: "zero-based" } },
+    invariants: [
+      "Exactly one welcome block is required.",
+      "Welcome cannot be an edge target.",
+      "Block IDs must be unique.",
+      "No self-connections.",
+      "Every edge must reference existing node IDs.",
+      "Use only block types returned by get_block_reference.",
+      "For menu-like blocks, create one outgoing edge for each configured option in option order.",
+      "For two-output blocks, port 0 is the success/true/found/open branch and port 1 is error/false/not-found/closed as documented.",
+      "Goodbye ends the conversation; do not connect blocks after it.",
+      "Do not leave intended branches dangling. Add a clear fallback or route to a menu/handoff.",
+      "Keep AI keys empty in generated configs and tell the owner where to configure their own key.",
+      "Never claim a draft is live; create_bot and update_bot do not activate it."
+    ],
+    recommendedProcess: [
+      "Call get_flowbot_knowledge and get_block_reference.",
+      "Search relevant feature docs with search_flowbot_docs and fetch full pages with get_flowbot_doc.",
+      "Inspect existing patterns with get_bot when editing an existing bot.",
+      "Generate a complete nodes-and-edges graph using exact type names and port indices.",
+      "Check reachability, branch coverage, unique IDs, and config completeness before saving.",
+      "Call create_bot or update_bot only after the graph is internally checked.",
+      "Call simulate_bot with reset=true for the first message, then test each menu choice, invalid input, fallback, and terminal path."
+    ]
+  }));
 
   return server;
 }
