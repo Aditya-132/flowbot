@@ -34,7 +34,7 @@ const authMetadata = () => ({
   client_id_metadata_document_supported: true, code_challenge_methods_supported: ["S256"], dcr_enabled: true
 });
 router.get("/.well-known/oauth-authorization-server", async (req,res,next) => { try { await ensureSchema(); reply(res,authMetadata()); } catch(e){next(e);} });
-router.get("/.well-known/oauth-protected-resource", (req,res) => reply(res,{resource:base()+"/mcp",authorization_servers:[base()],bearer_methods_supported:["header"],scopes_supported:["mcp"]}));
+router.get(["/.well-known/oauth-protected-resource","/.well-known/oauth-protected-resource/mcp"], (req,res) => reply(res,{resource:base()+"/mcp",authorization_servers:[base()],bearer_methods_supported:["header"],scopes_supported:["mcp"]}));
 
 async function clientAllowed(clientId, redirectUri) {
   const q = await store.pool.query("SELECT redirect_uris FROM oauth_clients WHERE client_id=$1",[clientId]);
