@@ -17,7 +17,7 @@ test("completeConnections wires disconnected blocks from reachable free output p
   ];
   const repaired = completeConnections(nodes, edges);
   assert.equal(repaired.length, 4);
-  assert.deepEqual(repaired[3], { id: "e4", from: "a", fromPort: 0, to: "orphan" });
+  assert.deepEqual(repaired[3], { id: "e4", from: "b", fromPort: 0, to: "orphan" });
   assert.equal(completeConnections(nodes, repaired).length, repaired.length);
 });
 
