@@ -1396,6 +1396,13 @@ function Builder({ user, onAuthed, onLogout }) {
               onClick={() => window.open("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=FlowBot&connectorUrl=" + encodeURIComponent(window.location.origin + "/mcp"), "_blank", "noopener,noreferrer")}>
               🔌 Integrate with Claude ↗
             </button>
+            <div style={{ marginTop: 14, fontSize: 12, color: "#64748b", lineHeight: 1.7 }}>
+              <b style={{ color: "#334155" }}>How to connect</b><br />
+              1. Click the button above. The FlowBot connector page opens in Claude.<br />
+              2. Click Connect and sign in to FlowBot if asked.<br />
+              3. Review and approve the requested access.<br />
+              4. Done. Claude can now list, create, inspect, update and simulate your bots.
+            </div>
           </div>
         </div>
       )}
