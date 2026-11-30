@@ -114,7 +114,7 @@ function cleanReplies(replies) {
     if (reply.startsWith("\u0000")) {
       if (reply.startsWith("\u0000MEDIA:")) {
         try {
-          const media = JSON.parse(reply.slice("\\u2063MENU:".length));
+          const media = JSON.parse(reply.slice(7));
           return [[media.caption || "Media", media.url].filter(Boolean).join("\n")];
         } catch { return []; }
       }
@@ -122,7 +122,7 @@ function cleanReplies(replies) {
     }
     if (reply.startsWith("\u2063MENU:")) {
       try {
-        const menu = JSON.parse(reply.slice(7));
+        const menu = JSON.parse(reply.slice("\u2063MENU:".length));
         return [String(menu.prompt || "Choose an option") + "\n" + (menu.options || []).map((x, i) => (i + 1) + ". " + x).join("\n")];
       } catch { return []; }
     }
