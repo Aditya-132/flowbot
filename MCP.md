@@ -24,6 +24,15 @@ The MCP tools never return provider credentials. Creating or editing a draft doe
 3. Copy the returned `fbm_...` token immediately. It is stored only as a SHA-256 hash and is not shown again.
 4. Configure the AI client with the remote MCP URL `https://YOUR-FLOWBOT-HOST/mcp` and HTTP header `Authorization: Bearer YOUR_MCP_TOKEN`.
 
+In the signed-in FlowBot browser, you can create the token from DevTools Console without copying your session token manually:
+
+```js
+fetch('/api/mcp/token', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${localStorage.getItem('flowbot_token')}` },
+}).then(r => r.json()).then(console.log);
+```
+
 Example token request:
 
 ```bash
