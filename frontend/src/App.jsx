@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from "react";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
-import McpIntegration from "./plugins/mcp/McpIntegration.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -886,7 +885,6 @@ function Builder({ user, onAuthed, onLogout }) {
   async function askAssistant() {
     const text = aiInput.trim();
     if (!text || aiBusy) return;
-    if (!aiCfg.apiKey.trim()) { flash("Add your AI provider API key in the panel first", true); return; }
     const history = aiMsgs.slice(-8).map((m) => ({ role: m.side === "me" ? "user" : "assistant", content: m.text }));
     setAiMsgs((m) => [...m, { side: "me", text }]);
     setAiInput("");
@@ -1010,11 +1008,6 @@ function Builder({ user, onAuthed, onLogout }) {
 
   /* ---------- tab switching (auto-saves before code/activate) ---------- */
   async function goTab(i) {
-    if (i === 3) {
-      if (!userRef.current) { needAuth(() => goTab(i)); return; }
-      setTab(3);
-      return;
-    }
     if (i > 0 && !userRef.current) { needAuth(() => goTab(i)); return; }
     if (i > 0) {
       const id = await ensureSaved();
@@ -1367,7 +1360,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live", "🔌 Connect"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test", "4 · Integrations"]).map((t, i) => (
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test"]).map((t, i) => (
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
@@ -1395,56 +1388,21 @@ function Builder({ user, onAuthed, onLogout }) {
       {aiPanel && (
         <div style={S.aiPanel}>
           <div style={S.aiHeader}>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>✨ AI Builder</div>
-              <div style={{ fontSize: 10.5, color: "#d3ece4" }}>describe your bot — I'll draw the flowchart</div>
+            <div style={{ fontWeight: 800, fontSize: 14 }}>✨ AI Builder</div>
+            <button style={{ ...S.miniBtn, marginLeft: "auto" }} onClick={() => setAiPanel(false)}>✕</button>
+          </div>
+          <div style={{ padding: 16 }}>
+            <button style={{ ...S.primaryBtn, width: "100%" }}
+              onClick={() => window.open("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=FlowBot&connectorUrl=" + encodeURIComponent(window.location.origin + "/mcp"), "_blank", "noopener,noreferrer")}>
+              🔌 Integrate with Claude ↗
+            </button>
+            <div style={{ marginTop: 14, fontSize: 12, color: "#64748b", lineHeight: 1.7 }}>
+              <b style={{ color: "#334155" }}>How to connect</b><br />
+              1. Click the button above. The FlowBot connector page opens in Claude.<br />
+              2. Click Connect and sign in to FlowBot if asked.<br />
+              3. Review and approve the requested access.<br />
+              4. Done. Claude can now list, create, inspect, update and simulate your bots.
             </div>
-            {aiUndo.current && (
-              <button style={{ ...S.miniBtn, marginLeft: "auto" }} onClick={undoAssistant} title="Restore the flow from before the last AI edit">↩ Undo</button>
-            )}
-            <button style={{ ...S.miniBtn, marginLeft: aiUndo.current ? 6 : "auto" }} onClick={() => setAiPanel(false)}>✕</button>
-          </div>
-          <div style={S.aiSettings}>
-            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <select style={{ ...S.input, flex: 1 }} value={aiCfg.provider}
-                onChange={(e) => {
-                  const provider = e.target.value;
-                  saveAiCfg({ provider, model: (MODEL_OPTIONS[provider] || [])[0] });
-                }}>
-                <option value="anthropic">Anthropic (Claude)</option>
-                <option value="openai">OpenAI / compatible</option>
-                <option value="gemini">Google Gemini</option>
-              </select>
-              <ModelSelect style={{ ...S.input, flex: 1 }} provider={aiCfg.provider} value={aiCfg.model}
-                onChange={(model) => saveAiCfg({ model })} />
-            </div>
-            <input style={S.input} type="password" value={aiCfg.apiKey} placeholder="your API key (saved only in this browser)"
-              onChange={(e) => saveAiCfg({ apiKey: e.target.value.trim() })} />
-          </div>
-          <div style={S.aiBody}>
-            {aiMsgs.length === 0 && (
-              <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.6, padding: "18px 6px", textAlign: "center" }}>
-                Try: <i>"A bot for my Italian restaurant in Pune — menu, table booking, opening hours and AI support"</i><br /><br />
-                I'll draw the whole flowchart on your canvas — and if a feature has no built-in
-                block, I'll invent a custom block for it. You can keep chatting to refine it.
-                Works in any language. Your API key stays in this browser only.
-              </div>
-            )}
-            {aiMsgs.map((m, i) => (
-              <div key={i} style={{ display: "flex", justifyContent: m.side === "me" ? "flex-end" : "flex-start" }}>
-                <div style={{ ...S.bubble, ...(m.side === "me" ? S.aiBubbleMe : S.aiBubbleBot) }}>{m.text}</div>
-              </div>
-            ))}
-            {aiBusy && <div style={{ ...S.bubble, ...S.aiBubbleBot, opacity: 0.7 }}>🎨 Designing your flow…</div>}
-            <div ref={aiEndRef} />
-          </div>
-          <div style={S.aiInputRow}>
-            <input style={{ ...S.input, flex: 1, borderRadius: 20 }} value={aiInput}
-              placeholder={aiCfg.apiKey ? "Describe your bot or ask for changes…" : "Paste your API key above first"}
-              onChange={(e) => setAiInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && askAssistant()} />
-            <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: aiBusy || !aiInput.trim() ? 0.5 : 1 }}
-              disabled={aiBusy || !aiInput.trim()} onClick={askAssistant}>➤</button>
           </div>
         </div>
       )}
@@ -2533,8 +2491,6 @@ function Builder({ user, onAuthed, onLogout }) {
           <pre style={S.codeBox}>{code || "// loading…"}</pre>
         </div>
       )}
-
-      {tab === 3 && <McpIntegration S={S} getToken={getToken} flash={flash} />}
 
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
