@@ -8,14 +8,18 @@ Anthropic/OpenAI/Gemini API key.
 
 🌐 **Live: [flochatbot.com](https://flochatbot.com)**
 
-✨ Highlights: 40 ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
+✨ Highlights: 46 ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
 flowchart lands on your canvas, inventing custom blocks for anything not built-in (BYOK,
 builder-side only) · 🌐 **HTTP Request block** (full CRUD against any API) ·
 🧪 **Block Lab** to invent your own blocks from steps ·
 🏨 rich templates (Hotel Paradise Hyderabad — 77 blocks, restaurant, bank, chess academy, online
 store) · 💬 live chat simulator · 🔐 multi-user accounts with per-user bots · 🚀 one-click
-activation on **Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud** · 📦 export your
+activation on **Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta** · 📦 export your
 bot's **complete Node.js code as a ZIP**.
+
+Also built in: live inbox with human takeover, broadcasts, 30-day analytics with a funnel overlay and
+session replay, a website chat widget and public share pages, **Time Machine** (replay a draft against
+real past conversations) and **Chaos Test** (100 simulated messy customers).
 
 `whatsapp-bot` `chatbot-builder` `no-code` `drag-and-drop` `whatsapp-business-api`
 `meta-cloud-api` `twilio` `nodejs` `react` `postgresql`
@@ -31,25 +35,25 @@ bot's **complete Node.js code as a ZIP**.
                                  └──────────────┘
 ```
 
-## The 40 pre-embedded features (+ your own via Block Lab)
+## The 46 pre-embedded blocks (+ your own via Block Lab)
 
-FlowBot now includes the original conversation blocks plus 30+ more practical
-WhatsApp automation blocks inspired by common ecommerce/support workflows:
+FlowBot includes core conversation blocks plus practical WhatsApp automation blocks for
+ecommerce, booking and support workflows:
 
 | Family | Blocks |
 |---|---|
-| Core conversation | Welcome, Text, Menu, Quick Replies, FAQ, Goodbye |
+| Core conversation | Welcome, Text, Menu, Clickable Menu, Interactive List, Quick Replies, FAQ, Goodbye |
 | Lead capture | Collect Info, Email, Phone, Address, Lead Qualification |
 | Ecommerce | Product Card, Mini Catalog, Product Search, Coupon, Payment Link, Cart Recovery |
 | Orders | Order Status, Tracking Link, Shipping Info, Return Policy |
-| Booking/support | Appointment, Booking Confirm, Business Hours, Human Handoff |
+| Booking/support | Appointment, Booking Confirm, Business Hours, Human Handoff, Human Handover (Resolver) |
 | Feedback | CSAT Rating, Feedback, Review Request |
-| Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note |
-| 🌐 Integrations | HTTP Request / API — GET/POST/PUT/PATCH/DELETE with headers, `{var}` templating in URL/body, JSON-path response extraction, success/error branches |
+| Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
+| 🌐 Integrations | HTTP Request / API: GET/POST/PUT/PATCH/DELETE with headers, `{var}` templating in URL/body, JSON-path response extraction, success/error branches. Send Email: SMTP (app password) or POST to an email endpoint, success/error branches |
 | 🤖 AI (optional, BYOK) | AI Reply — customers chat with an LLM using **your own** Anthropic / OpenAI / Gemini key (or any OpenAI-compatible base URL); type 0 to return to the deterministic flow |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
-| Media/utilities | Send Link, Image / Media Link |
+| Media/utilities | Send Link, Image / Media Link, Media (image/video/document/audio by URL; native on Meta, caption + link elsewhere) |
 
 Each block maps to a fixed handler in `backend/engine.js`. Generating a bot is just:
 **your flowchart serialized as JSON + those handlers = server.js**. String assembly, zero AI.
@@ -85,7 +89,14 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173
+Open http://localhost:5173 and create a free account (saving bots requires one).
+
+To run the production-style setup instead (backend serves the built frontend at `/app`):
+
+```bash
+npm run build          # installs deps, builds frontend/dist
+npm start              # http://localhost:3001/app
+```
 
 ## Use it
 
@@ -99,12 +110,12 @@ Open http://localhost:5173
    Copy or download it; it runs anywhere with just `npm install express`.
 3. **Activate & test** — the phone simulator works as soon as the flow is saved; it runs
    through the *same backend engine* that serves the real webhook. To go live, pick
-   Meta Cloud API, Green API, Whapi.cloud, or Twilio, paste the provider credentials,
+   Meta Cloud API, Green API, Whapi.cloud, Whinta, or Twilio, paste the provider credentials,
    and hit **🚀 Activate**.
 
 ## Go live on real WhatsApp
 
-Four providers are supported — pick one in the Activate tab.
+Five providers are supported. Pick one in the Activate tab.
 
 ### Option A: Meta WhatsApp Cloud API (recommended — free, no credit card)
 
@@ -161,61 +172,129 @@ and webhooks. Like other linked-device APIs, keep WhatsApp account safety in min
    **"When a message comes in"** to `https://<ngrok-url>/whatsapp/<botId>` (POST).
 3. Message your sandbox number on WhatsApp.
 
+### Option E: Whinta (app.whinta.com)
+
+Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies through its
+`/api/send` endpoint using your API token.
+
+1. Copy your API token from Whinta.
+2. In FlowBot's Activate tab, choose **Whinta**, paste the token, hit Activate
+   (an optional API base URL overrides the default `https://app.whinta.com/api`).
+3. Expose the backend: `ngrok http 3001`.
+4. In Whinta's webhook settings, send incoming-message events (`Message.Received`) to
+   `https://<ngrok-url>/whinta/webhook/<botId>`. Sent/status events are ignored.
+5. Message the connected number. Menus of up to 3 short options go out as reply buttons.
+
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
 
 ## API reference (backend)
 
+Endpoints under `/api/flows` and `/api/blocks` require `Authorization: Bearer <token>` (token from
+signup/login, valid 30 days). A bot is only visible to the account that owns it.
+
 | Method & path | Purpose |
 |---|---|
-| `GET  /api/flows` | List saved bots |
-| `POST /api/flows` | Create a bot `{name, nodes, edges}` |
-| `GET  /api/flows/:id` | Get a bot (auth token never returned) |
+| `POST /api/auth/signup` | Create an account `{email, password, name?, countryCode, phone}` → `{token, user}` |
+| `POST /api/auth/login` | `{email, password}` → `{token, user}` |
+| `POST /api/auth/logout`, `GET /api/auth/me` | End the session, get the current user |
+| `GET  /api/flows` | List your bots |
+| `POST /api/flows` | Create a bot `{name, nodes, edges}` (max 150 blocks) |
+| `GET  /api/flows/:id` | Get a bot (provider credentials never returned) |
 | `PUT  /api/flows/:id` | Update a bot |
 | `DELETE /api/flows/:id` | Delete a bot |
-| `POST /api/flows/:id/activate` | Go live. Twilio: `{sid, token, number}` · Meta: `{provider:"meta", accessToken, phoneNumberId}` (returns `verifyToken`) · Green: `{provider:"green", idInstance, apiTokenInstance, apiUrl?}` · Whapi: `{provider:"whapi", token, apiUrl?}` |
+| `POST /api/flows/:id/activate` | Go live. Twilio: `{sid, token, number}` · Meta: `{provider:"meta", accessToken, phoneNumberId}` (returns `verifyToken`) · Green: `{provider:"green", idInstance, apiTokenInstance, apiUrl?}` · Whapi: `{provider:"whapi", token, apiUrl?}` · Whinta: `{provider:"whinta", token, apiUrl?}` |
+| `POST /api/flows/:id/deactivate` | Pause the live bot (flow and credentials stay saved) |
 | `POST /api/flows/:id/simulate` | Run a message through the engine `{from, message, reset?}` |
 | `GET  /api/flows/:id/code` | Export standalone `server.js` |
+| `GET  /api/flows/:id/code.zip` | Export the full project (server.js, package.json, README, .env.example) |
+| `GET/POST/PUT/DELETE /api/blocks` | Manage your Block Lab custom blocks |
+| `POST /api/assistant` | AI Builder: `{provider, apiKey, message, model?, baseUrl?, history?, currentFlow?}`; your key is used per request and not stored |
+| `POST /api/chaos` | Chaos Test a draft `{nodes, edges}` (dry run, no save needed) |
+| `POST /api/flows/:id/timemachine` | Replay recent real conversations through the saved flow and a draft `{nodes, edges}`, return what changed |
+| `GET  /api/flows/:id/analytics` | Last-30-day totals, daily series, channel breakdown |
+| `GET  /api/flows/:id/funnel` | Conversations that reached each block (30 days) |
+| `GET  /api/flows/:id/replay?key=` | Ordered block trail of one conversation |
+| `GET  /api/flows/:id/inbox`, `GET /api/flows/:id/inbox/thread?key=` | Conversation list and message history |
+| `POST /api/flows/:id/inbox/agent` | Human takeover on/off for one conversation `{key, on}` |
+| `POST /api/flows/:id/inbox/send` | Reply by hand `{key, message}`; turns takeover on |
+| `GET/POST /api/flows/:id/broadcasts` | List broadcasts / queue one `{message}` to everyone who messaged the bot on its current provider |
+| `POST /api/flows/:id/publish` | Create the public key and toggle the widget / share page `{widget?, share?}` |
+| `GET  /api/cron/broadcasts` | Drain queued broadcasts and run cleanup (Bearer `CRON_SECRET` when set) |
+| `POST /api/public/:key/chat`, `GET /api/public/:key/updates` | Public widget / share-page chat (rate limited) |
+| `GET  /widget.js`, `/chat/:key`, `/share/:key`, `/api/share/:key/flow` | Embed script, chat page, share page, sanitized flow for cloning |
+| `GET  /api/health`, `GET /api/healthz` | Health checks |
 | `POST /whatsapp/:id` | **Live Twilio webhook** (urlencoded → TwiML) |
 | `GET  /meta/webhook/:id` | **Meta webhook verification** (hub.challenge handshake) |
 | `POST /meta/webhook/:id` | **Live Meta webhook** (JSON in → replies sent via Graph API) |
 | `POST /green/webhook/:id` | **Live Green API webhook** (JSON in → replies sent via Green API REST) |
 | `POST /whapi/webhook/:id` | **Live Whapi.cloud webhook** (JSON in → replies sent via Whapi REST) |
+| `POST /whinta/webhook/:id` | **Live Whinta webhook** (JSON in → replies sent via Whinta REST) |
+
+## Environment variables
+
+All optional except `DATABASE_URL` in production. See `backend/.env.example`.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string (default `postgres://flowbot:flowbot@localhost:5432/flowbot`) |
+| `PORT` | Backend port (default 3001) |
+| `CRON_SECRET` | When set, `/api/cron/broadcasts` requires `Authorization: Bearer <CRON_SECRET>` |
+| `GRAPH_API_BASE`, `GREEN_API_BASE`, `WHAPI_API_BASE`, `WHINTA_API_BASE`, `TWILIO_API_BASE` | Provider base-URL overrides (local mocks/tests) |
+| `FLOWBOT_ALLOW_PRIVATE_URLS` | Allow HTTP Request / AI blocks to call localhost and private ranges (blocked by default) |
+| `FLOW_CACHE_TTL_MS` | In-memory flow cache lifetime (default 30000, 10000 on Vercel) |
 
 ## Project layout
 
 ```
 flowbot/
+├── api/index.js         # Vercel serverless entry (exports the Express app)
 ├── backend/
-│   ├── server.js    # REST API + live provider webhooks
-│   ├── engine.js    # deterministic flow interpreter (the 35 feature handlers)
-│   ├── meta.js      # Meta Cloud API adapter (webhook parsing + Graph API sends)
-│   ├── green.js     # Green API adapter (webhook parsing + REST sends)
-│   ├── whapi.js     # Whapi.cloud adapter (webhook parsing + REST sends)
-│   ├── codegen.js   # standalone server.js exporter (template assembly)
-│   ├── store.js     # PostgreSQL persistence (pg, auto-creates flows table)
+│   ├── server.js        # REST API, provider webhooks, inbox, broadcasts, public widget/share routes
+│   ├── engine.js        # deterministic flow interpreter (block handlers, Block Lab steps, HTTP/AI/email)
+│   ├── auth.js          # signup/login (scrypt) and bearer sessions
+│   ├── store.js         # PostgreSQL persistence (auto-creates and migrates tables)
+│   ├── meta.js, twilio.js, green.js, whapi.js, whinta.js   # provider adapters
+│   ├── codegen.js, zip.js   # standalone server.js / project ZIP exporter
+│   ├── assistant.js     # AI Builder (BYOK, builder-side only)
+│   ├── chaos.js         # Chaos Test (simulated messy customers)
+│   ├── widget.js        # website widget, /chat/:key and /share/:key pages
+│   ├── docs.js          # server-rendered /docs pages (keep in sync with engine.js)
+│   ├── seo.js, compare.js, template-pages.js   # marketing, comparison and template pages
 │   └── package.json
-└── frontend/
-    ├── src/App.jsx  # flowchart canvas, inspector, code tab, activation, simulator
-    ├── src/api.js   # REST client
-    └── ...
+├── frontend/
+│   ├── src/App.jsx      # canvas, inspector, code tab, activation, simulator, inbox, broadcasts
+│   ├── src/Auth.jsx     # signup / login UI
+│   ├── src/templates.js # ready-made bot templates
+│   ├── src/api.js       # REST client
+│   └── public/          # icons, OG image, demo video
+├── marketing/launch-kit.md
+├── DEPLOY.md            # Vercel deployment guide
+├── render.yaml          # Render blueprint (persistent host)
+├── vercel.json          # Vercel build, function, routing and cron
+└── docker-compose.yml   # local Postgres
 ```
 
 ## Prototype notes
 
-- Bot flows, provider creds, and active state live in PostgreSQL (JSONB columns), so
-  bots and their live webhooks survive server restarts. Chat sessions are still
-  in-memory — move them to Redis/Postgres if you need conversations to survive
-  restarts or want to run multiple backend instances.
+- Bot flows, provider creds, active state and chat sessions live in PostgreSQL, so bots,
+  live webhooks and in-progress conversations survive server restarts. Sessions idle for 12 hours
+  and chat history older than 30 days are cleaned up. Exported standalone bots keep sessions in memory.
+- The public chat API rate limit is held in memory per instance (30 messages/min per visitor
+  session, 120/min per IP).
 - Provider creds are stored server-side and never returned to the browser; in
   production use env vars plus webhook signature validation (Twilio request
   signatures / Meta `X-Hub-Signature-256` / provider webhook tokens where available).
 - Code export (tab 2) matches the active provider: Twilio, Meta Cloud API,
-  Green API, or Whapi.cloud — all standalone and needing only `express`.
-- Twilio replies use TwiML; Meta, Green API, and Whapi.cloud receive JSON
+  Green API, or Whapi.cloud, all standalone and needing only `express`. Whinta is not
+  supported by code export yet; a Whinta bot exports the Twilio variant.
+- Twilio replies use TwiML; Meta, Green API, Whapi.cloud, and Whinta receive JSON
   webhooks and send replies through their REST APIs.
 
-## Clickable Menu block
+## Clickable Menu and Interactive List blocks
+
+The **Interactive List** block sends a native tappable list of up to 10 options on Meta Cloud API
+(row titles up to 24 characters); other providers get a numbered text menu.
 
 The **Clickable Menu** block sends native WhatsApp reply buttons on supported providers:
 
