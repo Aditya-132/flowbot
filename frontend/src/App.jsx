@@ -1326,6 +1326,10 @@ function Builder({ user, onAuthed, onLogout }) {
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>
+          <a href="/forum" target="_blank" rel="noopener" style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5, textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+            title="Community forum: paste your queries and get answers">
+            💬 Forum
+          </a>
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
             📣 Share
