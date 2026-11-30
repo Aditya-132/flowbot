@@ -2557,6 +2557,15 @@ function Builder({ user, onAuthed, onLogout }) {
               <li>Claude receives a short-lived access token and can refresh it. You can revoke access from FlowBot.</li>
             </ol>
             <button style={S.primaryBtn} onClick={() => window.open("https://claude.ai/settings/connectors", "_blank", "noopener,noreferrer")}>Open Claude Connectors ↗</button>
+            <button style={{ ...S.ghostBtn, marginLeft: 8, borderColor: "#fecaca", color: "#b91c1c" }} onClick={async () => {
+              if (!window.confirm("Revoke all Claude OAuth connections for this FlowBot account? Claude will need to reconnect.")) return;
+              try {
+                const r = await fetch("/api/mcp/oauth", { method: "DELETE", headers: { Authorization: "Bearer " + getToken() } });
+                const d = await r.json();
+                if (!r.ok) throw new Error(d.error || "Could not revoke access");
+                flash("Claude access revoked for this FlowBot account.");
+              } catch (e) { flash(e.message, true); }
+            }}>Revoke Claude access</button>
             <p style={{ color: "#94a3b8", fontSize: 11, lineHeight: 1.5, marginTop: 14 }}>
               Note: Claude requires the one-time custom connector setup in its own settings. FlowBot handles account authorization after that; it cannot silently install a connector into a user's Claude account.
             </p>
