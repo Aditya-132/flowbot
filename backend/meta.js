@@ -21,19 +21,30 @@ function extractIncoming(body) {
   return { from: msg.from, text, id: msg.id };
 }
 
-// The engine formats menus as numbered text. For the dedicated Clickable Menu
-// block, convert that exact format into WhatsApp Cloud API reply buttons when it
-// meets Meta's limits (maximum 3 buttons, 20 chars per title). Other menu blocks
-// and unsupported sizes remain readable numbered text.
+// Convert the dedicated Clickable Menu marker into Meta-native interactive UI.
+// Meta supports up to 3 reply buttons, or up to 10 rows in an interactive list.
+// Row titles are limited to 24 characters; list button labels to 20 characters.
 function parseReplyButtons(text) {
   const raw = String(text || "");
   if (raw.startsWith("\u2063MENU:")) {
     try {
       const menu = JSON.parse(raw.slice("\u2063MENU:".length));
-      const options = (menu.options || []).map((x) => String(x));
-      const body = String(menu.prompt || "Choose an option");
-      if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20) || !body || body.length > 1024) return null;
-      return { body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+      const options = (menu.options || []).map((x) => String(x).trim()).filter(Boolean);
+      const body = String(menu.prompt || "Choose an option").trim();
+      if (!options.length || options.length > 10 || !body || body.length > 1024) return null;
+      if (options.length <= 3 && options.every((o) => o.length <= 20)) {
+        return {
+          type: "button", body,
+          buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })),
+        };
+      }
+      // A list row title must fit Meta's 24-character limit. Do not silently
+      // truncate labels because that can make two choices indistinguishable.
+      if (options.some((o) => o.length > 24)) return null;
+      return {
+        type: "list", body, button: "Choose an option",
+        sections: [{ title: "Options", rows: options.map((title, i) => ({ id: `clickable_menu_${i + 1}`, title })) }],
+      };
     } catch { return null; }
   }
   // Backwards compatibility for older exported flows that used the original marker.
@@ -45,19 +56,35 @@ function parseReplyButtons(text) {
   if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20)) return null;
   const body = m[1].trim();
   if (!body || body.length > 1024) return null;
-  return { body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+  return { type: "button", body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+}
+
+function readableMenuFallback(text) {
+  const raw = String(text || "");
+  if (!raw.startsWith("\u2063MENU:")) return raw;
+  try {
+    const menu = JSON.parse(raw.slice("\u2063MENU:".length));
+    const options = (menu.options || []).map((x) => String(x));
+    return `${String(menu.prompt || "Choose an option")}\n\n${options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`;
+  } catch { return raw.replace(/^\u2063/, ""); }
 }
 
 /** Send text, or native tappable reply buttons when a Clickable Menu fits. */
 async function sendText(creds, to, text) {
   const url = `${GRAPH_API_BASE}/${creds.phoneNumberId}/messages`;
   const menu = parseReplyButtons(text);
+  const messageText = readableMenuFallback(text);
   const payload = menu ? {
     messaging_product: "whatsapp", to, type: "interactive",
-    interactive: { type: "button", body: { text: menu.body }, action: { buttons: menu.buttons } },
+    interactive: menu.type === "list" ? {
+      type: "list", body: { text: menu.body },
+      action: { button: menu.button, sections: menu.sections },
+    } : {
+      type: "button", body: { text: menu.body }, action: { buttons: menu.buttons },
+    },
   } : {
     messaging_product: "whatsapp", to, type: "text",
-      text: { body: text },
+      text: { body: messageText },
   };
   const res = await fetch(url, {
     method: "POST",
@@ -95,4 +122,4 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
-module.exports = { extractIncoming, sendText, sendMedia, parseReplyButtons, GRAPH_API_BASE };
+module.exports = { extractIncoming, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
