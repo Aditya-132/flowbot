@@ -26,11 +26,12 @@ const DOCS = [
 
 <div class="grid">
   <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot in about ten minutes — no account needed.</p></div>
-  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All 40 built-in blocks: what each one does, how it branches, which variables it sets.</p></div>
+  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All 46 built-in blocks: what each one does, how it branches, which variables it sets.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
   <div class="card"><h3><a href="/docs/block-lab">🧪 Block Lab</a></h3><p>Invent your own blocks from simple steps — say, ask, set, call an API, AI chat, choices.</p></div>
-  <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud, step by step.</p></div>
+  <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta, step by step.</p></div>
   <div class="card"><h3><a href="/docs/widget-and-sharing">🌐 Widget & sharing</a></h3><p>Put the bot on your website with one script tag; share pages and cloning.</p></div>
+  <div class="card"><h3><a href="/docs/inbox-and-testing">📥 Inbox &amp; testing</a></h3><p>Take over chats, send broadcasts, read the funnel, and test edits with Time Machine and Chaos Test.</p></div>
   <div class="card"><h3><a href="/docs/ai-features">✨ AI features</a></h3><p>AI Builder and the AI Reply block — optional, with your own API key.</p></div>
   <div class="card"><h3><a href="/docs/code-export">📦 Code export</a></h3><p>Download your bot as a standalone Node.js project and host it anywhere.</p></div>
 </div>
@@ -70,7 +71,7 @@ const DOCS = [
 <h2>5. Go live</h2>
 <p>Three ways to put your bot in front of people:</p>
 <ul>
-  <li><strong>WhatsApp:</strong> connect Meta Cloud API, Twilio, Green API or Whapi.cloud — see <a href="/docs/go-live">Going live</a>.</li>
+  <li><strong>WhatsApp:</strong> connect Meta Cloud API, Twilio, Green API, Whapi.cloud or Whinta — see <a href="/docs/go-live">Going live</a>.</li>
   <li><strong>Your website:</strong> enable the chat widget and paste one script tag — see <a href="/docs/widget-and-sharing">Widget &amp; sharing</a>.</li>
   <li><strong>Your own server:</strong> export the bot as a Node.js project — see <a href="/docs/code-export">Code export</a>.</li>
 </ul>
@@ -86,8 +87,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 40 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 40 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "Block Reference (All 46 Blocks) — FlowBot Docs",
+    desc: "Complete reference for FlowBot's 46 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -99,6 +100,8 @@ const DOCS = [
 <tr><td><b>Text Message</b></td><td>Sends a message and continues immediately.</td><td>1 port</td></tr>
 <tr><td><b>Menu Options</b></td><td>Numbered menu. Customers reply with the number, the option text, or a unique prefix.</td><td>1 port per option · sets <code>{choice}</code>, <code>{menu_choice}</code></td></tr>
 <tr><td><b>Quick Replies</b></td><td>Same behavior as Menu Options with lighter phrasing — good for yes/no and short choices.</td><td>1 port per option · sets <code>{choice}</code></td></tr>
+<tr><td><b>Clickable Menu</b></td><td>A menu sent as tappable WhatsApp reply buttons (up to 3 options with short labels). Falls back to a numbered text menu if the provider rejects buttons or the limits are exceeded. On Twilio, add a quick-reply Content Template SID to the block to get real buttons.</td><td>1 port per option · sets <code>{choice}</code>, <code>{clickable_menu_choice}</code></td></tr>
+<tr><td><b>Interactive List</b></td><td>A tappable list with up to 10 options, for menus too long for buttons. Sent as a native list on Meta Cloud API (option text up to 24 characters); other providers get a numbered text menu.</td><td>1 port per option · sets <code>{choice}</code>, <code>{interactive_list_choice}</code></td></tr>
 <tr><td><b>FAQ Auto-Reply</b></td><td>Keyword → answer table. Replies whenever the customer's message contains a keyword; customer types <code>0</code> to move on.</td><td>1 port (after "0")</td></tr>
 <tr><td><b>Goodbye / Handoff</b></td><td>Ends the conversation and clears the session — the next message starts fresh at Welcome.</td><td>ends flow</td></tr>
 </table></div>
@@ -143,6 +146,7 @@ const DOCS = [
 <tr><td><b>Condition</b></td><td>Compares a variable against a value (<em>equals</em> or <em>contains</em>, case-insensitive). If the variable was never set, the bot asks for it first instead of silently branching.</td><td>port 0 true · port 1 false</td></tr>
 <tr><td><b>Language Router</b></td><td>A menu of languages; route each option to a branch written in that language.</td><td>1 port per language · sets <code>{language}</code></td></tr>
 <tr><td><b>Business Hours</b></td><td>Checks the current time in your selected business timezone against your open/close hours (overnight ranges supported) and branches.</td><td>port 0 open · port 1 closed</td></tr>
+<tr><td><b>Delay / Wait</b></td><td>Pauses 1 to 30 seconds (default 3) before the next message, for natural typing pauses. The pause applies to live WhatsApp delivery; the simulator and the website widget skip it.</td><td>1 port</td></tr>
 <tr><td><b>Set Variable</b></td><td>Sets a variable to a fixed (or interpolated) value.</td><td>1 port</td></tr>
 <tr><td><b>Save Note</b></td><td>Stores an internal note into a variable — useful for tagging steps of the journey.</td><td>1 port</td></tr>
 <tr><td><b>Tag Customer</b></td><td>Appends a tag to the customer's <code>{tags}</code> list. Leave the message empty to tag silently.</td><td>1 port</td></tr>
@@ -158,12 +162,14 @@ const DOCS = [
 <tr><td><b>Contact Card</b></td><td>Sends phone / email / website details.</td><td>1 port</td></tr>
 <tr><td><b>Location / Map</b></td><td>Sends your address with an optional directions link.</td><td>1 port</td></tr>
 <tr><td><b>Send Link</b> / <b>Image / Media Link</b></td><td>Sends a URL or an image/media link with a caption.</td><td>1 port each</td></tr>
+<tr><td><b>Media (image/video/doc)</b></td><td>Sends an image, video, document or audio file by URL with a caption (<code>{vars}</code> allowed). Meta Cloud API sends the real file; other providers send the caption plus the link.</td><td>1 port</td></tr>
 </table></div>
 
 <h2>Power blocks</h2>
 <div class="tablewrap"><table>
 <tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
 <tr><td><b>HTTP Request / API</b></td><td>Calls any external API mid-flow (GET/POST/PUT/PATCH/DELETE) with <code>{vars}</code> interpolated into the URL, headers and body. Optionally narrows a JSON response with a dot-path (e.g. <code>data.status</code>) and saves it. 10-second timeout; private/localhost addresses are blocked on the hosted service.</td><td>port 0 success · port 1 error · sets <code>{apiResult}</code> (your name) and <code>{apiResult_error}</code> on failure</td></tr>
+<tr><td><b>Send Email</b></td><td>Emails a notification, for example a new booking. Either direct SMTP with an app password, or a POST of <code>{to, subject, body}</code> to an email endpoint. <code>{vars}</code> work in the subject and body. On failure the error text is saved to <code>{email_error}</code>.</td><td>port 0 success · port 1 error</td></tr>
 <tr><td><b>AI Reply</b></td><td>Open-ended AI chat using <em>your own</em> Anthropic, OpenAI-compatible or Gemini key. The customer chats freely until they type <code>0</code> (or "exit"/"menu"/"back"), then the flow continues. See <a href="/docs/ai-features">AI features</a>.</td><td>1 port (after exit)</td></tr>
 <tr><td><b>Custom blocks</b></td><td>Anything you build in the <a href="/docs/block-lab">Block Lab</a> — chains of say/ask/set/API/AI/choice steps.</td><td>1 port, or 1 per option if it ends in a choice step</td></tr>
 </table></div>`,
@@ -246,8 +252,8 @@ const DOCS = [
   {
     slug: "go-live",
     navLabel: "Going live",
-    title: "Going Live on WhatsApp: Meta, Twilio, Green API, Whapi — FlowBot Docs",
-    desc: "Step-by-step provider setup to put your FlowBot bot on a real WhatsApp number: Meta Cloud API webhooks and verify token, Twilio sandbox, Green API and Whapi.cloud QR pairing.",
+    title: "Going Live on WhatsApp: Meta, Twilio, Green API, Whapi, Whinta — FlowBot Docs",
+    desc: "Step-by-step provider setup to put your FlowBot bot on a real WhatsApp number: Meta Cloud API webhooks and verify token, Twilio sandbox, Green API and Whapi.cloud QR pairing, and Whinta.",
     h1: "Going live on WhatsApp",
     body: `
 <p class="lead">Save your bot, open the <em>Activate &amp; test</em> tab, pick a provider and paste its credentials. FlowBot stores them server-side, activates the bot, and shows you the <strong>webhook URL</strong> to paste back into the provider's dashboard. From then on, messages to your number run your flow in real time.</p>
@@ -259,6 +265,7 @@ const DOCS = [
 <tr><td><b>Twilio</b></td><td>Fast demos, teams already on Twilio</td><td>The sandbox gets you chatting in minutes; per-message pricing.</td></tr>
 <tr><td><b>Green API</b></td><td>Small businesses on a regular WhatsApp account</td><td>Pairs with your existing WhatsApp via QR. Unofficial — linked-device ban risk applies.</td></tr>
 <tr><td><b>Whapi.cloud</b></td><td>Same as Green API, alternative vendor</td><td>QR pairing, free sandbox. Same unofficial-API caveat.</td></tr>
+<tr><td><b>Whinta</b></td><td>Teams already using Whinta's WhatsApp CRM</td><td>Replies go out through Whinta's send API with your API token. Menus of up to 3 short options are sent as reply buttons.</td></tr>
 </table></div>
 
 <h2>Meta WhatsApp Cloud API (official)</h2>
@@ -291,6 +298,13 @@ const DOCS = [
   <li>In FlowBot choose <em>Whapi</em>, paste the token, activate, and set FlowBot's webhook URL in the channel's webhook settings.</li>
 </ol>
 
+<h2>Whinta</h2>
+<ol class="steps">
+  <li>Copy your <strong>API token</strong> from Whinta.</li>
+  <li>In FlowBot choose <em>Whinta</em>, paste the token and activate. An optional API base URL overrides the default (<code>https://app.whinta.com/api</code>).</li>
+  <li>In Whinta's webhook settings, send incoming-message events (<code>Message.Received</code>) to the webhook URL FlowBot shows you. Sent and status events are ignored, so the bot never replies to itself.</li>
+</ol>
+
 <h2>After activation</h2>
 <ul>
   <li>The bot list marks the flow <em>live</em>; edits you save take effect on the next message.</li>
@@ -317,7 +331,7 @@ const DOCS = [
 <pre><code>&lt;script src="${CANONICAL}/widget.js" data-flowbot="YOUR_KEY" async&gt;&lt;/script&gt;</code></pre>
 <p>A green chat bubble appears bottom-right; clicking it opens the conversation. Each visitor gets their own session (kept in their browser, 12-hour idle timeout server-side). The widget works on any site — WordPress, Shopify, plain HTML — because it's a single script tag with no dependencies.</p>
 <ul>
-  <li><strong>Flood protection:</strong> the public chat API allows 20 messages per 30 seconds per visitor.</li>
+  <li><strong>Flood protection:</strong> the public chat API allows 30 messages per minute per visitor session and 120 per minute per IP address.</li>
   <li><strong>Instant updates:</strong> save the flow in the builder and the widget serves the new version on the next message — no re-embedding.</li>
   <li>Turning the toggle off disables the widget everywhere immediately.</li>
 </ul>
@@ -331,8 +345,46 @@ const DOCS = [
 <ul>
   <li><strong>Conversations</strong> — unique sessions across all channels.</li>
   <li><strong>Messages received / replies sent</strong> — with a per-day bar strip.</li>
-  <li><strong>Channel breakdown</strong> — meta, twilio, green, whapi and widget (share-page chats count as widget). Simulator traffic is excluded.</li>
+  <li><strong>Channel breakdown</strong> — meta, twilio, green, whapi, whinta and widget (share-page chats count as widget). Simulator traffic is excluded.</li>
 </ul>`,
+  },
+
+  {
+    slug: "inbox-and-testing",
+    navLabel: "Inbox & testing",
+    title: "Inbox, Broadcasts, Time Machine & Chaos Test - FlowBot Docs",
+    desc: "Take over live conversations from the bot, send broadcasts, read the funnel and session replay, and test edits with Time Machine and Chaos Test before customers see them.",
+    h1: "Inbox, broadcasts & testing",
+    body: `
+<p class="lead">Once a bot is live you can watch conversations, step in by hand, message past contacts, and check edits against real and simulated customers before saving them.</p>
+
+<h2>Live inbox and human takeover</h2>
+<ul>
+  <li>The inbox lists the conversations on your bot with their message history. History is kept for 30 days.</li>
+  <li>Press <strong>🧑 Take over</strong> and the bot goes quiet for that conversation. Typing a reply switches takeover on automatically, so the bot never talks over you.</li>
+  <li>Your replies go out through the bot's WhatsApp provider. Switch takeover off to let the bot resume.</li>
+</ul>
+
+<h2>Broadcasts</h2>
+<ul>
+  <li>The bot must be active on a WhatsApp provider.</li>
+  <li>Recipients are everyone who has messaged the bot on its current provider. Website widget and share-page visitors are never included.</li>
+  <li>Messages can be up to 1,500 characters. They are sent in small batches with a short pause between them. Progress is saved, and a broadcast that runs out of time continues on the next run.</li>
+  <li>Past broadcasts show their status (queued, done or failed) and how many sends succeeded or failed. Your provider's rules about contacting customers outside its service window still apply.</li>
+</ul>
+
+<h2>Funnel and session replay</h2>
+<ul>
+  <li><strong>Funnel:</strong> how many conversations reached each block in the last 30 days, so you can see where customers drop off.</li>
+  <li><strong>Replay:</strong> open a conversation in the inbox and press <em>🎬 Replay on canvas</em> to watch it walk through your flowchart block by block.</li>
+</ul>
+
+<h2>Time Machine</h2>
+<p>Time Machine tests the draft on your canvas against reality before you save it. It takes the customer messages from up to 20 recent real conversations (up to 30 messages each) and runs them through both the saved flow and your draft. It then lists the conversations whose replies would change, showing the first turn that differs: what the customer said, the reply before, and the reply after. Conversations where the draft produces more "Sorry, I didn't catch that" replies than the live flow are flagged.</p>
+<p>It is a dry run. No API calls, emails, AI calls or messages are sent. Because the engine is deterministic, the same input always gives the same output, so any difference comes from your edit. Each replay starts at the Welcome block with empty variables.</p>
+
+<h2>Chaos Test</h2>
+<p>Press <strong>🌪 Chaos Test</strong> on the Design tab. 100 simulated messy customers send typos, emoji, blank messages, out-of-range choices and wrongly formatted answers to the draft on your canvas, and the report shows where they get stuck. Nothing needs to be saved, but the flow needs a Welcome block. It is a dry run, and the same canvas always produces the same report (Business Hours blocks follow the real clock).</p>`,
   },
 
   {
@@ -352,7 +404,7 @@ const DOCS = [
 <ul>
   <li><strong>Provider + API key</strong> — stored with your bot's flow server-side, used only server-side to call the provider; never sent to visitors and stripped from share-page clones.</li>
   <li><strong>Business context</strong> — the system prompt: who you are, tone, facts it may use. <code>{vars}</code> work here too.</li>
-  <li><strong>Model</strong> (optional) — defaults: <code>claude-haiku-4-5</code>, <code>gpt-4o-mini</code>, <code>gemini-2.5-flash</code>.</li>
+  <li><strong>Model</strong> (optional) — defaults: <code>claude-haiku-4-5</code>, <code>gpt-5-mini</code>, <code>gemini-3.6-flash</code>.</li>
 </ul>
 <p>While the block is active, every customer message goes to the LLM with the last few turns of context (replies are capped at 500 tokens). The customer types <code>0</code> — or "exit", "menu", "back" — to leave AI chat and continue the flow. If the provider errors, the bot sends your fallback message instead of going silent.</p>
 
@@ -383,6 +435,8 @@ const DOCS = [
 <tr><td><code>.env.example</code></td><td>Template for your provider credentials.</td></tr>
 <tr><td><code>README.md</code></td><td>Quick start + provider-specific connection steps.</td></tr>
 </table></div>
+
+<p>Code export covers Meta, Twilio, Green API and Whapi.cloud. Whinta is not supported yet: a Whinta bot exports the Twilio variant.</p>
 
 <h2>Run it</h2>
 <pre><code>npm install
