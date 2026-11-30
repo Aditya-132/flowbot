@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "stop": "fuser -k 3001/tcp 2>/dev/null || true",
-    "restart": "npm run stop && npm start"
+    "restart": "npm run stop && npm start",
+    "test": "node --test"
   },
   "dependencies": {
     "cors": "^2.8.5",
