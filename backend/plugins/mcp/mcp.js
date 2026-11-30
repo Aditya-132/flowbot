@@ -6,6 +6,7 @@ const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/ser
 const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
+const { inspectFlow, optimizeFlow, generateTests } = require("../../workflow-intelligence");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -220,6 +221,46 @@ function buildServer(userId) {
   server.tool("list_custom_blocks", "List the authenticated user's saved Block Lab custom blocks.", {}, async () => {
     try { return result(await store.listBlocks(userId)); }
     catch (error) { return fail(error.message); }
+  });
+
+
+  server.tool("validate_bot", "Run structural diagnostics on an owned bot: missing connections, unreachable blocks, invalid ports, dead ends, and unsafe embedded secrets. Read-only; does not change the bot.", {
+    botId: z.string().min(1).max(64),
+  }, async ({ botId }) => {
+    try {
+      const flow = await store.get(botId);
+      if (!owns(flow, userId)) return fail("Bot not found.");
+      return result(inspectFlow(flow));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("optimize_bot", "Analyze an owned bot and return safe optimization suggestions. This tool never applies changes automatically.", {
+    botId: z.string().min(1).max(64),
+  }, async ({ botId }) => {
+    try {
+      const flow = await store.get(botId);
+      if (!owns(flow, userId)) return fail("Bot not found.");
+      return result(optimizeFlow(flow));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("generate_workflow_tests", "Generate deterministic structural path tests for an owned bot. No WhatsApp messages or external side effects are triggered.", {
+    botId: z.string().min(1).max(64),
+  }, async ({ botId }) => {
+    try {
+      const flow = await store.get(botId);
+      if (!owns(flow, userId)) return fail("Bot not found.");
+      return result(generateTests(flow));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_block_catalog", "Return FlowBot's supported built-in block types and their configuration fields, output-port behaviour, and custom block step kinds. Use this before designing or editing a workflow.", {}, async () => {
+    return result({
+      builtInTypes: ["welcome","menu","clickable_menu","faq","collect","goodbye","text","quick_reply","link","image","coupon","product_card","catalog","product_search","order_status","tracking_link","appointment","booking_confirm","lead_qualify","collect_email","collect_phone","collect_address","csat","feedback","language","business_hours","human_handoff","tag_customer","set_variable","condition","save_note","payment_link","return_policy","shipping_info","abandoned_cart","review_request","collect_number","location","contact_card","http_request","ai_reply","custom"],
+      connectionShape: { from: "source block id", fromPort: "zero-based output index", to: "target block id" },
+      rules: ["Exactly one Welcome block; it is the entry point and cannot be a connection target.","Menu-like blocks have one output per option; connect each output index to its matching branch.","Condition, Business Hours, HTTP Request and Product Search have two outputs; output 0 is the first/success/true branch and output 1 is the second/failure/false branch.","CSAT has five outputs for ratings 1-5.","Goodbye has no outputs.","Single-output blocks use output 0.","AI Reply and custom AI steps require the bot owner's BYOK key; never embed secrets in workflow config.","Live execution stays deterministic; MCP simulation is isolated and must not send real messages."],
+      customStepKinds: ["say","ask","set","api","ai","choice"]
+    });
   });
 
   return server;
