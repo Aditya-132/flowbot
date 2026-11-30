@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
+import CopilotPanel from "./CopilotPanel.jsx";
 import { TEMPLATES } from "./templates.js";
 
 /* ============================================================
@@ -1350,6 +1351,8 @@ function Builder({ user, onAuthed, onLogout }) {
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>
+          <button style={S.ghostBtn} onClick={() => { setCopilotOpen(true); setCopilotTab("plan"); }}>AI Copilot</button>
+          {tab === 0 && <button style={S.ghostBtn} onClick={autoArrangeCanvas}>Auto-layout</button>}
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
             📣 Share
@@ -1437,6 +1440,14 @@ function Builder({ user, onAuthed, onLogout }) {
           </div>
         </div>
       )}
+
+      
+      <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)}
+        tab={copilotTab} setTab={setCopilotTab} draft={pendingAiFlow}
+        onApply={applyCopilotDraft} onDiscard={() => setPendingAiFlow(null)}
+        report={copilotReport} onCheck={runCopilotChecks}
+        history={versionHistory} onCheckpoint={() => snapshotVersion("Manual checkpoint")}
+        onRestore={restoreVersion} onArrange={autoArrangeCanvas} />
 
       {/* ============ SHARE & EMBED: website widget, share page, analytics ============ */}
       {sharePanel && (
