@@ -31,7 +31,7 @@ const authMetadata = () => ({
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
   scopes_supported: ["mcp"],
-  client_id_metadata_document_supported: true
+  client_id_metadata_document_supported: true, code_challenge_methods_supported: ["S256"], dcr_enabled: true
 });
 router.get("/.well-known/oauth-authorization-server", async (req,res,next) => { try { await ensureSchema(); reply(res,authMetadata()); } catch(e){next(e);} });
 router.get("/.well-known/oauth-protected-resource", (req,res) => reply(res,{resource:base()+"/mcp",authorization_servers:[base()],bearer_methods_supported:["header"],scopes_supported:["mcp"]}));
@@ -39,9 +39,10 @@ router.get("/.well-known/oauth-protected-resource", (req,res) => reply(res,{reso
 async function clientAllowed(clientId, redirectUri) {
   const q = await store.pool.query("SELECT redirect_uris FROM oauth_clients WHERE client_id=$1",[clientId]);
   if (q.rows[0]) return q.rows[0].redirect_uris.includes(redirectUri);
-  return /^https:\/\//i.test(clientId) && redirectUri === "https://claude.ai/api/mcp/auth_callback";
+  return (clientId === "https://claude.ai/oauth/mcp-oauth-client-metadata" && redirectUri === "https://claude.ai/api/mcp/auth_callback") ||
+    (clientId === "https://claude.ai/oauth/claude-code-client-metadata" && (/^http:\/\/(localhost|127\\.0\\.0\\.1):\\d+\/callback$/.test(redirectUri)));
 }
-router.post("/register", async (req,res,next) => {
+router.post("/oauth/register", async (req,res,next) => {
   try {
     await ensureSchema();
     const uris = Array.isArray(req.body.redirect_uris) ? req.body.redirect_uris : [];
@@ -51,7 +52,7 @@ router.post("/register", async (req,res,next) => {
     return reply(res,{client_id:id,client_name:name,redirect_uris:uris,token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"]},201);
   } catch(e){next(e);}
 });
-router.get("/authorize", async (req,res,next) => {
+router.get("/oauth/authorize", async (req,res,next) => {
   try {
     await ensureSchema();
     const p=req.query, clientId=String(p.client_id||""), redirectUri=String(p.redirect_uri||"");
@@ -63,7 +64,7 @@ router.get("/authorize", async (req,res,next) => {
     res.set("Cache-Control","no-store").type("html").send(page);
   } catch(e){next(e);}
 });
-router.post("/approve",auth.requireAuth,async(req,res,next)=>{
+router.post("/oauth/approve",auth.requireAuth,async(req,res,next)=>{
   try {
     await ensureSchema();
     const q=await store.pool.query("DELETE FROM oauth_pending WHERE request_id=$1 AND expires_at>now() RETURNING *",[String(req.body.request_id||"")]);
@@ -75,7 +76,7 @@ router.post("/approve",auth.requireAuth,async(req,res,next)=>{
     return reply(res,{redirect:u.toString()});
   } catch(e){next(e);}
 });
-router.post("/token",async(req,res,next)=>{
+router.post("/oauth/token",async(req,res,next)=>{
   try {
     await ensureSchema();
     const grant=String(req.body.grant_type||""),clientId=String(req.body.client_id||"");
@@ -101,7 +102,7 @@ router.post("/token",async(req,res,next)=>{
     return reply(res,{error:"unsupported_grant_type"},400);
   } catch(e){next(e);}
 });
-router.post("/revoke",async(req,res,next)=>{
+router.post("/oauth/revoke",async(req,res,next)=>{
   try{await ensureSchema();const token=String(req.body.token||"");if(token)await store.pool.query("UPDATE oauth_tokens SET revoked_at=now() WHERE (access_hash=$1 OR refresh_hash=$1) AND revoked_at IS NULL",[hash(token)]);return res.status(200).end();}catch(e){next(e);}
 });
 async function authenticateAccessToken(token){
