@@ -24,3 +24,11 @@ This branch adds a deterministic workflow-intelligence layer for the builder and
 ## Safety and remaining UI integration
 
 The diagnostics and generated path list are read-only. They are not proof that every user interaction works end-to-end; use the existing simulator and provider test environment for that. The frontend still needs a Copilot panel to surface Plan/Preview, Debug, Test, Optimize, and Version History controls. Version-history persistence/restore and automatic canvas layout integration are not implemented by this backend foundation yet.
+
+
+## Frontend Copilot controls
+
+- AI Builder results are staged as a draft in the Copilot panel. Users must explicitly apply the draft before it replaces the canvas; saving remains a separate action.
+- Copilot panel includes local structural debugging, output-port path checks, optimization suggestions, and canvas auto-layout.
+- Version checkpoints can be created and restored in the current browser session. They are not persisted to the database and do not survive clearing/restarting the session.
+- Auto-layout groups reachable nodes into left-to-right depth columns and keeps edges/port indices unchanged. Manual dragging and connection editing remain available.
