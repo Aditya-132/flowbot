@@ -2545,15 +2545,15 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
-          <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 12, padding: "11px 14px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 12.5, color: "#78350f", lineHeight: 1.5 }}>
-              <b>❤️ Support FlowBot</b> — help keep this WhatsApp chatbot builder free and improving.
-            </div>
-            <button style={{ ...S.ghostBtn, borderColor: "#f59e0b", color: "#92400e", whiteSpace: "nowrap" }} onClick={() => window.open("https://buymeacoffee.com/adit132", "_blank", "noopener,noreferrer")}>
-              ☕ Buy me a coffee
-            </button>
-          </div>
           <div style={S.credCard}>
+            <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 12, padding: "10px 12px", marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ fontSize: 11.5, color: "#78350f", lineHeight: 1.45 }}>
+                <b>❤️ Support FlowBot</b> — help keep it free and improving.
+              </div>
+              <button style={{ ...S.ghostBtn, padding: "7px 10px", fontSize: 11.5, borderColor: "#f59e0b", color: "#92400e", whiteSpace: "nowrap" }} onClick={() => window.open("https://buymeacoffee.com/adit132", "_blank", "noopener,noreferrer")}>
+                ☕ Buy me a coffee
+              </button>
+            </div>
             <div style={S.paneTitle}>Connect a provider</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
               {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
