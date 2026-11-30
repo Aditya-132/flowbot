@@ -88,7 +88,8 @@ router.post("/oauth/token",async(req,res,next)=>{
       const q=await store.pool.query("SELECT * FROM oauth_codes WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now()",[hash(code)]);
       const c=q.rows[0],challenge=crypto.createHash("sha256").update(verifier).digest("base64url");
       if(!c||c.client_id!==clientId||c.redirect_uri!==redirect||c.code_challenge!==challenge) return reply(res,{error:"invalid_grant"},400);
-      await store.pool.query("UPDATE oauth_codes SET used_at=now() WHERE code_hash=$1 AND used_at IS NULL",[hash(code)]);
+      const consumed=await store.pool.query("UPDATE oauth_codes SET used_at=now() WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now() RETURNING code_hash",[hash(code)]);
+      if(!consumed.rowCount)return reply(res,{error:"invalid_grant"},400);
       const access="fbo_"+random(32),refresh="fbr_"+random(40);
       await store.pool.query("INSERT INTO oauth_tokens(user_id,client_id,access_hash,refresh_hash,scope,resource,access_expires_at,refresh_expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+interval '1 hour',now()+interval '30 days')",[c.user_id,clientId,hash(access),hash(refresh),c.scope,c.resource]);
       return reply(res,{access_token:access,token_type:"Bearer",expires_in:3600,refresh_token:refresh,scope:c.scope});
