@@ -170,20 +170,32 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
 // the message. Fire-and-forget keeps each inbound handled exactly once.
 function normalizePhone(value) { return String(value || "").replace(/\D/g, ""); }
 
-async function handleResolverCommand(f, incoming) {
-  const match = /^#(\d+)$/.exec(String(incoming.text || "").trim());
+// Resolver command: "#<ticket id>" sent to the bot's number. Tolerates stray spaces,
+// zero-width characters and a missing country code on the sender (suffix match in store).
+async function handleResolverCommand(f, incoming, sendFn) {
+  const clean = String(incoming.text || "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim();
+  const match = /^#\s*(\d{1,15})$/.exec(clean);
   if (!match) return false;
   const phone = normalizePhone(incoming.from);
-  // Only configured resolver numbers are allowed to invoke ticket commands.
+  // Only configured resolver numbers (with an open ticket) may use ticket commands.
   // A customer's ordinary text such as #123 remains a normal customer message.
-  if (!(await store.isHandoffResolver(f.id, phone))) return false;
-  await store.resolveHandoffTicket(f.id, match[1], phone);
-  return true; // authorized resolver commands never enter the engine or get a reply
+  if (!(await store.isHandoffResolver(f.id, phone))) {
+    console.warn(`resolver command "${clean}" ignored: no open ticket for sender ${phone} on bot ${f.id}`);
+    return false;
+  }
+  const key = await store.resolveHandoffTicket(f.id, match[1], phone);
+  console.log(key ? `handoff ticket #${match[1]} resolved by ${phone}` : `handoff ticket #${match[1]} not found/open for ${phone}`);
+  try {
+    await sendFn(key
+      ? `✅ Ticket #${match[1]} resolved. The bot is active again for this customer.`
+      : `⚠️ Ticket #${match[1]} was not found or is already closed for your number.`, incoming.from);
+  } catch (e) { console.error("resolver confirmation failed:", e.message); }
+  return true; // authorized resolver commands never enter the engine
 }
 
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
-    if (await handleResolverCommand(f, incoming)) return; // private owner command; no reply
+    if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
     const replies = await runBot(f, channel, incoming.from, incoming.text);
     const customerReplies = [];
     for (const reply of replies) {
