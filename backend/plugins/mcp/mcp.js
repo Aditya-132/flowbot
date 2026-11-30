@@ -250,7 +250,7 @@ function buildServer(userId) {
     limit: z.number().int().min(1).max(10).optional()
   }, async ({ query, limit = 5 }) => {
     try {
-      const terms = query.toLowerCase().split(/\\s+/).filter(Boolean);
+      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
       const matches = knowledge.pages().map((page) => {
         const lower = page.text.toLowerCase();
         const score = terms.reduce((n, term) => n + (lower.split(term).length - 1), 0);
