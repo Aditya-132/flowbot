@@ -2536,12 +2536,6 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {tab === 3 && <McpIntegration S={S} getToken={getToken} flash={flash} />}
 
-unt.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
