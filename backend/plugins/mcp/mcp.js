@@ -8,7 +8,7 @@ const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const knowledge = require("./knowledge");
 const blockCatalog = require("../../block-catalog");
-const { layout: layoutFlow } = require("../../assistant");
+const { layout: layoutFlow, completeConnections } = require("../../assistant");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -174,7 +174,7 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("create_bot", "Create a saved FlowBot draft from a complete flowchart. Use nodes shaped as {id,type,config} and edges as {from,fromPort,to}. Exactly one Welcome block is required. The bot is not activated.", {
+  server.tool("create_bot", "Create a saved FlowBot draft from a complete flowchart. Use nodes shaped as {id,type,config} and edges as {from,fromPort,to}. Exactly one Welcome block is required. Missing links to otherwise disconnected blocks are repaired using valid free output ports, then every block receives left-to-right canvas coordinates with separated branch rows. Existing valid edges are preserved. The bot is not activated.", {
     name: z.string().min(1).max(60),
     nodes: z.array(z.record(z.any())).min(1).max(150),
     edges: z.array(z.record(z.any())).max(1200),
@@ -182,14 +182,15 @@ function buildServer(userId) {
     try {
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
-      // Place blocks in graph-depth columns and preserve exact output-port wires.
-      layoutFlow(nodes, edges);
-      const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges, active: false, userId });
+      // Repair missing AI-generated links before assigning canvas coordinates.
+      const connectedEdges = completeConnections(nodes, edges);
+      layoutFlow(nodes, connectedEdges);
+      const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges: connectedEdges, active: false, userId });
       return result({ ok: true, id: flow.id, name: flow.name, blocks: flow.nodes.length, active: false });
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("update_bot", "Update an existing owned bot. Supply both nodes and edges to replace the flowchart. Existing provider credentials and activation settings are preserved.", {
+  server.tool("update_bot", "Update an existing owned bot. Supply both nodes and edges to replace the flowchart. Missing links to disconnected blocks are repaired where a valid free output port exists, then canvas coordinates are recalculated. Existing provider credentials and activation settings are preserved.", {
     botId: z.string().min(1).max(64),
     name: z.string().min(1).max(60).optional(),
     nodes: z.array(z.record(z.any())).min(1).max(150).optional(),
@@ -199,10 +200,12 @@ function buildServer(userId) {
       const current = await store.get(botId);
       if (!owns(current, userId)) return fail("Bot not found.");
       if ((nodes && !edges) || (!nodes && edges)) return fail("Provide both nodes and edges when replacing the flowchart.");
-      const nextNodes = nodes || current.nodes, nextEdges = edges || current.edges;
+      const nextNodes = nodes || current.nodes;
+      let nextEdges = edges || current.edges;
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
-      // Re-layout the graph so MCP edits remain readable on the visual canvas.
+      // Repair missing links, then re-layout so MCP edits use the canvas properly.
+      nextEdges = completeConnections(nextNodes, nextEdges);
       layoutFlow(nextNodes, nextEdges);
       const saved = await store.upsert({
         id: current.id, userId, name: name ? name.trim() : current.name,
