@@ -466,7 +466,7 @@ module.exports = {
 
   isHandoffResolver: async (botId, resolverPhone) => {
     const { rows } = await pool.query(
-      `SELECT 1 FROM human_handoff_tickets WHERE bot_id=$1 AND resolver_phone=$2 AND status='open' LIMIT 1`,
+      `SELECT 1 FROM human_handoff_tickets WHERE bot_id=$1 AND (resolver_phone=$2::text OR (LENGTH($2::text)>=7 AND resolver_phone LIKE '%'||$2::text) OR (LENGTH(resolver_phone)>=7 AND $2::text LIKE '%'||resolver_phone)) AND status='open' LIMIT 1`,
       [botId, resolverPhone]
     );
     return !!rows.length;
@@ -477,7 +477,7 @@ module.exports = {
     try {
       await client.query("BEGIN");
       const { rows } = await client.query(
-        `UPDATE human_handoff_tickets SET status='resolved', resolved_at=now() WHERE id=$1 AND bot_id=$2 AND resolver_phone=$3 AND status='open' RETURNING session_key`,
+        `UPDATE human_handoff_tickets SET status='resolved', resolved_at=now() WHERE id=$1 AND bot_id=$2 AND (resolver_phone=$3::text OR (LENGTH($3::text)>=7 AND resolver_phone LIKE '%'||$3::text) OR (LENGTH(resolver_phone)>=7 AND $3::text LIKE '%'||resolver_phone)) AND status='open' RETURNING session_key`,
         [ticketId, botId, resolverPhone]
       );
       if (!rows[0]) { await client.query("ROLLBACK"); return null; }

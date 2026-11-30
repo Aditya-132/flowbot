@@ -1942,7 +1942,14 @@ function Builder({ user, onAuthed, onLogout }) {
                   {dataMode === "shared" ? "read-only · auto-refreshes" : "auto-refreshes"}
                 </span>
               </div>
-              <button style={S.miniBtn} onClick={() => setDataOpen(false)}>✕ close</button>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button style={{ ...S.miniBtn, opacity: dataInfo?.rows?.length ? 1 : 0.5 }} disabled={!dataInfo?.rows?.length}
+                  title="Download this table as a CSV file"
+                  onClick={() => exportDataCsv(dataInfo.columns || [], dataInfo.rows || [], dataMode === "shared" ? dataInfo?.botName : botName)}>
+                  ⬇ Export CSV
+                </button>
+                <button style={S.miniBtn} onClick={() => setDataOpen(false)}>✕ close</button>
+              </div>
             </div>
 
             {dataMode === "own" && dataInfo && (
@@ -3072,6 +3079,26 @@ function HeadersEditor({ value, onChange }) {
       <button style={styles.addBtn} onClick={() => onChange([...value, { key: "", value: "" }])}>+ Add header</button>
     </div>
   );
+}
+// Export the data table as a CSV file (Excel-safe: UTF-8 BOM, quoted cells, formula-injection guard).
+function exportDataCsv(columns, rows, name) {
+  const esc = (v) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?\d+(\.\d+)?$/.test(t) && !/^\+?[\d\s()-]+$/.test(t)) t = "'" + t;
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const head = ["Phone", "Channel", "Last updated", ...columns];
+  const lines = [head, ...rows.map((r) => [
+    r.phone ?? "", r.channel ?? "", r.updatedAt ? new Date(r.updatedAt).toISOString() : "",
+    ...columns.map((c) => r.vars?.[c] ?? ""),
+  ])].map((l) => l.map(esc).join(","));
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safe = String(name || "flowbot").replace(/[^\w\-]+/g, "_").slice(0, 60);
+  a.href = url; a.download = `${safe}-data-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 // Read-only table of collected variables: one row per contact, one column per variable.
 function DataTable({ columns, rows }) {
