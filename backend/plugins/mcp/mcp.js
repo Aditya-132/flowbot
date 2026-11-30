@@ -306,6 +306,72 @@ function buildServer(userId) {
     ]
   }));
 
+
+  server.tool("validate_bot", "Validate a proposed or saved FlowBot graph before saving. Checks structure, exact known block types, port ranges, duplicate port wires, reachability, and unconnected output branches. This does not activate or mutate the bot.", {
+    nodes: z.array(z.record(z.any())).min(1).max(150),
+    edges: z.array(z.record(z.any())).max(1200)
+  }, async ({ nodes, edges }) => {
+    try {
+      const errors = [];
+      const warnings = [];
+      const structural = validateFlow(nodes, edges);
+      if (structural) errors.push(structural);
+      const allowed = knowledge.getBlockCatalog().builtInTypes;
+      const byId = new Map(nodes.map((node) => [node.id, node]));
+      for (const node of nodes) {
+        if (!allowed.includes(node.type)) errors.push("Unknown block type '" + node.type + "' on " + node.id + ".");
+      }
+      const outputCount = (node) => {
+        const c = node.config || {};
+        if (node.type === "goodbye") return 0;
+        if (["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"].includes(node.type)) return Array.isArray(c.options) ? c.options.length : 0;
+        if (node.type === "product_search" || ["condition", "business_hours", "http_request"].includes(node.type)) return 2;
+        if (node.type === "csat") return 5;
+        if (node.type === "custom") {
+          const steps = Array.isArray(c.steps) ? c.steps : [];
+          const last = steps[steps.length - 1];
+          return last && last.kind === "choice" && Array.isArray(last.options) ? last.options.length : 1;
+        }
+        return 1;
+      };
+      const used = new Set();
+      const adjacency = new Map(nodes.map((node) => [node.id, []]));
+      for (const edge of edges) {
+        if (!edge || !byId.has(edge.from) || !byId.has(edge.to)) continue;
+        if (!Number.isInteger(edge.fromPort) || edge.fromPort < 0) {
+          errors.push("Connection from " + edge.from + " must have a non-negative integer fromPort.");
+          continue;
+        }
+        const source = byId.get(edge.from);
+        const count = outputCount(source);
+        if (edge.fromPort >= count) errors.push("Connection from " + edge.from + " uses port " + edge.fromPort + " but block " + source.type + " has " + count + " output port(s).");
+        const key = edge.from + "|" + edge.fromPort;
+        if (used.has(key)) errors.push("Output port " + edge.fromPort + " on " + edge.from + " has more than one connection.");
+        used.add(key);
+        adjacency.get(edge.from).push(edge.to);
+      }
+      const welcome = nodes.find((node) => node.type === "welcome");
+      const reachable = new Set();
+      if (welcome) {
+        const queue = [welcome.id];
+        while (queue.length) {
+          const id = queue.shift();
+          if (reachable.has(id)) continue;
+          reachable.add(id);
+          for (const next of adjacency.get(id) || []) if (!reachable.has(next)) queue.push(next);
+        }
+      }
+      for (const node of nodes) {
+        if (!reachable.has(node.id)) warnings.push("Block " + node.id + " (" + node.type + ") is unreachable from Welcome.");
+        const count = outputCount(node);
+        for (let port = 0; port < count; port++) {
+          if (!used.has(node.id + "|" + port)) warnings.push("Output port " + port + " on " + node.id + " (" + node.type + ") is not connected.");
+        }
+      }
+      return result({ valid: errors.length === 0, errors, warnings, reachableBlocks: reachable.size, totalBlocks: nodes.length, checkedConnections: edges.length, note: "Warnings require design judgment; an intentionally terminal or optional branch may be left unconnected. Simulation is still required to test actual runtime behavior." });
+    } catch (error) { return fail(error.message); }
+  });
+
   return server;
 }
 
