@@ -8,7 +8,7 @@ const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const knowledge = require("./knowledge");
 const blockCatalog = require("../../block-catalog");
-const { layout: layoutFlow } = require("../../assistant");
+const { layout: layoutFlow, completeConnections } = require("../../assistant");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -182,9 +182,10 @@ function buildServer(userId) {
     try {
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
-      // Place blocks in graph-depth columns and preserve exact output-port wires.
-      layoutFlow(nodes, edges);
-      const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges, active: false, userId });
+      // Repair missing AI-generated links before assigning canvas coordinates.
+      const connectedEdges = completeConnections(nodes, edges);
+      layoutFlow(nodes, connectedEdges);
+      const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges: connectedEdges, active: false, userId });
       return result({ ok: true, id: flow.id, name: flow.name, blocks: flow.nodes.length, active: false });
     } catch (error) { return fail(error.message); }
   });
@@ -199,10 +200,12 @@ function buildServer(userId) {
       const current = await store.get(botId);
       if (!owns(current, userId)) return fail("Bot not found.");
       if ((nodes && !edges) || (!nodes && edges)) return fail("Provide both nodes and edges when replacing the flowchart.");
-      const nextNodes = nodes || current.nodes, nextEdges = edges || current.edges;
+      const nextNodes = nodes || current.nodes;
+      let nextEdges = edges || current.edges;
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
-      // Re-layout the graph so MCP edits remain readable on the visual canvas.
+      // Repair missing links, then re-layout so MCP edits use the canvas properly.
+      nextEdges = completeConnections(nextNodes, nextEdges);
       layoutFlow(nextNodes, nextEdges);
       const saved = await store.upsert({
         id: current.id, userId, name: name ? name.trim() : current.name,
