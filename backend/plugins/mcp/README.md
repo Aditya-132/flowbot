@@ -40,8 +40,14 @@ OAuth tokens are stored as SHA-256 hashes. Access tokens expire after one hour; 
 - `update_bot` — update an existing owned bot
 - `simulate_bot` — simulate an incoming message without sending a real WhatsApp message
 - `list_custom_blocks` — list the account's saved Block Lab blocks
+- `get_flowbot_knowledge` — discover the full documentation index, block catalog and core rules
+- `search_flowbot_docs` — search all built-in documentation pages
+- `get_flowbot_doc` — retrieve one complete documentation page by slug
+- `get_block_reference` — retrieve exact block type catalog, custom step kinds and block reference
+- `get_workflow_rules` — retrieve mandatory graph construction and simulation rules
+- `validate_bot` — check graph structure, port ranges, duplicate wires, reachability and dangling outputs
 
-The tools never return provider credentials. Creating or editing a draft does not activate it, send WhatsApp messages, or change provider settings.
+Knowledge tools are read-only and source-backed by `backend/docs.js` and the AI Builder's block catalog in `backend/assistant.js`. MCP clients should call `get_flowbot_knowledge` and `get_block_reference` before creating or editing workflows, then use `search_flowbot_docs` / `get_flowbot_doc` for feature-specific details and `validate_bot` before saving. The tools never return provider credentials. Creating or editing a draft does not activate it, send WhatsApp messages, or change provider settings.
 
 ## Legacy manual token flow
 
