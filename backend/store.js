@@ -185,6 +185,25 @@ async function init() {
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS processed INT NOT NULL DEFAULT 0;`);
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();`);
   await pool.query(`ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS last_error TEXT;`);
+
+  // Collected-data table: one row per (bot, contact) holding every {variable} the bot has
+  // stored for that person. Merged (never replaced) so data survives a Goodbye reset.
+  // The simulator keeps a single row with phone = 'simulator'.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bot_variables (
+      bot_id     TEXT NOT NULL,
+      contact    TEXT NOT NULL,
+      phone      TEXT,
+      channel    TEXT NOT NULL DEFAULT '',
+      vars       JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (bot_id, contact)
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS bot_variables_bot_updated ON bot_variables (bot_id, updated_at DESC);`);
+  // unguessable key for the login-gated, read-only link to a bot's data table (NULL = sharing off)
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS data_share_key TEXT UNIQUE;`);
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -219,6 +238,7 @@ const rowToFlow = (r) =>
     publicKey: r.public_key,
     widgetEnabled: r.widget_enabled,
     shareEnabled: r.share_enabled,
+    dataShareKey: r.data_share_key,
   };
 
 // ---------- flow read cache ----------
@@ -316,6 +336,7 @@ module.exports = {
     dropFlow(id);
     await pool.query(`DELETE FROM chat_sessions WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM bot_events WHERE bot_id = $1`, [id]);
+    await pool.query(`DELETE FROM bot_variables WHERE bot_id = $1`, [id]);
   },
 
   /* ---------- public exposure (widget embed + share page) ---------- */
@@ -647,6 +668,47 @@ module.exports = {
        WHERE id = $1`,
       [id, status, sent, failed, processed ?? null, error || null]
     );
+  },
+
+  /* ---------- collected data table (variables per contact) ---------- */
+  // MERGE into the stored object (jsonb ||): new values win, but keys the session no
+  // longer holds (e.g. after Goodbye clears vars) stay in the table.
+  saveBotVariables: async (botId, contact, phone, channel, vars) => {
+    await pool.query(
+      `INSERT INTO bot_variables (bot_id, contact, phone, channel, vars)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (bot_id, contact) DO UPDATE SET
+         phone = $3, channel = $4, vars = bot_variables.vars || $5::jsonb, updated_at = now()`,
+      [botId, contact, phone, channel, JSON.stringify(vars || {})]
+    );
+  },
+
+  listBotVariables: async (botId, limit = 500) => {
+    const { rows } = await pool.query(
+      `SELECT phone, channel, vars, created_at, updated_at FROM bot_variables
+       WHERE bot_id = $1 ORDER BY updated_at DESC LIMIT $2`,
+      [botId, limit]
+    );
+    return rows;
+  },
+
+  deleteBotVariables: async (botId, contact) => {
+    await pool.query(`DELETE FROM bot_variables WHERE bot_id = $1 AND contact = $2`, [botId, contact]);
+  },
+
+  // key = string to turn sharing on / rotate the link, null to turn it off
+  setDataShareKey: async (id, key) => {
+    const { rows } = await pool.query(
+      `UPDATE flows SET data_share_key = $2 WHERE id = $1 RETURNING data_share_key`,
+      [id, key]
+    );
+    dropFlow(id);
+    return rows[0] ? rows[0].data_share_key : null;
+  },
+
+  getByDataShareKey: async (key) => {
+    const { rows } = await pool.query(`SELECT id, name FROM flows WHERE data_share_key = $1`, [key]);
+    return rows[0] || null;
   },
 
   /* ---------- custom feature blocks (Block Lab) ---------- */

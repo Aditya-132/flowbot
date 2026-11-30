@@ -728,6 +728,12 @@ function Builder({ user, onAuthed, onLogout }) {
   const [bcMsg, setBcMsg] = useState("");
   const [bcBusy, setBcBusy] = useState(false);
 
+  /* ---------- Data table: every {variable} collected, per phone number ---------- */
+  const [dataOpen, setDataOpen] = useState(false);
+  const [dataMode, setDataMode] = useState("own"); // "own" = my bot, "shared" = opened via a share link (read-only)
+  const [dataKey, setDataKey] = useState(null); // share key when dataMode === "shared"
+  const [dataInfo, setDataInfo] = useState(null); // {columns, rows, shareKey?, botName?}
+
   // /app?template=KEY — preload a ready-made template (from the template gallery pages)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -841,6 +847,39 @@ function Builder({ user, onAuthed, onLogout }) {
     } catch (e) { flash(e.message, true); }
     setBcBusy(false);
   }
+  /* ---------- data table ---------- */
+  function openData() {
+    if (!userRef.current) { needAuth(openData); return; }
+    if (!botId) { flash("Save your bot first — the data table fills in as people chat with it", true); return; }
+    setDataMode("own"); setDataKey(null); setDataOpen(true); setDataInfo(null);
+    api.botData(botId).then(setDataInfo).catch((e) => { setDataOpen(false); flash(e.message, true); });
+  }
+  function openSharedData(key) {
+    setDataMode("shared"); setDataKey(key); setDataOpen(true); setDataInfo(null);
+    api.sharedData(key).then(setDataInfo).catch((e) => { setDataOpen(false); flash(e.message, true); });
+  }
+  async function changeDataShare(body) {
+    try {
+      const { shareKey } = await api.setDataShare(botId, body);
+      setDataInfo((d) => (d ? { ...d, shareKey } : d));
+    } catch (e) { flash(e.message, true); }
+  }
+  // keep the table live while it is open
+  useEffect(() => {
+    if (!dataOpen) return;
+    const load = () => (dataMode === "shared" ? api.sharedData(dataKey) : api.botData(botId));
+    if (dataMode === "own" && !botId) return;
+    const t = setInterval(() => load().then((d) => setDataInfo((old) => ({ ...(old || {}), ...d }))).catch(() => {}), 5000);
+    return () => clearInterval(t);
+  }, [dataOpen, dataMode, dataKey, botId]);
+  // /app?data=KEY — a shared data link: log in first, then show the table read-only
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get("data");
+    if (!key) return;
+    window.history.replaceState({}, "", window.location.pathname);
+    needAuth(() => openSharedData(key));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const copyText = (text, label) =>
     navigator.clipboard?.writeText(text).then(() => flash("📋 " + label + " copied"), () => flash("Copy failed — select the text and copy manually", true));
   const pendingAuth = useRef(null); // action to resume after a successful login
@@ -1336,6 +1375,10 @@ function Builder({ user, onAuthed, onLogout }) {
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openBroadcast}
             title="Send one message to everyone who has chatted with your bot on WhatsApp">
             📢 Broadcast
+          </button>
+          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openData}
+            title="Every variable your bot collected, per phone number — shareable with login">
+            🗂️ Data
           </button>
           {tab === 0 && (
             <button onClick={toggleFunnel}
@@ -1883,6 +1926,58 @@ function Builder({ user, onAuthed, onLogout }) {
                 </div>
               )}
             </>)}
+          </div>
+        </div>
+      )}
+
+      {/* ============ DATA TABLE: collected variables per phone number ============ */}
+      {dataOpen && (
+        <div style={S.overlay} onClick={() => setDataOpen(false)}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: 20, width: "min(1000px, 96vw)", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+            onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 10 }}>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                🗂️ Data — {dataMode === "shared" ? (dataInfo?.botName || "shared bot") : botName}
+                <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8", marginLeft: 10 }}>
+                  {dataMode === "shared" ? "read-only · auto-refreshes" : "auto-refreshes"}
+                </span>
+              </div>
+              <button style={S.miniBtn} onClick={() => setDataOpen(false)}>✕ close</button>
+            </div>
+
+            {dataMode === "own" && dataInfo && (
+              <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, padding: 12, margin: "10px 0 12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 800, fontSize: 13 }}>🔗 Shareable link (login required)</div>
+                    <div style={{ fontSize: 11.5, color: "#64748b", lineHeight: 1.5 }}>
+                      Anyone with this link can view this table read-only, but must log in to FlowBot first.
+                      It shows customers' phone numbers and details — share it only with people you trust.
+                    </div>
+                  </div>
+                  <Toggle on={!!dataInfo.shareKey} onChange={(v) => changeDataShare({ enabled: v })} />
+                </div>
+                {dataInfo.shareKey && (() => {
+                  const link = `${window.location.origin}/app?data=${dataInfo.shareKey}`;
+                  return (
+                    <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+                      <input readOnly style={{ ...S.input, flex: 1, fontSize: 11.5 }} value={link} onFocus={(e) => e.target.select()} />
+                      <button style={S.ghostBtn} onClick={() => copyText(link, "Data link")}>Copy</button>
+                      <button style={S.ghostBtn} title="Make a new link — the old one stops working"
+                        onClick={() => { if (window.confirm("Make a new link? The old link will stop working.")) changeDataShare({ enabled: true, regenerate: true }); }}>
+                        New link
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {!dataInfo ? (
+              <div style={{ padding: 30, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading…</div>
+            ) : (
+              <DataTable columns={dataInfo.columns || []} rows={dataInfo.rows || []} />
+            )}
           </div>
         </div>
       )}
@@ -2978,6 +3073,52 @@ function HeadersEditor({ value, onChange }) {
     </div>
   );
 }
+// Read-only table of collected variables: one row per contact, one column per variable.
+function DataTable({ columns, rows }) {
+  if (!rows.length) {
+    return (
+      <div style={{ padding: 28, textAlign: "center", color: "#64748b", fontSize: 13, border: "1px dashed #cbd5e1", borderRadius: 12, marginTop: 10, lineHeight: 1.6 }}>
+        No data yet. Whatever your bot stores in <b>{"{variables}"}</b> (name, email, order id…) shows up here next to the
+        customer's phone number — your <b>simulator</b> tests appear too, with the phone shown as <b>simulator</b>.
+      </div>
+    );
+  }
+  const th = { position: "sticky", top: 0, background: "#f1f5f9", textAlign: "left", padding: "8px 10px", fontSize: 11.5, fontWeight: 800, color: "#334155", borderBottom: "1px solid #e2e8f0", whiteSpace: "nowrap" };
+  const td = { padding: "7px 10px", fontSize: 12.5, color: "#0f172a", borderBottom: "1px solid #f1f5f9", verticalAlign: "top", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  return (
+    <div style={{ overflow: "auto", maxHeight: "58vh", border: "1px solid #e2e8f0", borderRadius: 10, marginTop: 10 }}>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <thead>
+          <tr>
+            <th style={th}>Phone</th>
+            <th style={th}>Channel</th>
+            <th style={th}>Last updated</th>
+            {columns.map((c) => <th key={c} style={th}>{c}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td style={{ ...td, fontWeight: 700 }}>
+                {r.phone === "simulator"
+                  ? <span style={{ background: "#ede9fe", color: "#5b21b6", borderRadius: 999, padding: "1px 8px", fontSize: 11.5 }}>simulator</span>
+                  : r.phone ?? <span style={{ color: "#94a3b8", fontWeight: 500 }}>null</span>}
+              </td>
+              <td style={{ ...td, color: "#64748b" }}>{r.channel}</td>
+              <td style={{ ...td, color: "#64748b" }}>{fmtTs(r.updatedAt)}</td>
+              {columns.map((c) => (
+                <td key={c} style={td} title={r.vars?.[c] ?? ""}>
+                  {r.vars?.[c] ?? <span style={{ color: "#cbd5e1" }}>—</span>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Toggle({ on, onChange }) {
   return (
     <button onClick={() => onChange(!on)} aria-pressed={on}

@@ -40,6 +40,23 @@ app.use((req, res, next) => {
   store.ready().then(() => next()).catch(next);
 });
 
+/* ------------------- Collected-data table -------------------
+   Every {variable} a conversation stores is mirrored into bot_variables, one row per
+   contact, so the owner sees a table of "phone → data". Simulator runs land in one row
+   whose phone is "simulator"; website-widget visitors have no phone (null). */
+const { contactInfo, cleanVars } = require("./variables");
+
+async function recordVariables(botId, channel, from, vars) {
+  try {
+    const { clean, count } = cleanVars(vars);
+    if (channel === "widget" && !count) return; // anonymous visitors with nothing stored: no row
+    const { contact, phone } = contactInfo(channel, from);
+    await store.saveBotVariables(botId, contact, phone, channel, clean);
+  } catch (e) {
+    console.error("saving bot variables failed:", e.message); // never break the conversation
+  }
+}
+
 // Chat sessions persist in Postgres (key = botId + "|" + sender), so live
 // conversations survive restarts and deploys. runBot handles one incoming
 // message end-to-end: load session → engine → save session → log analytics
@@ -59,6 +76,7 @@ async function runBot(flow, channel, from, text) {
   const trace = live ? [] : null;
   const replies = await handleMessage(flow, text, session, trace);
   await store.saveChatSession(key, flow.id, session);
+  await recordVariables(flow.id, channel, from, session.vars); // simulator included (phone = "simulator")
   if (live) {
     store.logEvent(flow.id, channel, key, replies.length).catch(() => {});
     if (trace.length) store.logNodeEvents(flow.id, key, trace).catch(() => {});
@@ -465,7 +483,10 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const from = req.body.from || "simulator";
-  if (req.body.reset) await store.deleteChatSession(`${f.id}|${from}`);
+  if (req.body.reset) {
+    await store.deleteChatSession(`${f.id}|${from}`);
+    await store.deleteBotVariables(f.id, "simulator"); // fresh simulator run = fresh simulator row
+  }
   if (req.body.message === undefined) return res.json({ replies: [] });
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: stripControl(replies) });
@@ -586,6 +607,48 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
     (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+}));
+
+/* ------------------- Collected data table: owner view + login-gated share link ------------------- */
+const dataPayload = (rows) => {
+  const cols = new Set();
+  for (const r of rows) for (const k of Object.keys(r.vars || {})) cols.add(k);
+  return {
+    columns: [...cols],
+    rows: rows.map((r) => ({
+      phone: r.phone, // "simulator" for simulator runs, null for website-widget visitors
+      channel: r.channel,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      vars: r.vars || {},
+    })),
+  };
+};
+
+app.get("/api/flows/:id/data", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  res.json({ ...dataPayload(await store.listBotVariables(f.id)), shareKey: f.dataShareKey || null });
+}));
+
+// {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
+// (old link stops working), {enabled:false} turns it off.
+app.post("/api/flows/:id/data/share", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const b = req.body || {};
+  if (b.enabled === false) return res.json({ shareKey: await store.setDataShareKey(f.id, null) });
+  const key = b.regenerate || !f.dataShareKey ? crypto.randomBytes(12).toString("base64url") : f.dataShareKey;
+  res.json({ shareKey: await store.setDataShareKey(f.id, key) });
+}));
+
+// Anyone with the link can read the table, but only after logging in (any FlowBot account).
+app.get("/api/data/:key", auth.requireAuth, wrap(async (req, res) => {
+  const key = String(req.params.key || "");
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return res.status(404).json({ error: "not found" });
+  const bot = await store.getByDataShareKey(key);
+  if (!bot) return res.status(404).json({ error: "this data link is not available — the owner may have turned it off" });
+  res.json({ botName: bot.name, readOnly: true, ...dataPayload(await store.listBotVariables(bot.id)) });
 }));
 
 /* ------------------- Public bot surfaces: widget embed, chat page, share page ------------------- */
