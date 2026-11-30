@@ -6,7 +6,10 @@
 // The bot runtime stays deterministic; AI is builder-side only.
 // ============================================================
 
-const ALLOWED_TYPES = new Set([
+const { BLOCKS, STEP_KINDS: CATALOG_STEP_KINDS, PORT_RULES } = require("./block-catalog");
+
+const ALLOWED_TYPES = new Set(BLOCKS.map((block) => block[0]));
+/*const LEGACY_ALLOWED_TYPES = new Set([
   "welcome", "menu", "clickable_menu", "faq", "collect", "goodbye", "text", "quick_reply", "link", "image",
   "coupon", "product_card", "catalog", "product_search", "order_status", "tracking_link",
   "appointment", "booking_confirm", "lead_qualify", "collect_email", "collect_phone",
@@ -14,11 +17,14 @@ const ALLOWED_TYPES = new Set([
   "tag_customer", "set_variable", "condition", "save_note", "payment_link", "return_policy",
   "shipping_info", "abandoned_cart", "review_request", "collect_number", "location",
   "contact_card", "http_request", "ai_reply", "custom",
-]);
+]);*/
 
-const STEP_KINDS = new Set(["say", "ask", "set", "api", "ai", "choice"]);
+const STEP_KINDS = new Set(CATALOG_STEP_KINDS.map((step) => step.kind));
 
 const CATALOG = `
+${BLOCKS.map((block) => `${block[0]}{${block[3].join(",")}} — ${block[2]} [${block[4]} outputs]`).join("\n")}
+${PORT_RULES.join("\n")}
+/*
 welcome{message} — entry point, exactly ONE per flow, cannot receive edges
 text{message} · goodbye{message} (ends conversation, 0 outputs) · human_handoff{message}
 menu{prompt,options[2-6]} · clickable_menu{prompt,options[1-3], short button labels} · quick_reply{prompt,options} · lead_qualify{prompt,options} · language{prompt,options} — one output port per option
@@ -39,7 +45,7 @@ ai_reply{greeting,context,provider:"anthropic|openai|gemini",apiKey:"",model,bas
 custom{label,icon:"emoji",color:"#hex",steps:[...]} — invent ANY feature that no built-in block covers. Steps run top to bottom:
   {kind:"say",message} · {kind:"ask",question,field,validate:"text|number|email|phone",ack} · {kind:"set",field,value}
   {kind:"api",method,url,headers:[{key,value}],body,field,jsonPath,errorMessage} · {kind:"ai",provider,apiKey:"",model,context,greeting,errorMessage}
-  {kind:"choice",prompt,options[2-8]} — ONLY as the last step; each option becomes an output port`;
+  {kind:"choice",prompt,options[2-8]} — ONLY as the last step; each option becomes an output port */`;
 
 const SYSTEM = `You are FlowBot's AI Builder — an expert WhatsApp chatbot flow architect.
 The user describes a bot (in any language); you design the complete flowchart.
