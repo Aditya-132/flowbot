@@ -131,31 +131,75 @@ function extractJson(text) {
   throw new Error("the model returned incomplete JSON — try again");
 }
 
-// Simple layered auto-layout: BFS depth from welcome → columns, siblings → rows.
+// Deterministic layered auto-layout shared by AI Builder and MCP.
+// Nodes are placed left-to-right by graph depth and top-to-bottom in output-port order.
 function layout(nodes, edges) {
-  const w = nodes.find((n) => n.type === "welcome");
-  const depth = new Map([[w.id, 0]]);
-  const q = [w.id];
-  while (q.length) {
-    const id = q.shift();
-    const kids = edges.filter((e) => e.from === id).sort((a, b) => a.fromPort - b.fromPort).map((e) => e.to);
-    for (const c of kids) {
-      if (!depth.has(c)) {
-        depth.set(c, depth.get(id) + 1);
-        q.push(c);
+  const welcome = nodes.find((node) => node.type === "welcome");
+  if (!welcome || !nodes.length) return nodes;
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const outgoing = new Map(nodes.map((node) => [node.id, []]));
+  for (const edge of edges) {
+    if (byId.has(edge.from) && byId.has(edge.to)) outgoing.get(edge.from).push(edge);
+  }
+  for (const list of outgoing.values()) list.sort((a, b) => (a.fromPort ?? 0) - (b.fromPort ?? 0));
+
+  const depth = new Map([[welcome.id, 0]]);
+  const order = new Map([[welcome.id, 0]]);
+  const queue = [welcome.id];
+  while (queue.length) {
+    const id = queue.shift();
+    for (const edge of outgoing.get(id) || []) {
+      if (!depth.has(edge.to)) {
+        depth.set(edge.to, depth.get(id) + 1);
+        order.set(edge.to, order.size);
+        queue.push(edge.to);
       }
     }
   }
-  let maxD = 0;
-  for (const d of depth.values()) maxD = Math.max(maxD, d);
-  const rows = new Map();
-  for (const n of nodes) {
-    const d = depth.has(n.id) ? depth.get(n.id) : maxD + 1;
-    const row = rows.get(d) || 0;
-    rows.set(d, row + 1);
-    n.x = 60 + d * 300;
-    n.y = 60 + row * 190;
+  const maxDepth = Math.max(0, ...depth.values());
+  // Keep disconnected blocks visible after the reachable flow rather than stacking at (0,0).
+  let nextOrder = order.size;
+  for (const node of nodes) {
+    if (!depth.has(node.id)) {
+      depth.set(node.id, maxDepth + 1);
+      order.set(node.id, nextOrder++);
+    }
   }
+
+  const columns = new Map();
+  for (const node of nodes) {
+    const d = depth.get(node.id);
+    if (!columns.has(d)) columns.set(d, []);
+    columns.get(d).push(node);
+  }
+  for (const column of columns.values()) {
+    column.sort((a, b) => order.get(a.id) - order.get(b.id));
+  }
+
+  const estimateHeight = (node) => {
+    const c = node.config || {};
+    const rows = Math.max(
+      Array.isArray(c.options) ? c.options.length : 0,
+      Array.isArray(c.pairs) ? c.pairs.length : 0,
+      Array.isArray(c.items) ? c.items.length : 0,
+      Array.isArray(c.steps) ? c.steps.length : 0,
+      1
+    );
+    return Math.max(104, 78 + rows * 27);
+  };
+  const columnGap = 350;
+  const rowGap = 54;
+  for (const [d, column] of columns) {
+    const heights = column.map(estimateHeight);
+    const totalHeight = heights.reduce((sum, h) => sum + h, 0) + rowGap * Math.max(0, column.length - 1);
+    let y = 70 + Math.max(0, 240 - totalHeight) / 2;
+    column.forEach((node, index) => {
+      node.x = 70 + d * columnGap;
+      node.y = Math.round(y);
+      y += heights[index] + rowGap;
+    });
+  }
+  return nodes;
 }
 
 function sanitizeFlow(raw) {
@@ -225,4 +269,4 @@ async function generateFlow(cfg, message, history, currentFlow) {
   return { reply: String(data.reply || "Done — your flow is on the canvas!").slice(0, 1200), flow };
 }
 
-module.exports = { generateFlow, CATALOG, ALLOWED_TYPES, STEP_KINDS };
+module.exports = { generateFlow, CATALOG, ALLOWED_TYPES, STEP_KINDS, layout };
