@@ -38,7 +38,20 @@ async function requireMcpToken(req, res, next) {
     await ensureSchema();
     const header = req.headers.authorization || "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    if (!token.startsWith("fbm_")) return res.status(401).json({ error: "FlowBot MCP token required" });
+    if (token.startsWith("fbo_")) {
+      const oauth = require("./oauth");
+      const userId = await oauth.authenticateAccessToken(token);
+      if (!userId) {
+        res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\\/$/, "") + '/.well-known/oauth-protected-resource"');
+        return res.status(401).json({ error: "invalid or expired OAuth access token" });
+      }
+      req.mcpUserId = userId;
+      return next();
+    }
+    if (!token.startsWith("fbm_")) {
+      res.set("WWW-Authenticate", 'Bearer resource_metadata="' + (process.env.PUBLIC_URL || process.env.APP_URL || "https://flochatbot.com").replace(/\\/$/, "") + '/.well-known/oauth-protected-resource"');
+      return res.status(401).json({ error: "OAuth authorization required" });
+    }
     const tokenHash = hashToken(token);
     const { rows } = await store.pool.query(
       "SELECT user_id FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL",
