@@ -6,40 +6,15 @@
 // The bot runtime stays deterministic; AI is builder-side only.
 // ============================================================
 
-const ALLOWED_TYPES = new Set([
-  "welcome", "menu", "clickable_menu", "faq", "collect", "goodbye", "text", "quick_reply", "link", "image",
-  "coupon", "product_card", "catalog", "product_search", "order_status", "tracking_link",
-  "appointment", "booking_confirm", "lead_qualify", "collect_email", "collect_phone",
-  "collect_address", "csat", "feedback", "language", "business_hours", "human_handoff",
-  "tag_customer", "set_variable", "condition", "save_note", "payment_link", "return_policy",
-  "shipping_info", "abandoned_cart", "review_request", "collect_number", "location",
-  "contact_card", "http_request", "ai_reply", "custom",
-]);
-
-const STEP_KINDS = new Set(["say", "ask", "set", "api", "ai", "choice"]);
+const blockCatalog = require("./block-catalog");
+const ALLOWED_TYPES = new Set(blockCatalog.BLOCKS.map((block) => block[0]));
+const STEP_KINDS = new Set(blockCatalog.STEP_KINDS.map((step) => step.kind));
 
 const CATALOG = `
-welcome{message} — entry point, exactly ONE per flow, cannot receive edges
-text{message} · goodbye{message} (ends conversation, 0 outputs) · human_handoff{message}
-menu{prompt,options[2-6]} · clickable_menu{prompt,options[1-3], short button labels} · quick_reply{prompt,options} · lead_qualify{prompt,options} · language{prompt,options} — one output port per option
-faq{pairs:[{k:"keyword",a:"answer"}]} — keyword Q&A loop, customer types 0 to continue (1 output)
-collect{question,field} · collect_email{question} · collect_phone{question} · collect_address{question} · collect_number{question,field,ack} — save reply as {field}
-order_status{question,ack} (saves {orderId}) · tracking_link{question,baseUrl,ack} (saves {trackingId}) · appointment{question,ack} (saves {appointmentTime}) · feedback{question,ack} (saves {feedback})
-booking_confirm{message} · coupon{message,code} · payment_link{message,url} · link{message,url} · image{caption,url}
-product_card{name,price,description,link} · catalog{title,items:[{name,price}]}
-product_search{question,notFound,items:[{name,keywords,price,description,link}]} — 2 outputs: 0=found, 1=not found
-csat{question,field,thanks} — 5 outputs (ratings 1-5; wire at least port 0)
-business_hours{timezone,startTime,endTime,openMessage,closedMessage} — use 24-hour local times (HH:MM) and an IANA zone such as Africa/Johannesburg or Asia/Kolkata; legacy startHour/endHour are also supported; 2 outputs: 0=open, 1=closed
-condition{field,operator:"equals"|"contains",value,trueMessage,falseMessage} — 2 outputs: 0=true, 1=false
-set_variable{field,value,message} · tag_customer{tag,message} · save_note{field,note,message}
-return_policy{message} · shipping_info{message} · abandoned_cart{message} · review_request{message}
-location{title,address,mapsUrl} · contact_card{title,phone,email,website}
-http_request{method:"GET|POST|PUT|PATCH|DELETE",url,headers:[{key,value}],body,saveAs,jsonPath,successMessage,errorMessage} — calls any API, 2 outputs: 0=success, 1=error; response saved as {saveAs}
-ai_reply{greeting,context,provider:"anthropic|openai|gemini",apiKey:"",model,baseUrl,errorMessage} — AI chat mode until customer types 0 (1 output); needs the OWNER's key, always leave apiKey ""
-custom{label,icon:"emoji",color:"#hex",steps:[...]} — invent ANY feature that no built-in block covers. Steps run top to bottom:
-  {kind:"say",message} · {kind:"ask",question,field,validate:"text|number|email|phone",ack} · {kind:"set",field,value}
-  {kind:"api",method,url,headers:[{key,value}],body,field,jsonPath,errorMessage} · {kind:"ai",provider,apiKey:"",model,context,greeting,errorMessage}
-  {kind:"choice",prompt,options[2-8]} — ONLY as the last step; each option becomes an output port`;
+${blockCatalog.BLOCKS.map((block) => block[0] + "{" + block[3].join(",") + "} — " + block[2] + " [" + blockCatalog.outputCount(block[0], {}) + " outputs]").join("\n")}
+${blockCatalog.PORT_RULES.join("\n")}
+${blockCatalog.STEP_KINDS.map((step) => "custom step " + step.kind + "{" + step.fields.join(",") + "} — " + step.description).join("\n")}
+`
 
 const SYSTEM = `You are FlowBot's AI Builder — an expert WhatsApp chatbot flow architect.
 The user describes a bot (in any language); you design the complete flowchart.
