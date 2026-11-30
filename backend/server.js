@@ -15,6 +15,7 @@ const mcpPlugin = require("./plugins/mcp");
 const { handleMessage } = require("./engine");
 const { runChaos } = require("./chaos");
 const { generateFlow } = require("./assistant");
+const { inspectFlow, optimizeFlow, generateTests } = require("./workflow-intelligence");
 const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
@@ -458,6 +459,29 @@ app.post("/api/assistant", wrap(async (req, res) => {
   } catch (e) {
     res.status(422).json({ error: e.message || "generation failed — try again" });
   }
+}));
+
+
+/* ------------------- AI Copilot: diagnostics, tests and optimization ------------------- */
+app.post("/api/flows/:id/validate", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const flow = req.body?.nodes && req.body?.edges ? req.body : f;
+  res.json(inspectFlow(flow));
+}));
+
+app.post("/api/flows/:id/optimize", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const flow = req.body?.nodes && req.body?.edges ? req.body : f;
+  res.json(optimizeFlow(flow));
+}));
+
+app.post("/api/flows/:id/tests", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const flow = req.body?.nodes && req.body?.edges ? req.body : f;
+  res.json(generateTests(flow));
 }));
 
 /* ------------------- Simulator (same engine as webhook) ------------------- */
