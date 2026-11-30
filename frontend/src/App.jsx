@@ -900,6 +900,12 @@ function Builder({ user, onAuthed, onLogout }) {
         aiUndo.current = { nodes, edges };
         setNodes(r.flow.nodes);
         setEdges(r.flow.edges);
+        // AI Builder returns graph-laid-out coordinates; reset the viewport to the flow's entry point.
+        requestAnimationFrame(() => {
+          if (canvasRef.current) {
+            canvasRef.current.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+          }
+        });
         setSel(null);
         setConnecting(null);
         markDirty();
