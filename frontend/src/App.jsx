@@ -595,6 +595,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
   // ---- AI Builder (BYOK): describe a bot in chat → flow lands on the canvas ----
   const [aiPanel, setAiPanel] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotTab, setCopilotTab] = useState("plan");
+  const [pendingAiFlow, setPendingAiFlow] = useState(null);
+  const [copilotReport, setCopilotReport] = useState(null);
+  const [versionHistory, setVersionHistory] = useState([]);
   const [aiMsgs, setAiMsgs] = useState([]);
   const [aiInput, setAiInput] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
@@ -882,6 +887,38 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => { aiEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [aiMsgs, aiBusy]);
 
   /* ---------- AI Builder: describe → flowchart on canvas ---------- */
+  function snapshotVersion(label = "Manual checkpoint") {
+    setVersionHistory((items) => [{ id: uid(), label, at: new Date().toISOString(), nodes: JSON.parse(JSON.stringify(nodes)), edges: JSON.parse(JSON.stringify(edges)) }, ...items].slice(0, 20));
+  }
+  function applyCopilotDraft() {
+    if (!pendingAiFlow?.flow) return;
+    snapshotVersion("Before AI edit"); aiUndo.current = { nodes, edges };
+    setNodes(pendingAiFlow.flow.nodes); setEdges(pendingAiFlow.flow.edges);
+    setPendingAiFlow(null); setSel(null); setConnecting(null); markDirty();
+    flash("AI draft applied to canvas — review and Save when ready");
+  }
+  function restoreVersion(v) {
+    snapshotVersion("Before restore"); setNodes(JSON.parse(JSON.stringify(v.nodes))); setEdges(JSON.parse(JSON.stringify(v.edges)));
+    setSel(null); setConnecting(null); markDirty(); setCopilotOpen(false); flash("Version restored — review and Save");
+  }
+  function autoArrangeCanvas() {
+    const root = nodes.find(n => n.type === "welcome"); if (!root) return flash("Add a Welcome block before auto-arranging.", true);
+    const children = new Map(nodes.map(n => [n.id, []])); edges.forEach(e => { if (children.has(e.from) && children.has(e.to)) children.get(e.from).push(e); });
+    const depth = new Map([[root.id, 0]]), queue = [root.id];
+    while (queue.length) { const id = queue.shift(); for (const e of (children.get(id) || []).sort((a,b) => a.fromPort-b.fromPort)) if (!depth.has(e.to)) { depth.set(e.to, depth.get(id)+1); queue.push(e.to); } }
+    const maxDepth = Math.max(0, ...depth.values()), groups = new Map();
+    nodes.forEach(n => { const d = depth.has(n.id) ? depth.get(n.id) : maxDepth + 1; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(n); });
+    snapshotVersion("Before auto-layout");
+    setNodes(nodes.map(n => { const d = depth.has(n.id) ? depth.get(n.id) : maxDepth + 1; const index = groups.get(d).findIndex(x => x.id === n.id); return { ...n, x: 70 + d * 340, y: 70 + index * 230 }; }));
+    markDirty(); flash("Canvas arranged into columns — connections preserved");
+  }
+  function runCopilotChecks() {
+    const report = runFlowDoctor(nodes, edges), reachable = new Set(), root = nodes.find(n => n.type === "welcome");
+    if (root) { const q=[root.id]; while(q.length) { const id=q.shift(); if(reachable.has(id)) continue; reachable.add(id); edges.filter(e=>e.from===id).forEach(e=>q.push(e.to)); } }
+    const tests = []; nodes.forEach(n => { for(let port=0;port<outputCount(n);port++) { const edge=edges.find(e=>e.from===n.id && e.fromPort===port); tests.push({node:n,port,connected:!!edge,target:edge ? nodes.find(x=>x.id===edge.to) : null}); } });
+    const suggestions = nodes.filter(n=>n.type!=="welcome" && !reachable.has(n.id)).map(n=>({node:n,message:"Unreachable block — connect it from a reachable branch or remove it."})).concat(nodes.filter(n=>n.type!=="goodbye" && outputCount(n)>0 && !edges.some(e=>e.from===n.id)).map(n=>({node:n,message:"No outgoing connections — this path may stop here."})));
+    setCopilotReport({report,tests,suggestions});
+  }
   async function askAssistant() {
     const text = aiInput.trim();
     if (!text || aiBusy) return;
@@ -897,15 +934,9 @@ function Builder({ user, onAuthed, onLogout }) {
         currentFlow: { nodes: nodes.map(({ id, type, config }) => ({ id, type, config })), edges },
       });
       if (r.flow?.nodes?.length) {
-        aiUndo.current = { nodes, edges };
-        setNodes(r.flow.nodes);
-        setEdges(r.flow.edges);
-        setSel(null);
-        setConnecting(null);
-        markDirty();
-        flash("✨ Flow updated by AI Builder — hit Save to keep it");
-      }
-      setAiMsgs((m) => [...m, { side: "bot", text: r.reply || "Done — your flow is on the canvas!" }]);
+        setPendingAiFlow({ flow: r.flow, reply: r.reply || "Draft ready for review." }); setCopilotOpen(true); setCopilotTab("plan");
+        setAiMsgs((m) => [...m, { side: "bot", text: "Draft ready. Review it and choose Apply to canvas or discard. " + (r.reply || "") }]);
+      } else setAiMsgs((m) => [...m, { side: "bot", text: r.reply || "I could not produce a workflow draft." }]);
     } catch (e) {
       setAiMsgs((m) => [...m, { side: "bot", text: "⚠️ " + (e.message || "Generation failed — try again.") }]);
     } finally {
