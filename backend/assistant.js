@@ -225,4 +225,4 @@ async function generateFlow(cfg, message, history, currentFlow) {
   return { reply: String(data.reply || "Done — your flow is on the canvas!").slice(0, 1200), flow };
 }
 
-module.exports = { generateFlow };
+module.exports = { generateFlow, CATALOG, ALLOWED_TYPES, STEP_KINDS };
