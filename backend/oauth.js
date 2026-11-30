@@ -46,7 +46,8 @@ router.post("/oauth/register", async (req,res,next) => {
   try {
     await ensureSchema();
     const uris = Array.isArray(req.body.redirect_uris) ? req.body.redirect_uris : [];
-    if (!uris.length || uris.length > 20 || uris.some(u => typeof u !== "string" || !/^https:\/\//i.test(u))) return reply(res,{error:"invalid_redirect_uri"},400);
+    const allowedRedirect = (u) => u === "https://claude.ai/api/mcp/auth_callback" || /^http:\/\/(localhost|127\.0\.0\.1):\d+\/callback$/.test(u);
+    if (!uris.length || uris.length > 20 || uris.some(u => typeof u !== "string" || !allowedRedirect(u))) return reply(res,{error:"invalid_redirect_uri"},400);
     const id = random(24), name = String(req.body.client_name || "MCP client").slice(0,100);
     await store.pool.query("INSERT INTO oauth_clients(client_id,client_name,redirect_uris) VALUES($1,$2,$3)",[id,name,JSON.stringify(uris)]);
     return reply(res,{client_id:id,client_name:name,redirect_uris:uris,token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"]},201);
@@ -56,11 +57,12 @@ router.get("/oauth/authorize", async (req,res,next) => {
   try {
     await ensureSchema();
     const p=req.query, clientId=String(p.client_id||""), redirectUri=String(p.redirect_uri||"");
-    if(p.response_type!=="code" || p.code_challenge_method!=="S256" || !p.code_challenge || !(await clientAllowed(clientId,redirectUri))) return res.status(400).send("Invalid OAuth request. Authorization Code + PKCE S256 is required.");
+    const resource = String(p.resource || base() + "/mcp");
+    if(p.response_type!=="code" || p.code_challenge_method!=="S256" || !p.code_challenge || resource !== base() + "/mcp" || !(await clientAllowed(clientId,redirectUri))) return res.status(400).send("Invalid OAuth request. Authorization Code + PKCE S256 and the FlowBot MCP resource are required.");
     const id=random(24);
     await store.pool.query("INSERT INTO oauth_pending(request_id,client_id,redirect_uri,state,code_challenge,scope,resource,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '10 minutes')",
-      [id,clientId,redirectUri,p.state?String(p.state).slice(0,500):null,String(p.code_challenge),String(p.scope||"mcp"),String(p.resource||base()+"/mcp")]);
-    const page = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect FlowBot</title><style>body{font:16px system-ui;background:#f4f7f5;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:390px;width:calc(100% - 56px)}input,button{box-sizing:border-box;width:100%;padding:13px;margin-top:12px;border:1px solid #ddd;border-radius:9px;font:inherit}button{background:#16834a;color:white;border:0;font-weight:700}#msg{color:#b42318}</style></head><body><main class="card"><h2>Connect Claude to FlowBot</h2><p>Sign in to authorize Claude to access bots in your FlowBot account.</p><form id="f"><input id="email" type="email" placeholder="FlowBot email" required><input id="password" type="password" placeholder="Password" required><button id="go">Sign in and continue</button></form><p id="msg"></p><small>Access is limited to your account. Revoke it from FlowBot at any time.</small></main><script>const f=document.getElementById("f"),m=document.getElementById("msg"),b=document.getElementById("go");f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.value,password:password.value})});const d=await r.json();if(!r.ok)throw Error(d.error||"Login failed");const a=await fetch("/oauth/approve",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+d.token},body:JSON.stringify({request_id:"'+id+'"})});const x=await a.json();if(!a.ok)throw Error(x.error||"Authorization failed");location.href=x.redirect}catch(x){m.textContent=x.message;b.disabled=false}};</script></body></html>';
+      [id,clientId,redirectUri,p.state?String(p.state).slice(0,500):null,String(p.code_challenge),String(p.scope||"mcp"),resource]);
+    const page = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect FlowBot</title><style>body{font:16px system-ui;background:#f4f7f5;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:390px;width:calc(100% - 56px)}input,button{box-sizing:border-box;width:100%;padding:13px;margin-top:12px;border:1px solid #ddd;border-radius:9px;font:inherit}button{background:#16834a;color:white;border:0;font-weight:700}#msg{color:#b42318}</style></head><body><main class="card"><h2>Connect Claude to FlowBot</h2><p>Sign in to authorize Claude to access bots in your FlowBot account.</p><form id="f"><input id="email" type="email" placeholder="FlowBot email" required><input id="password" type="password" placeholder="Password" required><button id="go">Sign in and continue</button></form><p id="msg"></p><small>Access is limited to your account. Revoke it from FlowBot at any time.</small></main><script>const f=document.getElementById("f"),m=document.getElementById("msg"),b=document.getElementById("go");f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.value,password:password.value})});const d=await r.json();if(!r.ok)throw Error(d.error||"Login failed");if(!window.confirm("Allow Claude to read and manage the bots in your FlowBot account?"))throw Error("Authorization cancelled");const a=await fetch("/oauth/approve",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+d.token},body:JSON.stringify({request_id:"'+id+'"})});const x=await a.json();if(!a.ok)throw Error(x.error||"Authorization failed");location.href=x.redirect}catch(x){m.textContent=x.message;b.disabled=false}};</script></body></html>';
     res.set("Cache-Control","no-store").type("html").send(page);
   } catch(e){next(e);}
 });
@@ -92,15 +94,17 @@ router.post("/oauth/token",async(req,res,next)=>{
       return reply(res,{access_token:access,token_type:"Bearer",expires_in:3600,refresh_token:refresh,scope:c.scope});
     }
     if(grant==="refresh_token"){
-      const old=await store.pool.query("SELECT * FROM oauth_tokens WHERE refresh_hash=$1 AND client_id=$2 AND revoked_at IS NULL AND refresh_expires_at>now() FOR UPDATE",[hash(String(req.body.refresh_token||"")),clientId]);
+      const old=await store.pool.query("UPDATE oauth_tokens SET revoked_at=now() WHERE refresh_hash=$1 AND client_id=$2 AND revoked_at IS NULL AND refresh_expires_at>now() RETURNING *",[hash(String(req.body.refresh_token||"")),clientId]);
       const t=old.rows[0];if(!t)return reply(res,{error:"invalid_grant"},400);
-      await store.pool.query("UPDATE oauth_tokens SET revoked_at=now() WHERE id=$1",[t.id]);
       const access="fbo_"+random(32),refresh="fbr_"+random(40);
       await store.pool.query("INSERT INTO oauth_tokens(user_id,client_id,access_hash,refresh_hash,scope,resource,access_expires_at,refresh_expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+interval '1 hour',now()+interval '30 days')",[t.user_id,clientId,hash(access),hash(refresh),t.scope,t.resource]);
       return reply(res,{access_token:access,token_type:"Bearer",expires_in:3600,refresh_token:refresh,scope:t.scope});
     }
     return reply(res,{error:"unsupported_grant_type"},400);
   } catch(e){next(e);}
+});
+router.delete("/api/mcp/oauth",auth.requireAuth,async(req,res,next)=>{
+  try{await ensureSchema();await store.pool.query("UPDATE oauth_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",[req.user.id]);return reply(res,{ok:true,message:"Claude OAuth access has been revoked for this FlowBot account."});}catch(e){next(e);}
 });
 router.post("/oauth/revoke",async(req,res,next)=>{
   try{await ensureSchema();const token=String(req.body.token||"");if(token)await store.pool.query("UPDATE oauth_tokens SET revoked_at=now() WHERE (access_hash=$1 OR refresh_hash=$1) AND revoked_at IS NULL",[hash(token)]);return res.status(200).end();}catch(e){next(e);}
