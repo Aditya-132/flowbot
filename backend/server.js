@@ -12,6 +12,7 @@ const path = require("path");
 const store = require("./store");
 const auth = require("./auth");
 const mcp = require("./mcp");
+const oauth = require("./oauth");
 const { handleMessage } = require("./engine");
 const { runChaos } = require("./chaos");
 const { generateFlow } = require("./assistant");
@@ -251,7 +252,10 @@ app.post("/api/auth/login", wrap(auth.login));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
 
-// Remote MCP endpoint + dedicated MCP token management.
+// OAuth discovery + authorization routes, then the remote MCP resource.
+app.use("/", oauth.router);
+
+// Legacy dedicated MCP token management remains available for existing users.
 app.use("/api/mcp", auth.requireAuth, mcp.tokenRouter);
 app.use("/mcp", mcp.router);
 
