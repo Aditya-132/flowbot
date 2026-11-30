@@ -11,13 +11,13 @@ const random = (n = 32) => crypto.randomBytes(n).toString("base64url");
 const reply = (res, body, status = 200) => res.status(status).set("Cache-Control", "no-store").json(body);
 
 async function ensureSchema() {
-  if (!schemaPromise) schemaPromise = store.pool.query(\`
+  if (!schemaPromise) schemaPromise = store.pool.query(`
     CREATE TABLE IF NOT EXISTS oauth_clients (client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL, redirect_uris JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS oauth_pending (request_id TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, state TEXT, code_challenge TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ);
     CREATE TABLE IF NOT EXISTS oauth_tokens (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, client_id TEXT NOT NULL, access_hash TEXT NOT NULL UNIQUE, refresh_hash TEXT NOT NULL UNIQUE, scope TEXT NOT NULL, resource TEXT NOT NULL, access_expires_at TIMESTAMPTZ NOT NULL, refresh_expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_used_at TIMESTAMPTZ);
     CREATE INDEX IF NOT EXISTS oauth_tokens_user_idx ON oauth_tokens(user_id, revoked_at);
-  \`).catch(e => { schemaPromise = null; throw e; });
+  `).catch(e => { schemaPromise = null; throw e; });
   return schemaPromise;
 }
 const authMetadata = () => ({
