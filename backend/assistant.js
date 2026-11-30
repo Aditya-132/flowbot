@@ -25,8 +25,8 @@ OUTPUT STRICT JSON ONLY — no markdown, no fences, no commentary outside JSON:
 
 RULES:
 - Exactly one "welcome" node; it is the entry point and can never be an edge target.
-- Edges: fromPort = source output index (0-based). Single-output blocks always use fromPort 0. Every output port of menu-like blocks should be wired.
-- Node ids: n1, n2, n3… No x/y — layout is automatic.
+- Edges: fromPort = source output index (0-based). Single-output blocks always use fromPort 0. Every output port of menu-like blocks must have exactly one target. Never leave a block disconnected or omit a branch edge.
+- Node ids: n1, n2, n3… No x/y — deterministic branch-aware layout is applied after generation. Arrange the graph left-to-right, with sibling branches separated vertically and each branch continuing in its own lane.
 - Write real, useful message copy in the user's language (not lorem ipsum). Use {variables} saved by collect blocks, e.g. {name}.
 - Prefer built-in blocks. When a requested feature has NO built-in block, invent a "custom" block with steps — give it a fitting label, emoji icon and color.
 - ai_reply blocks and "ai" steps require the owner's own API key: always set apiKey:"" and remind them in reply.
