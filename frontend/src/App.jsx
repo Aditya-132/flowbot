@@ -596,6 +596,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
   // ---- AI Builder (BYOK): describe a bot in chat → flow lands on the canvas ----
   const [aiPanel, setAiPanel] = useState(false);
+  const [aiIntegrations, setAiIntegrations] = useState(false);
   const [aiMsgs, setAiMsgs] = useState([]);
   const [aiInput, setAiInput] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
@@ -1010,11 +1011,6 @@ function Builder({ user, onAuthed, onLogout }) {
 
   /* ---------- tab switching (auto-saves before code/activate) ---------- */
   async function goTab(i) {
-    if (i === 3) {
-      if (!userRef.current) { needAuth(() => goTab(i)); return; }
-      setTab(3);
-      return;
-    }
     if (i > 0 && !userRef.current) { needAuth(() => goTab(i)); return; }
     if (i > 0) {
       const id = await ensureSaved();
@@ -1367,7 +1363,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live", "🔌 Connect"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test", "4 · Integrations"]).map((t, i) => (
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test"]).map((t, i) => (
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
@@ -1399,11 +1395,26 @@ function Builder({ user, onAuthed, onLogout }) {
               <div style={{ fontWeight: 800, fontSize: 14 }}>✨ AI Builder</div>
               <div style={{ fontSize: 10.5, color: "#d3ece4" }}>describe your bot — I'll draw the flowchart</div>
             </div>
+            <button style={{ ...S.miniBtn, marginLeft: "auto", ...(aiIntegrations ? { background: "#ffffff", color: "#7c3aed" } : {}) }}
+              title="Connect FlowBot to Claude (MCP)"
+              onClick={() => {
+                if (!userRef.current) { needAuth(() => setAiIntegrations(true)); return; }
+                setAiIntegrations((v) => !v);
+              }}>🔌 Integrations</button>
             {aiUndo.current && (
-              <button style={{ ...S.miniBtn, marginLeft: "auto" }} onClick={undoAssistant} title="Restore the flow from before the last AI edit">↩ Undo</button>
+              <button style={{ ...S.miniBtn, marginLeft: 6 }} onClick={undoAssistant} title="Restore the flow from before the last AI edit">↩ Undo</button>
             )}
-            <button style={{ ...S.miniBtn, marginLeft: aiUndo.current ? 6 : "auto" }} onClick={() => setAiPanel(false)}>✕</button>
+            <button style={{ ...S.miniBtn, marginLeft: 6 }} onClick={() => setAiPanel(false)}>✕</button>
           </div>
+          {aiIntegrations ? (
+            <div style={{ flex: 1, overflowY: "auto", background: "#f8fafc" }}>
+              <McpIntegration S={{ ...S, activateWrap: { ...S.activateWrap, padding: 12, overflow: "visible", justifyContent: "flex-start" }, credCard: { ...S.credCard, width: "100%", boxShadow: "none" } }}
+                getToken={getToken} flash={flash} />
+              <div style={{ padding: "0 12px 14px" }}>
+                <button style={{ ...S.ghostBtn, width: "100%" }} onClick={() => setAiIntegrations(false)}>← Back to AI Builder</button>
+              </div>
+            </div>
+          ) : (<>
           <div style={S.aiSettings}>
             <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
               <select style={{ ...S.input, flex: 1 }} value={aiCfg.provider}
@@ -1446,6 +1457,7 @@ function Builder({ user, onAuthed, onLogout }) {
             <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: aiBusy || !aiInput.trim() ? 0.5 : 1 }}
               disabled={aiBusy || !aiInput.trim()} onClick={askAssistant}>➤</button>
           </div>
+          </>)}
         </div>
       )}
 
@@ -2533,8 +2545,6 @@ function Builder({ user, onAuthed, onLogout }) {
           <pre style={S.codeBox}>{code || "// loading…"}</pre>
         </div>
       )}
-
-      {tab === 3 && <McpIntegration S={S} getToken={getToken} flash={flash} />}
 
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
