@@ -29,7 +29,7 @@ function getBlockCatalog() {
     builtInTypes: [...assistant.ALLOWED_TYPES].sort(),
     customStepKinds: [...assistant.STEP_KINDS].sort(),
     generationCatalog: assistant.CATALOG,
-    note: "This is the AI Builder's source catalog. Confirm current runtime behavior in the documentation and engine before relying on a field or port."
+    note: "FlowBot assigns canvas x/y coordinates automatically from the final graph. Keep edge fromPort values aligned with the source block output dots; each edge is rendered as a wire from that exact dot to the target block."
   };
 }
 
