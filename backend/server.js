@@ -11,8 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const store = require("./store");
 const auth = require("./auth");
-const mcp = require("./mcp");
-const oauth = require("./oauth");
+const mcpPlugin = require("./plugins/mcp");
 const { handleMessage } = require("./engine");
 const { runChaos } = require("./chaos");
 const { generateFlow } = require("./assistant");
@@ -253,11 +252,11 @@ app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
 
 // OAuth discovery + authorization routes, then the remote MCP resource.
-app.use("/", oauth.router);
+app.use("/", mcpPlugin.oauthRouter);
 
 // Legacy dedicated MCP token management remains available for existing users.
-app.use("/api/mcp", auth.requireAuth, mcp.tokenRouter);
-app.use("/mcp", mcp.router);
+app.use("/api/mcp", auth.requireAuth, mcpPlugin.tokenRouter);
+app.use("/mcp", mcpPlugin.router);
 
 // everything under /api/flows requires a logged-in user
 app.use("/api/flows", auth.requireAuth);

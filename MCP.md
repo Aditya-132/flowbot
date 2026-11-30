@@ -1,3 +1,5 @@
+> **Plugin source:** The MCP server, OAuth implementation, and plugin-specific setup guide now live in [backend/plugins/mcp/](backend/plugins/mcp/). This root document is retained as the user-facing setup reference.
+
 # FlowBot remote MCP integration
 
 FlowBot exposes a remote **Model Context Protocol (MCP)** endpoint at:
