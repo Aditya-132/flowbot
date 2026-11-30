@@ -3,8 +3,7 @@ import React from "react";
 // Claude/MCP integration UI is isolated from the main FlowBot builder.
 export default function McpIntegration({ S, getToken, flash }) {
   return (
-      {
-        <div style={{ ...S.activateWrap, maxWidth: 760, margin: "24px auto", padding: 20 }}>
+    <div style={{ ...S.activateWrap, maxWidth: 760, margin: "24px auto", padding: 20 }}>
           <div style={{ ...S.credCard, padding: 24 }}>
             <div style={{ fontSize: 28, marginBottom: 8 }}>🔌</div>
             <h2 style={{ margin: "0 0 8px", color: "#0f172a" }}>Connect Claude to FlowBot</h2>
@@ -15,9 +14,9 @@ export default function McpIntegration({ S, getToken, flash }) {
               <div style={{ fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 6 }}>FLOWBOT MCP SERVER URL</div>
               <code style={{ fontSize: 13, wordBreak: "break-all" }}>{window.location.origin}/mcp</code>
               <button style={{ ...S.primaryBtn, display: "block", marginTop: 12 }} onClick={async () => {
-                try { await navigator.clipboard.writeText(window.location.origin + "/mcp"); setMcpCopied(true); setTimeout(() => setMcpCopied(false), 2200); }
+                try { await navigator.clipboard.writeText(window.location.origin + "/mcp"); flash("MCP server URL copied."); }
                 catch { flash("Clipboard access unavailable. Copy the URL above.", true); }
-              }}>{mcpCopied ? "✓ Copied" : "Copy server URL"}</button>
+              }}>Copy server URL</button>
             </div>
             <ol style={{ color: "#334155", fontSize: 13, lineHeight: 1.9, paddingLeft: 20 }}>
               <li>Open Claude and go to <b>Settings → Connectors → Add custom connector</b>.</li>
@@ -40,6 +39,5 @@ export default function McpIntegration({ S, getToken, flash }) {
             </p>
           </div>
         </div>
-      }
   );
 }
