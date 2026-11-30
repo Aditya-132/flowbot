@@ -88,7 +88,7 @@ function getBlock(type) {
 }
 function listBlocks(){return BLOCKS.map((b)=>getBlock(b[0]));}
 function searchBlocks(query){
-  const terms=String(query||"").toLowerCase().trim().split(/\\s+/).filter(Boolean);
+  const terms=String(query||"").toLowerCase().trim().split(/\s+/).filter(Boolean);
   return listBlocks().filter((b)=>{
     const haystack=[b.type,b.label,b.description,...b.configFields].join(" ").toLowerCase();
     return !terms.length || terms.every((term)=>haystack.includes(term));
