@@ -7,6 +7,7 @@ const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const knowledge = require("./knowledge");
+const blockCatalog = require("../../block-catalog");
 const { layout: layoutFlow } = require("../../assistant");
 
 const router = express.Router();
@@ -102,6 +103,7 @@ function validateFlow(nodes, edges) {
   for (const node of nodes) {
     if (!node || typeof node.id !== "string" || !node.id || typeof node.type !== "string" || !node.type)
       return "each block needs a string id and type";
+    if (!blockCatalog.getBlock(node.type)) return "unknown block type: " + node.type + "; call get_block_reference for the complete supported catalog";
     if (ids.has(node.id)) return "block ids must be unique";
     if (node.config !== undefined && (!node.config || typeof node.config !== "object" || Array.isArray(node.config)))
       return "block config must be an object";
@@ -119,6 +121,10 @@ function validateFlow(nodes, edges) {
     if (!edge || !ids.has(edge.from) || !ids.has(edge.to)) return "a connection references a missing block";
     if (edge.from === edge.to) return "self-connections are not allowed";
     if (nodes.find((node) => node.id === edge.to)?.type === "welcome") return "Welcome cannot be a connection target";
+    const source = nodes.find((node) => node.id === edge.from);
+    const count = blockCatalog.outputCount(source.type, source.config || {});
+    const port = edge.fromPort === undefined ? 0 : edge.fromPort;
+    if (!Number.isInteger(port) || port < 0 || port >= count) return "invalid output port " + port + " for " + source.type + "; block has " + count + " output port(s)";
   }
   return null;
 }
@@ -276,6 +282,12 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
+  server.tool("list_blocks", "List every built-in FlowBot block with exact type, description, config fields and output count. Always use exact returned type strings.", {}, async () => result(blockCatalog.listBlocks()));
+
+  server.tool("search_blocks", "Search all built-in FlowBot blocks by name, capability, description or config field.", { query: z.string().max(200) }, async ({ query }) => result(blockCatalog.searchBlocks(query)));
+
+  server.tool("get_block_details", "Get the exact configuration schema, behavior and output-port rules for a FlowBot block.", { type: z.string().min(1).max(100) }, async ({ type }) => { const block = blockCatalog.getBlock(type); return block ? result(block) : fail("Unknown block type. Call list_blocks for all supported types."); });
+
   server.tool("get_block_reference", "Return FlowBot's current built-in block type catalog, custom step kinds, AI Builder config catalog, and complete block-reference documentation. Call before generating or editing workflows; do not guess config fields or output ports.", {}, async () => {
     try {
       const page = knowledge.pages().find((item) => item.slug === "blocks");
@@ -321,24 +333,12 @@ function buildServer(userId) {
       const warnings = [];
       const structural = validateFlow(nodes, edges);
       if (structural) errors.push(structural);
-      const allowed = knowledge.getBlockCatalog().builtInTypes;
+      const allowed = blockCatalog.BLOCKS.map((block) => block[0]);
       const byId = new Map(nodes.map((node) => [node.id, node]));
       for (const node of nodes) {
         if (!allowed.includes(node.type)) errors.push("Unknown block type '" + node.type + "' on " + node.id + ".");
       }
-      const outputCount = (node) => {
-        const c = node.config || {};
-        if (node.type === "goodbye") return 0;
-        if (["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"].includes(node.type)) return Array.isArray(c.options) ? c.options.length : 0;
-        if (node.type === "product_search" || ["condition", "business_hours", "http_request"].includes(node.type)) return 2;
-        if (node.type === "csat") return 5;
-        if (node.type === "custom") {
-          const steps = Array.isArray(c.steps) ? c.steps : [];
-          const last = steps[steps.length - 1];
-          return last && last.kind === "choice" && Array.isArray(last.options) ? last.options.length : 1;
-        }
-        return 1;
-      };
+      const outputCount = (node) => blockCatalog.outputCount(node.type, node.config || {}) ?? 0;
       const used = new Set();
       const adjacency = new Map(nodes.map((node) => [node.id, []]));
       for (const edge of edges) {

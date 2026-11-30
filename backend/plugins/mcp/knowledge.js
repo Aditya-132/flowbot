@@ -1,6 +1,7 @@
 // Read-only, source-backed knowledge tools for FlowBot MCP clients.
 const docs = require("../../docs");
 const assistant = require("../../assistant");
+const blockCatalog = require("../../block-catalog");
 
 function htmlToText(html) {
   return String(html || "")
@@ -26,9 +27,11 @@ const pages = () => docs.DOCS.map((doc) => ({
 
 function getBlockCatalog() {
   return {
-    builtInTypes: [...assistant.ALLOWED_TYPES].sort(),
-    customStepKinds: [...assistant.STEP_KINDS].sort(),
+    builtInTypes: blockCatalog.BLOCKS.map((block) => block[0]),
+    blocks: blockCatalog.listBlocks(),
+    customStepKinds: blockCatalog.STEP_KINDS,
     generationCatalog: assistant.CATALOG,
+    portRules: blockCatalog.PORT_RULES,
     note: "FlowBot assigns canvas x/y coordinates automatically from the final graph. Keep edge fromPort values aligned with the source block output dots; each edge is rendered as a wire from that exact dot to the target block."
   };
 }
