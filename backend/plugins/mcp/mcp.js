@@ -174,7 +174,7 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("create_bot", "Create a saved FlowBot draft from a complete flowchart. Use nodes shaped as {id,type,config} and edges as {from,fromPort,to}. Exactly one Welcome block is required. The bot is not activated.", {
+  server.tool("create_bot", "Create a saved FlowBot draft from a complete flowchart. Use nodes shaped as {id,type,config} and edges as {from,fromPort,to}. Exactly one Welcome block is required. Missing links to otherwise disconnected blocks are repaired using valid free output ports, then every block receives left-to-right canvas coordinates with separated branch rows. Existing valid edges are preserved. The bot is not activated.", {
     name: z.string().min(1).max(60),
     nodes: z.array(z.record(z.any())).min(1).max(150),
     edges: z.array(z.record(z.any())).max(1200),
@@ -190,7 +190,7 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("update_bot", "Update an existing owned bot. Supply both nodes and edges to replace the flowchart. Existing provider credentials and activation settings are preserved.", {
+  server.tool("update_bot", "Update an existing owned bot. Supply both nodes and edges to replace the flowchart. Missing links to disconnected blocks are repaired where a valid free output port exists, then canvas coordinates are recalculated. Existing provider credentials and activation settings are preserved.", {
     botId: z.string().min(1).max(64),
     name: z.string().min(1).max(60).optional(),
     nodes: z.array(z.record(z.any())).min(1).max(150).optional(),
