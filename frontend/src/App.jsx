@@ -2542,21 +2542,22 @@ function Builder({ user, onAuthed, onLogout }) {
             <p style={{ color: "#64748b", lineHeight: 1.6, fontSize: 13 }}>
               Give Claude secure access to bots in your FlowBot account. Each person signs in with their own FlowBot account and authorizes access. No API key or DevTools token is needed.
             </p>
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, margin: "18px 0" }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 6 }}>FLOWBOT MCP SERVER URL</div>
-              <code style={{ fontSize: 13, wordBreak: "break-all" }}>{window.location.origin}/mcp</code>
-              <button style={{ ...S.primaryBtn, display: "block", marginTop: 12 }} onClick={async () => {
-                try { await navigator.clipboard.writeText(window.location.origin + "/mcp"); setMcpCopied(true); setTimeout(() => setMcpCopied(false), 2200); }
-                catch { flash("Clipboard access unavailable. Copy the URL above.", true); }
-              }}>{mcpCopied ? "✓ Copied" : "Copy server URL"}</button>
+            <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: 16, margin: "18px 0" }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: "#166534", marginBottom: 6 }}>Connect in seconds</div>
+              <p style={{ color: "#166534", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 12px" }}>
+                Claude will open the Add Connector screen with FlowBot's name and secure MCP URL already filled in.
+              </p>
+              <button style={{ ...S.primaryBtn, display: "block", width: "100%" }} onClick={() => {
+                const connectorUrl = window.location.origin + "/mcp";
+                const installUrl = "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=FlowBot&connectorUrl=" + encodeURIComponent(connectorUrl);
+                window.open(installUrl, "_blank", "noopener,noreferrer");
+              }}>⚡ Add FlowBot to Claude ↗</button>
             </div>
             <ol style={{ color: "#334155", fontSize: 13, lineHeight: 1.9, paddingLeft: 20 }}>
-              <li>Open Claude and go to <b>Settings → Connectors → Add custom connector</b>.</li>
-              <li>Paste the FlowBot server URL above and save the connector.</li>
-              <li>Choose <b>Connect</b> / <b>Authorize</b>. Sign in to FlowBot on the approval page and approve access.</li>
-              <li>Claude receives a short-lived access token and can refresh it. You can revoke access from FlowBot.</li>
+              <li>Click <b>Add</b> in Claude's pre-filled connector dialog.</li>
+              <li>Click <b>Connect</b>, sign in to FlowBot if asked, and approve access.</li>
+              <li>Claude securely receives and refreshes your personal access token. Revoke access anytime here.</li>
             </ol>
-            <button style={S.primaryBtn} onClick={() => window.open("https://claude.ai/settings/connectors", "_blank", "noopener,noreferrer")}>Open Claude Connectors ↗</button>
             <button style={{ ...S.ghostBtn, marginLeft: 8, borderColor: "#fecaca", color: "#b91c1c" }} onClick={async () => {
               if (!window.confirm("Revoke all Claude OAuth connections for this FlowBot account? Claude will need to reconnect.")) return;
               try {
