@@ -27,7 +27,8 @@ const pages = () => docs.DOCS.map((doc) => ({
 
 function getBlockCatalog() {
   return {
-    builtInTypes: blockCatalog.listBlocks(),
+    builtInTypes: blockCatalog.BLOCKS.map((block) => block[0]),
+    blocks: blockCatalog.listBlocks(),
     customStepKinds: blockCatalog.STEP_KINDS,
     generationCatalog: assistant.CATALOG,
     portRules: blockCatalog.PORT_RULES,
