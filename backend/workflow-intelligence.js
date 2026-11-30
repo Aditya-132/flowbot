@@ -1,5 +1,6 @@
 // Deterministic graph diagnostics for FlowBot's builder and MCP copilot.
 // This module never runs customer-facing actions or changes the live engine.
+const { outputCount: catalogOutputCount } = require("./block-catalog");
 const PORTS = {
   menu: (c) => (c.options || []).length,
   clickable_menu: (c) => (c.options || []).length,
@@ -22,6 +23,7 @@ const PORTS = {
   collect_number: () => 1,
   ai_reply: () => 1,
   human_handoff: () => 1,
+  human_handoff_resolver: () => 0,
 };
 
 function inspectFlow(flow) {
@@ -67,7 +69,7 @@ function inspectFlow(flow) {
   }
   for (const n of nodes) {
     if (n.type !== "welcome" && !reachable.has(n.id)) issues.push({ severity: "warning", code: "unreachable", nodeId: n.id, message: "This block cannot be reached from Welcome." });
-    const expected = PORTS[n.type]?.(n.config || {});
+    const expected = catalogOutputCount(n.type, n.config || {}) ?? PORTS[n.type]?.(n.config || {});
     const used = new Set((outgoing.get(n.id) || []).map((e) => e.fromPort));
     if (expected > 0) {
       for (let p = 0; p < expected; p++) if (!used.has(p)) issues.push({ severity: "warning", code: "unwired_output", nodeId: n.id, port: p, message: "An output branch is not connected." });
