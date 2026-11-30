@@ -951,6 +951,8 @@ app.get("/share/:key", wrap(async (req, res) => {
   res.type("html").send(widgetPages.renderSharePage(f, req.params.key, CANONICAL));
 }));
 
+app.use("/api/forum", require("./forum"));
+
 app.get("/api/health", wrap(async (_req, res) => {
   await store.pool.query("SELECT 1");
   res.json({ ok: true, service: "flowbot-backend", db: "postgres" });
@@ -1033,7 +1035,7 @@ if (fs.existsSync(frontendDist)) {
       },
     })
   );
-  app.get("/app", (_req, res) => {
+  app.get(["/app", "/forum", "/forum/:id"], (_req, res) => {
     res.set("Cache-Control", "no-cache");
     res.sendFile(path.join(frontendDist, "index.html"));
   });
