@@ -7,6 +7,7 @@ const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const knowledge = require("./knowledge");
+const { layout: layoutFlow } = require("../../assistant");
 
 const router = express.Router();
 const tokenRouter = express.Router();
@@ -175,6 +176,8 @@ function buildServer(userId) {
     try {
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
+      // Place blocks in graph-depth columns and preserve exact output-port wires.
+      layoutFlow(nodes, edges);
       const flow = await store.upsert({ id: crypto.randomBytes(6).toString("hex"), name: name.trim(), nodes, edges, active: false, userId });
       return result({ ok: true, id: flow.id, name: flow.name, blocks: flow.nodes.length, active: false });
     } catch (error) { return fail(error.message); }
@@ -193,6 +196,8 @@ function buildServer(userId) {
       const nextNodes = nodes || current.nodes, nextEdges = edges || current.edges;
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
+      // Re-layout the graph so MCP edits remain readable on the visual canvas.
+      layoutFlow(nextNodes, nextEdges);
       const saved = await store.upsert({
         id: current.id, userId, name: name ? name.trim() : current.name,
         ...(nodes ? { nodes: nextNodes, edges: nextEdges } : {}),
