@@ -566,7 +566,6 @@ export default function App() {
 
 function Builder({ user, onAuthed, onLogout }) {
   const [tab, setTab] = useState(0);
-  const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [botName, setBotName] = useState("My WhatsApp Bot");
   const [nodes, setNodes] = useState(demoNodes);
