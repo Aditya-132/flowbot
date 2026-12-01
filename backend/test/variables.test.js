@@ -101,3 +101,24 @@ test("providers hand over the customer's profile name", () => {
   assert.equal(green.extractIncoming({ typeWebhook: "incomingMessageReceived", idMessage: "1", senderData: { chatId: "919876543210@c.us", senderName: "Ravi" }, messageData: { textMessageData: { textMessage: "hi" } } }).name, "Ravi");
   assert.equal(whapi.extractIncoming({ messages: [{ id: "1", chat_id: "919876543210@s.whatsapp.net", from_name: "Ravi", text: { body: "hi" } }] }).name, "Ravi");
 });
+
+test("a name given in the same turn a Goodbye block clears the chat still reaches the data table", async () => {
+  const { handleMessage } = require("../engine");
+  const { takeFinalVars } = require("../variables");
+  const flow = {
+    nodes: [
+      { id: "w", type: "welcome", config: { message: "Hi" } },
+      { id: "c", type: "collect", config: { field: "name", question: "Please share your name:" } },
+      { id: "g", type: "goodbye", config: { message: "Thanks {name}! Our team will reach out shortly." } },
+    ],
+    edges: [{ id: "e1", from: "w", fromPort: 0, to: "c" }, { id: "e2", from: "c", fromPort: 0, to: "g" }],
+  };
+  const session = { state: null, vars: {} };
+  await handleMessage(flow, "hi", session);
+  assert.deepEqual(takeFinalVars(session), {});
+  const replies = await handleMessage(flow, "Adit", session);
+  assert.ok(replies.some((r) => r.includes("Thanks Adit!")));
+  assert.deepEqual(session.vars, {}); // the conversation itself is still reset
+  assert.deepEqual(takeFinalVars(session), { name: "Adit" }); // but the data row gets the value
+  assert.equal("carryVars" in session, false); // and nothing extra is persisted with the session
+});
