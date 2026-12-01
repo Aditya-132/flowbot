@@ -79,7 +79,8 @@ function extractIncoming(body) {
       msg.button?.text ||
       (typeof msg.text === "string" ? msg.text : "") ||
       digText(msg) || "";
-    if (from) return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text) };
+    const name = value.contacts?.find((c) => c.wa_id === from)?.profile?.name ?? value.contacts?.[0]?.profile?.name;
+    if (from) return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text), name };
   }
 
   // generic fallback for other/simpler shapes
