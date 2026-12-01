@@ -32,7 +32,7 @@ function extractIncoming(body) {
     "";
   const from = body.senderData?.chatId || body.senderData?.sender || "";
   if (!from) return null;
-  return { from, text, id: body.idMessage };
+  return { from, text, id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName };
 }
 
 /** Send a native WhatsApp reply-button menu via Green API. */
