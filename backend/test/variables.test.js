@@ -40,3 +40,12 @@ test("cleanVars bounds key count and value size", () => {
 test("cleanVars tolerates missing input", () => {
   assert.deepEqual(cleanVars(undefined), { clean: {}, count: 0 });
 });
+
+test("engine-internal variables (menu choice, handoff flag, *_error) never reach the data table", () => {
+  const { clean, count } = cleanVars({
+    name: "Ravi", email: "r@x.com", choice: "Talk to a human", menu_choice: "Talk to a human",
+    handoff: "true", email_error: "bad email", language: "Hindi", tags: "vip",
+  });
+  assert.deepEqual(clean, { name: "Ravi", email: "r@x.com", language: "Hindi", tags: "vip" });
+  assert.equal(count, 4);
+});
