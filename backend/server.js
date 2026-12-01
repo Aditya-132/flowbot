@@ -44,7 +44,7 @@ app.use((req, res, next) => {
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
    contact, so the owner sees a table of "phone → data". Simulator runs land in one row
    whose phone is "simulator"; website-widget visitors have no phone (null). */
-const { contactInfo, cleanVars } = require("./variables");
+const { contactInfo, cleanVars, isInternalVar } = require("./variables");
 
 async function recordVariables(botId, channel, from, vars) {
   try {
@@ -196,6 +196,7 @@ async function handleResolverCommand(f, incoming, sendFn) {
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
+    if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
     const replies = await runBot(f, channel, incoming.from, incoming.text);
     const customerReplies = [];
     for (const reply of replies) {
@@ -623,8 +624,9 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */
 const dataPayload = (rows) => {
+  const shown = (vars) => Object.fromEntries(Object.entries(vars || {}).filter(([k]) => !isInternalVar(k)));
   const cols = new Set();
-  for (const r of rows) for (const k of Object.keys(r.vars || {})) cols.add(k);
+  for (const r of rows) for (const k of Object.keys(shown(r.vars))) cols.add(k);
   return {
     columns: [...cols],
     rows: rows.map((r) => ({
@@ -632,7 +634,7 @@ const dataPayload = (rows) => {
       channel: r.channel,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
-      vars: r.vars || {},
+      vars: shown(r.vars),
     })),
   };
 };
