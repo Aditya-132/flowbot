@@ -75,6 +75,7 @@ async function runBot(flow, channel, from, text, profileName) {
   }
   const trace = live ? [] : null;
   const replies = await handleMessage(flow, text, session, trace);
+  const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
   await recordVariables(flow.id, channel, from, session.vars, profileName); // simulator included (phone = "simulator")
   if (live) {

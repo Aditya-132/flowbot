@@ -658,6 +658,9 @@ async function processMessage(flow, text, session, trace, dryRun) {
         case "goodbye":
           out.push(interp(c.message, session.vars));
           session.state = null;
+          // Goodbye wipes the conversation, but what the customer gave this turn must still reach
+          // the data table. runBot reads and removes carryVars right after the turn (never persisted).
+          session.carryVars = { ...session.vars };
           session.vars = {};
           session.aiHist = {};
           return;
