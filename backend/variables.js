@@ -45,4 +45,54 @@ function cleanVars(vars) {
   return { clean, count };
 }
 
-module.exports = { contactInfo, cleanVars, isInternalVar, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };
+/* ---------- data table: who is this person, and which columns to show ---------- */
+
+// Collect Info family: which variable each block stores into (mirrors engine.js collectConfig).
+const FIXED_FIELD = { collect_email: "email", collect_phone: "phone", collect_address: "address" };
+const FREE_FIELD = new Set(["collect", "collect_number"]);
+// Other blocks where the owner names the variable themselves (value = engine's default name when left blank).
+const OWNER_FIELD = { set_variable: "value", save_note: "note", csat: "rating" };
+// Variables that hold the customer's name. They feed the Name column and still keep their own variable column too.
+const NAME_KEYS = ["name", "full_name", "fullname", "customer_name"];
+
+/** Variable names the owner set up in the flow (Collect Info blocks, Set Variable, Save Note, rating, Block Lab ask/set steps), in canvas order. */
+function flowFields(nodes) {
+  const out = [];
+  const add = (k) => { k = String(k || "").trim(); if (k && !isInternalVar(k) && !out.includes(k)) out.push(k); };
+  const sorted = [...(Array.isArray(nodes) ? nodes : [])].sort(
+    (a, b) => ((a?.y ?? 0) - (b?.y ?? 0)) || ((a?.x ?? 0) - (b?.x ?? 0))
+  );
+  for (const n of sorted) {
+    if (!n) continue;
+    if (FIXED_FIELD[n.type]) add(FIXED_FIELD[n.type]);
+    else if (FREE_FIELD.has(n.type)) add(n.config?.field || "value");
+    else if (OWNER_FIELD[n.type]) add(n.config?.field || OWNER_FIELD[n.type]);
+    else if (n.type === "custom" && Array.isArray(n.config?.steps)) {
+      for (const s of n.config.steps) if (s && (s.kind === "ask" || s.kind === "set")) add(s.field);
+    }
+  }
+  return out;
+}
+
+/** Name shown for a contact: what they typed into the bot wins, else their WhatsApp profile name. */
+function displayName(profileName, vars) {
+  for (const k of NAME_KEYS) {
+    const v = vars && vars[k];
+    if (v !== undefined && v !== null && String(v).trim()) return String(v).trim();
+  }
+  const p = String(profileName || "").trim();
+  return p || null;
+}
+
+/** Clean a provider-supplied profile name for storage. */
+const cleanProfileName = (n) => {
+  const t = String(n ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim().slice(0, 80);
+  return t || null;
+};
+
+/** Columns = exactly the variables the owner set up in the flow, in canvas order. Nothing the engine stores on its own is added. */
+function orderColumns(nodes) {
+  return flowFields(nodes).filter((k) => !isInternalVar(k));
+}
+
+module.exports = { contactInfo, cleanVars, isInternalVar, flowFields, displayName, cleanProfileName, orderColumns, NAME_KEYS, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };
