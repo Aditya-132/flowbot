@@ -3087,10 +3087,11 @@ function exportDataCsv(columns, rows, name) {
     if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?\d+(\.\d+)?$/.test(t) && !/^\+?[\d\s()-]+$/.test(t)) t = "'" + t;
     return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
-  const head = ["Phone", "Channel", "Last updated", ...columns];
+  const head = ["Name", "Phone", ...columns, "Channel", "Last updated"];
   const lines = [head, ...rows.map((r) => [
-    r.phone ?? "", r.channel ?? "", r.updatedAt ? new Date(r.updatedAt).toISOString() : "",
+    r.name ?? "", r.phone ?? "",
     ...columns.map((c) => r.vars?.[c] ?? ""),
+    r.channel ?? "", r.updatedAt ? new Date(r.updatedAt).toISOString() : "",
   ])].map((l) => l.map(esc).join(","));
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -3105,8 +3106,15 @@ function DataTable({ columns, rows }) {
   if (!rows.length) {
     return (
       <div style={{ padding: 28, textAlign: "center", color: "#64748b", fontSize: 13, border: "1px dashed #cbd5e1", borderRadius: 12, marginTop: 10, lineHeight: 1.6 }}>
-        No data yet. Whatever your bot stores in <b>{"{variables}"}</b> (name, email, order id…) shows up here next to the
-        customer's phone number — your <b>simulator</b> tests appear too, with the phone shown as <b>simulator</b>.
+        No data yet. The fields you set up in your flow (Collect Info and similar blocks) show up here next to the
+        customer's name and phone number — your <b>simulator</b> tests appear too, with the phone shown as <b>simulator</b>.
+        {columns.length > 0 && (
+          <div style={{ marginTop: 10, fontSize: 12 }}>
+            Your columns: {columns.map((c) => (
+              <span key={c} style={{ display: "inline-block", background: "#e2e8f0", color: "#334155", borderRadius: 999, padding: "1px 9px", margin: "2px 3px", fontWeight: 700 }}>{c}</span>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -3117,27 +3125,31 @@ function DataTable({ columns, rows }) {
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr>
+            <th style={th}>Name</th>
             <th style={th}>Phone</th>
+            {columns.map((c) => <th key={c} style={th}>{c}</th>)}
             <th style={th}>Channel</th>
             <th style={th}>Last updated</th>
-            {columns.map((c) => <th key={c} style={th}>{c}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
+              <td style={{ ...td, fontWeight: 700 }} title={r.name ?? ""}>
+                {r.name ?? <span style={{ color: "#cbd5e1", fontWeight: 500 }}>—</span>}
+              </td>
               <td style={{ ...td, fontWeight: 700 }}>
                 {r.phone === "simulator"
                   ? <span style={{ background: "#ede9fe", color: "#5b21b6", borderRadius: 999, padding: "1px 8px", fontSize: 11.5 }}>simulator</span>
                   : r.phone ?? <span style={{ color: "#94a3b8", fontWeight: 500 }}>null</span>}
               </td>
-              <td style={{ ...td, color: "#64748b" }}>{r.channel}</td>
-              <td style={{ ...td, color: "#64748b" }}>{fmtTs(r.updatedAt)}</td>
               {columns.map((c) => (
                 <td key={c} style={td} title={r.vars?.[c] ?? ""}>
                   {r.vars?.[c] ?? <span style={{ color: "#cbd5e1" }}>—</span>}
                 </td>
               ))}
+              <td style={{ ...td, color: "#64748b" }}>{r.channel}</td>
+              <td style={{ ...td, color: "#64748b" }}>{fmtTs(r.updatedAt)}</td>
             </tr>
           ))}
         </tbody>
