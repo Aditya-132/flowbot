@@ -84,14 +84,6 @@ function displayName(profileName, vars) {
   return p || null;
 }
 
-/** Variables to record for a finished turn: what Goodbye just cleared (carryVars) plus what is still held.
- *  Removes carryVars from the session so it is never saved with the chat. */
-function takeFinalVars(session) {
-  const carry = session && session.carryVars;
-  if (session) delete session.carryVars;
-  return { ...(carry || {}), ...((session && session.vars) || {}) };
-}
-
 /** Clean a provider-supplied profile name for storage. */
 const cleanProfileName = (n) => {
   const t = String(n ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim().slice(0, 80);
@@ -103,4 +95,4 @@ function orderColumns(nodes) {
   return flowFields(nodes).filter((k) => !isInternalVar(k));
 }
 
-module.exports = { contactInfo, cleanVars, isInternalVar, takeFinalVars, flowFields, displayName, cleanProfileName, orderColumns, NAME_KEYS, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };
+module.exports = { contactInfo, cleanVars, isInternalVar, flowFields, displayName, cleanProfileName, orderColumns, NAME_KEYS, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };

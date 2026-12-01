@@ -201,6 +201,7 @@ async function init() {
       PRIMARY KEY (bot_id, contact)
     );
   `);
+  await pool.query(`ALTER TABLE bot_variables ADD COLUMN IF NOT EXISTS name TEXT;`); // WhatsApp profile name
   await pool.query(`CREATE INDEX IF NOT EXISTS bot_variables_bot_updated ON bot_variables (bot_id, updated_at DESC);`);
   // unguessable key for the login-gated, read-only link to a bot's data table (NULL = sharing off)
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS data_share_key TEXT UNIQUE;`);
@@ -673,19 +674,22 @@ module.exports = {
   /* ---------- collected data table (variables per contact) ---------- */
   // MERGE into the stored object (jsonb ||): new values win, but keys the session no
   // longer holds (e.g. after Goodbye clears vars) stay in the table.
-  saveBotVariables: async (botId, contact, phone, channel, vars) => {
+  // profileName = the customer's WhatsApp profile name when the provider sends one; an older
+  // known name is kept when a later message carries none.
+  saveBotVariables: async (botId, contact, phone, channel, vars, profileName = null) => {
     await pool.query(
-      `INSERT INTO bot_variables (bot_id, contact, phone, channel, vars)
-       VALUES ($1, $2, $3, $4, $5::jsonb)
+      `INSERT INTO bot_variables (bot_id, contact, phone, channel, vars, name)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
        ON CONFLICT (bot_id, contact) DO UPDATE SET
-         phone = $3, channel = $4, vars = bot_variables.vars || $5::jsonb, updated_at = now()`,
-      [botId, contact, phone, channel, JSON.stringify(vars || {})]
+         phone = $3, channel = $4, vars = bot_variables.vars || $5::jsonb,
+         name = COALESCE($6, bot_variables.name), updated_at = now()`,
+      [botId, contact, phone, channel, JSON.stringify(vars || {}), profileName]
     );
   },
 
   listBotVariables: async (botId, limit = 500) => {
     const { rows } = await pool.query(
-      `SELECT phone, channel, vars, created_at, updated_at FROM bot_variables
+      `SELECT phone, name, channel, vars, created_at, updated_at FROM bot_variables
        WHERE bot_id = $1 ORDER BY updated_at DESC LIMIT $2`,
       [botId, limit]
     );
@@ -707,7 +711,7 @@ module.exports = {
   },
 
   getByDataShareKey: async (key) => {
-    const { rows } = await pool.query(`SELECT id, name FROM flows WHERE data_share_key = $1`, [key]);
+    const { rows } = await pool.query(`SELECT id, name, nodes FROM flows WHERE data_share_key = $1`, [key]);
     return rows[0] || null;
   },
 

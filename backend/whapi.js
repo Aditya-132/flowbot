@@ -36,7 +36,7 @@ function extractIncoming(body) {
   if (!msg) return null;
   const from = msg.chat_id || msg.from || "";
   if (!from) return null;
-  return { from, text: extractText(msg), id: msg.id };
+  return { from, text: extractText(msg), id: msg.id, name: msg.from_name };
 }
 
 /** Send a plain text message via Whapi.cloud. */

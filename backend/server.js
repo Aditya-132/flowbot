@@ -44,7 +44,7 @@ app.use((req, res, next) => {
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
    contact, so the owner sees a table of "phone → data". Simulator runs land in one row
    whose phone is "simulator"; website-widget visitors have no phone (null). */
-const { contactInfo, cleanVars, isInternalVar, takeFinalVars, displayName, cleanProfileName, orderColumns } = require("./variables");
+const { contactInfo, cleanVars, isInternalVar, displayName, cleanProfileName, orderColumns } = require("./variables");
 
 async function recordVariables(botId, channel, from, vars, profileName) {
   try {
@@ -77,7 +77,7 @@ async function runBot(flow, channel, from, text, profileName) {
   const replies = await handleMessage(flow, text, session, trace);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
-  await recordVariables(flow.id, channel, from, finalVars, profileName); // simulator included (phone = "simulator")
+  await recordVariables(flow.id, channel, from, session.vars, profileName); // simulator included (phone = "simulator")
   if (live) {
     store.logEvent(flow.id, channel, key, replies.length).catch(() => {});
     if (trace.length) store.logNodeEvents(flow.id, key, trace).catch(() => {});

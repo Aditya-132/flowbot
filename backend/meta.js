@@ -18,7 +18,8 @@ function extractIncoming(body) {
     msg.interactive?.list_reply?.title ??
     msg.button?.text ??
     "";
-  return { from: msg.from, text, id: msg.id };
+  const name = value?.contacts?.find((c) => c.wa_id === msg.from)?.profile?.name ?? value?.contacts?.[0]?.profile?.name;
+  return { from: msg.from, text, id: msg.id, name };
 }
 
 // Convert the dedicated Clickable Menu marker into Meta-native interactive UI.
