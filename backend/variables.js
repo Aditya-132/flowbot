@@ -20,12 +20,24 @@ function contactInfo(channel, from) {
   return { contact: String(from), phone: phone || null };
 }
 
+/**
+ * Variables the engine writes for its own routing (menu answers, handover flag, validation
+ * errors). They are not data the customer gave, so they never belong in the data table.
+ * Variables the owner names themselves (Collect Info {name}, {email}, Set Variable …) stay.
+ */
+const INTERNAL_VARS = new Set([
+  "choice", "handoff",
+  "menu_choice", "clickable_menu_choice", "quick_reply_choice", "language_choice", "lead_qualify_choice", "interactive_list_choice",
+]);
+const isInternalVar = (k) => INTERNAL_VARS.has(k) || /_error$/.test(k);
+
 /** Keep only plain string-able values, bounded in count and size. */
 function cleanVars(vars) {
   const clean = {};
   let count = 0;
   for (const [k, v] of Object.entries(vars || {})) {
     if (count >= VAR_KEY_LIMIT) break;
+    if (isInternalVar(k)) continue;
     if (v === undefined || v === null || typeof v === "object") continue;
     clean[String(k).slice(0, 64)] = String(v).slice(0, VAR_VALUE_LIMIT);
     count++;
@@ -33,4 +45,4 @@ function cleanVars(vars) {
   return { clean, count };
 }
 
-module.exports = { contactInfo, cleanVars, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };
+module.exports = { contactInfo, cleanVars, isInternalVar, VAR_KEY_LIMIT, VAR_VALUE_LIMIT };
