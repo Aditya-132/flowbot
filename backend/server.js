@@ -44,14 +44,14 @@ app.use((req, res, next) => {
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
    contact, so the owner sees a table of "phone → data". Simulator runs land in one row
    whose phone is "simulator"; website-widget visitors have no phone (null). */
-const { contactInfo, cleanVars } = require("./variables");
+const { contactInfo, cleanVars, isInternalVar, takeFinalVars, displayName, cleanProfileName, orderColumns } = require("./variables");
 
-async function recordVariables(botId, channel, from, vars) {
+async function recordVariables(botId, channel, from, vars, profileName) {
   try {
     const { clean, count } = cleanVars(vars);
     if (channel === "widget" && !count) return; // anonymous visitors with nothing stored: no row
     const { contact, phone } = contactInfo(channel, from);
-    await store.saveBotVariables(botId, contact, phone, channel, clean);
+    await store.saveBotVariables(botId, contact, phone, channel, clean, channel === "simulator" || channel === "widget" ? null : cleanProfileName(profileName));
   } catch (e) {
     console.error("saving bot variables failed:", e.message); // never break the conversation
   }
@@ -63,7 +63,7 @@ async function recordVariables(botId, channel, from, vars) {
 // events, message history and the per-block funnel trace (the simulator is
 // excluded from all logging). When the owner has taken a conversation over
 // from the inbox (session.agentMode), the bot stays silent.
-async function runBot(flow, channel, from, text) {
+async function runBot(flow, channel, from, text, profileName) {
   const key = `${flow.id}|${from}`;
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
   const live = channel !== "simulator";
@@ -75,8 +75,9 @@ async function runBot(flow, channel, from, text) {
   }
   const trace = live ? [] : null;
   const replies = await handleMessage(flow, text, session, trace);
+  const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
-  await recordVariables(flow.id, channel, from, session.vars); // simulator included (phone = "simulator")
+  await recordVariables(flow.id, channel, from, finalVars, profileName); // simulator included (phone = "simulator")
   if (live) {
     store.logEvent(flow.id, channel, key, replies.length).catch(() => {});
     if (trace.length) store.logNodeEvents(flow.id, key, trace).catch(() => {});
@@ -196,7 +197,8 @@ async function handleResolverCommand(f, incoming, sendFn) {
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
-    const replies = await runBot(f, channel, incoming.from, incoming.text);
+    if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
+    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name);
     const customerReplies = [];
     for (const reply of replies) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
@@ -535,7 +537,7 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
   res.type("text/xml").send(twiml([]));
   (async () => {
-    const replies = await runBot(f, "twilio", from, incomingText);
+    const replies = await runBot(f, "twilio", from, incomingText, req.body.ProfileName);
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
@@ -622,17 +624,18 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
 }));
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */
-const dataPayload = (rows) => {
-  const cols = new Set();
-  for (const r of rows) for (const k of Object.keys(r.vars || {})) cols.add(k);
+const dataPayload = (rows, nodes) => {
+  const shown = (vars) => Object.fromEntries(Object.entries(vars || {}).filter(([k]) => !isInternalVar(k)));
   return {
-    columns: [...cols],
+    // only the variables the owner set up in the flow, in canvas order (shown even before anyone answered)
+    columns: orderColumns(nodes),
     rows: rows.map((r) => ({
+      name: displayName(r.name, r.vars), // typed into the bot, else the WhatsApp profile name
       phone: r.phone, // "simulator" for simulator runs, null for website-widget visitors
       channel: r.channel,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
-      vars: r.vars || {},
+      vars: shown(r.vars),
     })),
   };
 };
@@ -640,7 +643,7 @@ const dataPayload = (rows) => {
 app.get("/api/flows/:id/data", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-  res.json({ ...dataPayload(await store.listBotVariables(f.id)), shareKey: f.dataShareKey || null });
+  res.json({ ...dataPayload(await store.listBotVariables(f.id), f.nodes), shareKey: f.dataShareKey || null });
 }));
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
@@ -660,7 +663,7 @@ app.get("/api/data/:key", auth.requireAuth, wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return res.status(404).json({ error: "not found" });
   const bot = await store.getByDataShareKey(key);
   if (!bot) return res.status(404).json({ error: "this data link is not available — the owner may have turned it off" });
-  res.json({ botName: bot.name, readOnly: true, ...dataPayload(await store.listBotVariables(bot.id)) });
+  res.json({ botName: bot.name, readOnly: true, ...dataPayload(await store.listBotVariables(bot.id), bot.nodes) });
 }));
 
 /* ------------------- Public bot surfaces: widget embed, chat page, share page ------------------- */
