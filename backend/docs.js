@@ -8,9 +8,39 @@
 
 const seo = require("./seo");
 const { CANONICAL } = seo;
+const { listBlocks, PORT_RULES } = require("./block-catalog");
 
 const esc = (s) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function renderBlockGuide() {
+  const blocks = listBlocks();
+  const portText = {
+    single: "One output (port 0). Connect it to the next step.",
+    options: "One output per configured option, in the same order as the options.",
+    two: "Two outputs: port 0 is the success/true/open/found path; port 1 is the error/false/closed/not-found path, as defined by the block.",
+    five: "Five outputs for ratings 1 through 5.",
+    none: "No output. This block ends the flow.",
+    terminal: "No normal output. The block pauses the customer's bot until its resolver completes the handover.",
+    custom: "One output by default; if the final custom step is a choice, there is one output per choice."
+  };
+  return `
+<p class="lead">This reference is generated from FlowBot's canonical block catalog. It covers all ${blocks.length} built-in blocks and explains the purpose, setup fields, runtime behavior and connection outputs. Field names below correspond to the settings shown when you select a block in the builder.</p>
+<div class="grid">
+${blocks.map((block) => `
+  <section class="card" id="block-${esc(block.type)}">
+    <h3>${esc(block.label)}</h3>
+    <p><strong>What it does:</strong> ${esc(block.description)}</p>
+    <p><strong>How to configure:</strong> Set the relevant values in the right-side settings panel. Fields used by this block: ${block.configFields.length ? block.configFields.map(esc).join(", ") : "No configurable fields"}.</p>
+    <p><strong>How it runs:</strong> When the conversation reaches this block, FlowBot reads its saved configuration, uses the current customer's session variables where applicable, performs the described action, and then follows the matching output connection. Interactive blocks wait for the customer's reply; message/action blocks continue after execution.</p>
+    <p><strong>Connections:</strong> ${esc(portText[block.outputRule] || "Follow the output rule shown by the block in the builder.")}</p>
+    <p><a href="/docs/blocks#${esc(block.type)}">See the block summary</a></p>
+  </section>`).join("")}
+</div>
+<h2>Flow connection rules</h2>
+<ul>${PORT_RULES.map((rule) => `<li>${esc(rule)}</li>`).join("")}</ul>
+<p>For provider-specific delivery differences (for example WhatsApp button/list limits), read <a href="/docs/go-live">Going live</a>. A provider may fall back to text when it does not support a native interactive message.</p>`;
+}
 
 /* ------------------------------ pages ------------------------------ */
 
@@ -183,6 +213,15 @@ const DOCS = [
 <tr><td><b>AI Reply</b></td><td>Open-ended AI chat using <em>your own</em> Anthropic, OpenAI-compatible or Gemini key. The customer chats freely until they type <code>0</code> (or "exit"/"menu"/"back"), then the flow continues. See <a href="/docs/ai-features">AI features</a>.</td><td>1 port (after exit)</td></tr>
 <tr><td><b>Custom blocks</b></td><td>Anything you build in the <a href="/docs/block-lab">Block Lab</a> — chains of say/ask/set/API/AI/choice steps.</td><td>1 port, or 1 per option if it ends in a choice step</td></tr>
 </table></div>`,
+  },
+
+  {
+    slug: "block-functionality",
+    navLabel: "How every block works",
+    title: "How Every FlowBot Block Works — Complete Block Guide",
+    desc: "A practical guide to all built-in FlowBot blocks: what each block does, how to configure it, how it runs, and how its output connections behave.",
+    h1: "How every block works",
+    body: renderBlockGuide(),
   },
 
   {
@@ -773,6 +812,11 @@ ${jsonLd.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</sc
     <article class="doc">
       <h1>${esc(doc.h1)}</h1>
       ${doc.body}
+      <section class="card" style="margin-top:28px;border:1px solid #bfe8ce;background:#f2fbf5">
+        <h2>Need help with FlowBot?</h2>
+        <p>Join our WhatsApp community and share your question, screenshot or workflow. Our team and community members aim to help you get your issue resolved within 1 day.</p>
+        <p><a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8" target="_blank" rel="noopener noreferrer">Join the FlowBot WhatsApp Help Group →</a></p>
+      </section>
       <div class="prevnext">
         ${prev ? `<a href="${docPath(prev)}">← ${esc(prev.navLabel)}</a>` : "<span></span>"}
         ${next ? `<a href="${docPath(next)}">${esc(next.navLabel)} →</a>` : "<span></span>"}
