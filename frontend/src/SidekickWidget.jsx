@@ -71,6 +71,8 @@ export default function SidekickWidget() {
     }
   }
 
+  if (!authenticated) return null;
+
   return (
     <>
       {open && (
@@ -85,19 +87,6 @@ export default function SidekickWidget() {
             <button type="button" onClick={() => setOpen(false)} style={styles.headerButton} title="Close" aria-label="Close Sidekick">×</button>
           </header>
 
-          {!authenticated ? (
-            <div style={{ ...styles.messages, justifyContent: "center", alignItems: "center", textAlign: "center" }}>
-              <div style={{ fontSize: 30, marginBottom: 8 }}>✦</div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: "#0f766e" }}>Meet FlowBot Sidekick</div>
-              <div style={{ maxWidth: 280, marginTop: 8, color: "#64748b", fontSize: 12, lineHeight: 1.6 }}>
-                Your AI guide for building WhatsApp chatbots, understanding blocks and troubleshooting workflows.
-              </div>
-              <div style={{ marginTop: 14, padding: "9px 12px", borderRadius: 10, background: "#ecfdf5", color: "#087f70", fontSize: 11.5 }}>
-                Sign in to FlowBot to start chatting with Sidekick.
-              </div>
-            </div>
-          ) : (
-          <>
           <div style={styles.messages}>
             {messages.map((message, index) => (
               <div key={index} style={{ ...styles.row, justifyContent: message.role === "user" ? "flex-end" : "flex-start" }}>
@@ -133,9 +122,7 @@ export default function SidekickWidget() {
             <button type="submit" disabled={!input.trim() || busy} style={{ ...styles.send, opacity: !input.trim() || busy ? 0.5 : 1 }} aria-label="Send message">↑</button>
           </form>
           <div style={styles.footer}>Sidekick can create drafts and test workflows. It won't activate bots or send live messages.</div>
-          </>
-          )}
-        </section>
+
       )}
       <button type="button" onClick={() => setOpen((value) => !value)} style={styles.launcher} aria-label={open ? "Close Sidekick" : "Open FlowBot Sidekick"} title="Ask FlowBot Sidekick">
         {open ? "×" : <><span style={{ fontSize: 20 }}>✦</span><span>Ask Sidekick</span></>}
