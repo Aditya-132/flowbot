@@ -323,7 +323,7 @@ const NODE_TYPES = {
     defaults: () => ({
       prompt: "🛍️ Choose an item:",
       quantityPrompt: "How many {item_name} would you like?",
-      continuePrompt: "Reply 1 to add more from this list, 2 to switch category, or 3 to generate your bill.",
+      continuePrompt: "What would you like to do next?",
       billTitle: "🧾 Your order summary",
       currency: "₹",
       entryListVariable: "order_list",
