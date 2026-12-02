@@ -195,7 +195,7 @@ function fieldName(node) {
 /* ---------- auto-collect for missing variables ----------
    If a block is about to show a {var} nobody collected yet, the bot
    first asks for it, saves the answer, then re-runs the block. */
-const SCAN_KEYS = ["message", "prompt", "question", "caption", "title", "openMessage", "closedMessage", "trueMessage", "falseMessage", "url", "code", "note", "value", "body"];
+const SCAN_KEYS = ["message", "prompt", "question", "caption", "title", "openMessage", "closedMessage", "trueMessage", "falseMessage", "url", "code", "note", "value", "body", "amount"];
 
 const prettyVar = (k) =>
   String(k).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
@@ -224,6 +224,10 @@ function missingVar(node, vars) {
       const k = m[1];
       if (vars[k] === undefined && c[k] === undefined && !own.has(k)) return k;
     }
+  }
+  // Payment Gateway: the amount (scanned above) and the description may use {vars} collected earlier
+  if (node.type === "payment_gateway" && typeof c.description === "string") {
+    for (const m of c.description.matchAll(/\{(\w+)\}/g)) if (vars[m[1]] === undefined && c[m[1]] === undefined) return m[1];
   }
   // a condition on a variable nobody set yet should ask, not silently branch false
   if (node.type === "condition") {
@@ -383,18 +387,21 @@ function isOpenNow(c) {
  * @param {string[]} [trace]  optional — collects the id of every block executed
  * @param {boolean} [dryRun]  optional — Time Machine replay: skip real HTTP/email side
  *                            effects (http_request, send_email, custom api steps)
+ * @param {object} [hooks]    optional — payment hooks {createPayment, paymentStatus, cancelPayment}
+ *                            supplied by the host (server.js). Without them a Payment Gateway
+ *                            block takes its "failed" branch, so exported bots keep working.
  * @returns {Promise<string[]>}  bot replies
  */
-async function handleMessage(flow, text, session, trace, dryRun) {
+async function handleMessage(flow, text, session, trace, dryRun, hooks) {
   // drop empty strings so optional messages (blank condition/hours text) never
   // reach the provider — WhatsApp APIs reject empty bodies
-  const replies = (await processMessage(flow, text, session, trace, dryRun)).map((r) => String(r ?? "").trim()).filter(Boolean);
+  const replies = (await processMessage(flow, text, session, trace, dryRun, hooks)).map((r) => String(r ?? "").trim()).filter(Boolean);
   // never leave the customer on silence when a branch dead-ends
   if (!replies.length) replies.push("✅ That's all for now. Send any message to start over.");
   return replies;
 }
 
-async function processMessage(flow, text, session, trace, dryRun) {
+async function processMessage(flow, text, session, trace, dryRun, hooks) {
   const out = [];
   const byId = Object.fromEntries(flow.nodes.map((n) => [n.id, n]));
   const next = (id, port) => getNext(flow, byId, id, port);
@@ -482,6 +489,49 @@ async function processMessage(flow, text, session, trace, dryRun) {
           out.push(`${interp(c.message || "Use this coupon:", session.vars)}\nCode: ${interp(c.code, session.vars)}`);
           cur = next(cur.id, 0);
           break;
+
+        case "payment_gateway": {
+          // Creates a real payment link on the OWNER's own gateway (Razorpay / Stripe) through the host's
+          // hooks, then waits. The gateway webhook (or the customer's next message) resumes the flow:
+          // port 0 = paid, port 1 = failed / expired / cancelled.
+          const amount = interp(c.amount, session.vars);
+          if (dryRun) {
+            // Time Machine replay never creates a link; it assumes the payment succeeded
+            session.vars.payment_status = "paid";
+            session.vars.payment_amount = amount;
+            out.push(interp(c.paidMessage || "✅ Payment received. Thank you!", session.vars));
+            cur = next(cur.id, 0);
+            break;
+          }
+          const fail = (why) => {
+            session.vars.payment_status = "failed";
+            session.vars.payment_error = why;
+            out.push(interp(c.failedMessage || "Sorry, we couldn't process the payment. Please try again later.", session.vars));
+            cur = next(cur.id, 1);
+          };
+          if (!hooks || !hooks.createPayment) { fail("payments not available here"); break; }
+          const r = await hooks.createPayment({
+            nodeId: cur.id,
+            amount,
+            currency: c.currency,
+            description: interp(c.description || "Payment", session.vars),
+            expiryMinutes: c.expiryMinutes,
+          });
+          if (!r || !r.ok) { fail((r && r.error) || "could not create payment"); break; }
+          session.pay = { id: r.id, url: r.url, node: cur.id };
+          session.vars.payment_id = r.id;
+          session.vars.payment_status = "pending";
+          session.vars.payment_amount = r.amountLabel || amount;
+          out.push([
+            interp(c.message || "Please complete your payment:", session.vars),
+            r.amountLabel ? `Amount: ${r.amountLabel}` : "",
+            r.url,
+            r.simulated ? "(test mode — no real money moves)" : "",
+            "I'll continue automatically once the payment is received. Type 0 to cancel.",
+          ].filter(Boolean).join("\n"));
+          session.state = `pay|${cur.id}`;
+          return;
+        }
 
         case "payment_link":
           out.push(`${interp(c.message || "Payment link:", session.vars)}\n${interp(c.url, session.vars)}`);
@@ -693,7 +743,7 @@ async function processMessage(flow, text, session, trace, dryRun) {
     const s = steps[idx];
     if (!node || !s) {
       session.state = null;
-      return handleMessage(flow, text, session, trace, dryRun);
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     if (s.kind === "ask") {
       if (!t) {
@@ -758,12 +808,48 @@ async function processMessage(flow, text, session, trace, dryRun) {
     return out;
   }
 
+  // waiting for a Payment Gateway block's payment: resolved by the gateway webhook
+  // (session.payOutcome, set server-side only — never from customer text) or by re-checking on the
+  // customer's next message. Type 0 cancels.
+  if (session.state.startsWith("pay|")) {
+    const nodeId = session.state.slice(4);
+    const node = byId[nodeId];
+    const pay = session.pay;
+    if (!node || !pay || pay.node !== nodeId) {
+      session.state = null;
+      delete session.pay;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    const c = node.config || {};
+    let outcome = session.payOutcome;
+    delete session.payOutcome;
+    if (!outcome) outcome = hooks && hooks.paymentStatus ? await hooks.paymentStatus(pay, session, t) : "failed";
+    if (outcome === "pending" && (t === "0" || /^(cancel|stop)$/i.test(t)))
+      outcome = hooks && hooks.cancelPayment ? await hooks.cancelPayment(pay, session) : "cancelled";
+    if (outcome === "pending") {
+      out.push(`${interp(c.waitMessage || "⏳ Still waiting for your payment.", session.vars)}\n${pay.url}\n\nType 0 to cancel.`);
+      return out;
+    }
+    delete session.pay;
+    session.state = null;
+    if (outcome === "paid") {
+      session.vars.payment_status = "paid";
+      out.push(interp(c.paidMessage || "✅ Payment received. Thank you!", session.vars));
+      await continueOrEnd(node, 0);
+    } else {
+      session.vars.payment_status = outcome === "cancelled" ? "cancelled" : "failed";
+      out.push(interp(c.failedMessage || "Sorry, we couldn't process the payment. Please try again later.", session.vars));
+      await continueOrEnd(node, 1);
+    }
+    return out;
+  }
+
   // waiting on an auto-collected variable: save the answer, re-run the block
   if (session.state.startsWith("ask|")) {
     const [, nodeId, varName] = session.state.split("|");
     const node = byId[nodeId];
     session.state = null;
-    if (!node) return handleMessage(flow, text, session, trace, dryRun);
+    if (!node) return handleMessage(flow, text, session, trace, dryRun, hooks);
     if (!t) {
       out.push(askFor(varName));
       session.state = `ask|${nodeId}|${varName}`;
@@ -777,7 +863,7 @@ async function processMessage(flow, text, session, trace, dryRun) {
   const cur = byId[session.state];
   if (!cur) {
     session.state = null;
-    return handleMessage(flow, text, session, trace, dryRun);
+    return handleMessage(flow, text, session, trace, dryRun, hooks);
   }
 
   const c = cur.config || {};
@@ -896,7 +982,7 @@ async function processMessage(flow, text, session, trace, dryRun) {
 
   // state pointed at a non-interactive block (stale flow edit) — restart cleanly
   session.state = null;
-  return handleMessage(flow, text, session, trace, dryRun);
+  return handleMessage(flow, text, session, trace, dryRun, hooks);
 }
 
 module.exports = { handleMessage, interp, menuTypes };
