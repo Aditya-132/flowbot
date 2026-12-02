@@ -855,6 +855,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       "Reply with the item number.",
     ].join("\n");
     const finishOrder = async () => {
+      const following = next(node.id, 0);
+      if (!Array.isArray(c.lists) && following?.type === "order_billing") {
+        await runFrom(following);
+        return;
+      }
       const lines = order.lines.map((line, i) =>
         `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} — ${line.currency || symbol}${line.subtotal}`
       );
