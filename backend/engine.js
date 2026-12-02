@@ -534,7 +534,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         }
 
         case "order_billing": {
-          const products = (Array.isArray(c.items) ? c.items : []).slice(0, 30).map((item) => ({
+          const products = (Array.isArray(c.items) ? c.items : []).slice(0, 100).map((item) => ({
             name: interp(item.name || "Item", session.vars),
             price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
           })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
