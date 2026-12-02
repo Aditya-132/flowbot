@@ -151,3 +151,51 @@ test("Math Operations supports addition, subtraction, multiplication and variabl
     assert.match(reply, new RegExp("Final " + expected));
   }
 });
+
+
+test("One Order & Billing block supports direct list routing, switching lists and one combined bill", async () => {
+  const flow = {
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "route", type: "set_variable", config: { field: "order_list", value: "Food", message: "" } },
+      {
+        id: "order",
+        type: "order_billing",
+        config: {
+          entryListVariable: "order_list",
+          continuePrompt: "1 add more, 2 switch category, 3 bill",
+          lists: [
+            { id: "food", name: "Food", items: [{ name: "Burger", price: 100 }, { name: "Pizza", price: 200 }] },
+            { id: "drinks", name: "Drinks", items: [{ name: "Juice", price: 50 }] },
+          ],
+        },
+      },
+      { id: "done", type: "text", config: { message: "Final total: {total}" } },
+    ],
+    edges: [
+      { from: "welcome", fromPort: 0, to: "route" },
+      { from: "route", fromPort: 0, to: "order" },
+      { from: "order", fromPort: 0, to: "done" },
+    ],
+  };
+  const session = { vars: {}, state: null };
+  const send = (message) => handleMessage(flow, message, session, [], true);
+
+  assert.match((await send("hello")).join("\\n"), /Burger/);
+  assert.doesNotMatch((await send("1")).join("\\n"), /Choose a category/);
+  assert.match((await send("1")).join("\\n"), /How many Burger/);
+  assert.match((await send("2")).join("\\n"), /1 add more, 2 switch category/);
+  assert.match((await send("2")).join("\\n"), /1\\. Food[\\s\\S]*2\\. Drinks/);
+  assert.match((await send("2")).join("\\n"), /Juice/);
+  assert.match((await send("1")).join("\\n"), /How many Juice/);
+  assert.match((await send("2")).join("\\n"), /1 add more, 2 switch category/);
+  const bill = (await send("3")).join("\\n");
+  assert.match(bill, /Food — Burger × 1/);
+  assert.match(bill, /Drinks — Juice × 2/);
+  assert.match(bill, /Total: ₹200/);
+  assert.equal(session.vars.total, 200);
+  assert.equal(session.vars.items_count, 2);
+  assert.equal(session.vars.order_list, undefined);
+  assert.match(session.vars.item_list, /Drinks — Juice/);
+  assert.match(session.vars.bill, /Total: ₹200/);
+});
