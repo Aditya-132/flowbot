@@ -1464,6 +1464,14 @@ function Builder({ user, onAuthed, onLogout }) {
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
+          <a
+            href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Get help in the FlowBot WhatsApp community"
+            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            💬 Help
+          </a>
           {!isMobile && (
             <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour}>❓</button>
           )}
