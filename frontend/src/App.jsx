@@ -223,6 +223,16 @@ const NODE_TYPES = {
     desc: "Stores a fixed value, like {plan} or {source}.",
     defaults: () => ({ field: "plan", value: "starter", message: "Saved {plan} plan." }),
   },
+  global_variables: {
+    label: "Global Variables", icon: "🌍", color: "#0EA5E9",
+    desc: "Define typed variables available to later blocks in this customer's conversation.",
+    defaults: () => ({ variables: [{ name: "customer_type", type: "alphabet", value: "regular" }], message: "Variables saved." }),
+  },
+  math_operations: {
+    label: "Math Operations", icon: "🧮", color: "#8B5CF6",
+    desc: "Add, subtract or multiply numbers and save the result to a variable.",
+    defaults: () => ({ operation: "addition", left: "0", right: "0", saveAs: "result", message: "Result: {result}" }),
+  },
   condition: {
     label: "Condition", icon: "🔀", color: "#F472B6",
     desc: "Branches if a variable equals or contains a value.",
@@ -2402,6 +2412,65 @@ function Builder({ user, onAuthed, onLogout }) {
                   </>)}
                 </>)}
 
+                {selNode.type === "global_variables" && (<>
+                  <Field label="Variables">
+                    {(selNode.config.variables || []).map((variable, i) => (
+                      <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 105px 1fr auto", gap: 6, alignItems: "center", marginBottom: 8 }}>
+                        <input style={S.input} value={variable.name || ""} placeholder="Variable name"
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], name: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") };
+                            updateConfig(selNode.id, { variables });
+                          }} />
+                        <select style={S.input} value={variable.type || "alphabet"}
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], type: e.target.value, value: e.target.value === "integer" ? 0 : "" };
+                            updateConfig(selNode.id, { variables });
+                          }}>
+                          <option value="alphabet">Alphabet</option>
+                          <option value="integer">Integer</option>
+                        </select>
+                        <input style={S.input} type={variable.type === "integer" ? "number" : "text"} step="1"
+                          value={variable.value ?? ""} placeholder="Value"
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], value: variable.type === "integer" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value };
+                            updateConfig(selNode.id, { variables });
+                          }} />
+                        <button style={S.miniBtn} title="Remove variable" onClick={() => updateConfig(selNode.id, { variables: (selNode.config.variables || []).filter((_, j) => j !== i) })}>✕</button>
+                      </div>
+                    ))}
+                    <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { variables: [...(selNode.config.variables || []), { name: "new_variable", type: "alphabet", value: "" }] })}>+ Add variable</button>
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                    Alphabet is the default text type. Integer accepts whole numbers only. Values are available as {"{variable_name}"} in later blocks for this conversation.
+                  </div>
+                </>)}
+
+                {selNode.type === "math_operations" && (<>
+                  <Field label="Operation">
+                    <select style={S.input} value={selNode.config.operation || "addition"}
+                      onChange={(e) => updateConfig(selNode.id, { operation: e.target.value })}>
+                      <option value="addition">Addition (+)</option>
+                      <option value="subtraction">Subtraction (−)</option>
+                      <option value="multiplication">Multiplication (×)</option>
+                    </select>
+                  </Field>
+                  <Field label="First number (supports variables)">
+                    <input style={S.input} value={selNode.config.left ?? "0"} onChange={(e) => updateConfig(selNode.id, { left: e.target.value })} placeholder="e.g. 10 or {price}" />
+                  </Field>
+                  <Field label="Second number (supports variables)">
+                    <input style={S.input} value={selNode.config.right ?? "0"} onChange={(e) => updateConfig(selNode.id, { right: e.target.value })} placeholder="e.g. 5 or {quantity}" />
+                  </Field>
+                  <Field label="Save result as variable">
+                    <input style={S.input} value={selNode.config.saveAs || "result"} onChange={(e) => updateConfig(selNode.id, { saveAs: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") })} />
+                  </Field>
+                  <Field label="Result message (blank = silent)">
+                    <input style={S.input} value={selNode.config.message ?? "Result: {result}"} onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
+                  </Field>
+                </>)}
+
                 {selNode.type === "order_billing" && (<>
                   <Field label="Product selection prompt">
                     <textarea style={S.textarea} rows={2} value={selNode.config.prompt || ""} onChange={(e) => updateConfig(selNode.id, { prompt: e.target.value })} />
@@ -2697,7 +2766,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
