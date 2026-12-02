@@ -198,3 +198,26 @@ test("One Order & Billing block supports direct list routing, switching lists an
   assert.match(session.vars.item_list, /Drinks — Juice/);
   assert.match(session.vars.bill, /Total: ₹200/);
 });
+
+
+test("Order & Billing shows an internal category selector when no direct list is routed", async () => {
+  const flow = {
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "order", type: "order_billing", config: {
+        lists: [
+          { id: "food", name: "Food", items: [{ name: "Burger", price: 100 }] },
+          { id: "drinks", name: "Drinks", items: [{ name: "Juice", price: 50 }] },
+        ],
+      } },
+    ],
+    edges: [{ from: "welcome", fromPort: 0, to: "order" }],
+  };
+  const session = { vars: {}, state: null };
+  const send = (message) => handleMessage(flow, message, session, [], true);
+
+  const categories = (await send("hello")).join("\\n");
+  assert.match(categories, /1\\. Food/);
+  assert.match(categories, /2\\. Drinks/);
+  assert.match((await send("2")).join("\\n"), /Juice/);
+});
