@@ -223,6 +223,16 @@ const NODE_TYPES = {
     desc: "Stores a fixed value, like {plan} or {source}.",
     defaults: () => ({ field: "plan", value: "starter", message: "Saved {plan} plan." }),
   },
+  global_variables: {
+    label: "Global Variables", icon: "🌍", color: "#0EA5E9",
+    desc: "Define typed variables available to later blocks in this customer's conversation.",
+    defaults: () => ({ variables: [{ name: "customer_type", type: "alphabet", value: "regular" }], message: "Variables saved." }),
+  },
+  math_operations: {
+    label: "Math Operations", icon: "🧮", color: "#8B5CF6",
+    desc: "Add, subtract or multiply numbers and save the result to a variable.",
+    defaults: () => ({ operation: "addition", left: "0", right: "0", saveAs: "result", message: "Result: {result}" }),
+  },
   condition: {
     label: "Condition", icon: "🔀", color: "#F472B6",
     desc: "Branches if a variable equals or contains a value.",
@@ -306,6 +316,19 @@ const NODE_TYPES = {
       expiryMinutes: 60,
     }),
     outputs: () => 2,
+  },
+  order_billing: {
+    label: "Order & Billing", icon: "🧾", color: "#0D9488",
+    desc: "Create multiple product lists (up to 100 items each), route customers directly to a list using a variable, let them switch lists, and generate one combined bill.",
+    defaults: () => ({
+      prompt: "🛍️ Choose an item:",
+      quantityPrompt: "How many {item_name} would you like?",
+      continuePrompt: "What would you like to do next?",
+      billTitle: "🧾 Your order summary",
+      currency: "₹",
+      entryListVariable: "order_list",
+      lists: [{ id: "food", name: "Food", items: [{ name: "Burger", price: 100 }, { name: "Pizza", price: 250 }] }],
+    }),
   },
   payment_link: {
     label: "Payment Link", icon: "💳", color: "#10B981",
@@ -2390,6 +2413,152 @@ function Builder({ user, onAuthed, onLogout }) {
                   </>)}
                 </>)}
 
+                {selNode.type === "global_variables" && (<>
+                  <Field label="Variables">
+                    {(selNode.config.variables || []).map((variable, i) => (
+                      <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 105px 1fr auto", gap: 6, alignItems: "center", marginBottom: 8 }}>
+                        <input style={S.input} value={variable.name || ""} placeholder="Variable name"
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], name: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") };
+                            updateConfig(selNode.id, { variables });
+                          }} />
+                        <select style={S.input} value={variable.type || "alphabet"}
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], type: e.target.value, value: e.target.value === "integer" ? 0 : "" };
+                            updateConfig(selNode.id, { variables });
+                          }}>
+                          <option value="alphabet">Alphabet</option>
+                          <option value="integer">Integer</option>
+                        </select>
+                        <input style={S.input} type={variable.type === "integer" ? "number" : "text"} step="1"
+                          value={variable.value ?? ""} placeholder="Value"
+                          onChange={(e) => {
+                            const variables = [...(selNode.config.variables || [])];
+                            variables[i] = { ...variables[i], value: variable.type === "integer" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value };
+                            updateConfig(selNode.id, { variables });
+                          }} />
+                        <button style={S.miniBtn} title="Remove variable" onClick={() => updateConfig(selNode.id, { variables: (selNode.config.variables || []).filter((_, j) => j !== i) })}>✕</button>
+                      </div>
+                    ))}
+                    <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { variables: [...(selNode.config.variables || []), { name: "new_variable", type: "alphabet", value: "" }] })}>+ Add variable</button>
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                    Alphabet is the default text type. Integer accepts whole numbers only. Values are available as {"{variable_name}"} in later blocks for this conversation.
+                  </div>
+                </>)}
+
+                {selNode.type === "math_operations" && (<>
+                  <Field label="Operation">
+                    <select style={S.input} value={selNode.config.operation || "addition"}
+                      onChange={(e) => updateConfig(selNode.id, { operation: e.target.value })}>
+                      <option value="addition">Addition (+)</option>
+                      <option value="subtraction">Subtraction (−)</option>
+                      <option value="multiplication">Multiplication (×)</option>
+                    </select>
+                  </Field>
+                  <Field label="First number (supports variables)">
+                    <input style={S.input} value={selNode.config.left ?? "0"} onChange={(e) => updateConfig(selNode.id, { left: e.target.value })} placeholder="e.g. 10 or {price}" />
+                  </Field>
+                  <Field label="Second number (supports variables)">
+                    <input style={S.input} value={selNode.config.right ?? "0"} onChange={(e) => updateConfig(selNode.id, { right: e.target.value })} placeholder="e.g. 5 or {quantity}" />
+                  </Field>
+                  <Field label="Save result as variable">
+                    <input style={S.input} value={selNode.config.saveAs || "result"} onChange={(e) => updateConfig(selNode.id, { saveAs: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") })} />
+                  </Field>
+                  <Field label="Result message (blank = silent)">
+                    <input style={S.input} value={selNode.config.message ?? "Result: {result}"} onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
+                  </Field>
+                </>)}
+
+                {selNode.type === "order_billing" && (<>
+                  <Field label="Product selection prompt">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.prompt || ""} onChange={(e) => updateConfig(selNode.id, { prompt: e.target.value })} />
+                  </Field>
+                  <Field label="Currency symbol">
+                    <input style={S.input} value={selNode.config.currency || "₹"} onChange={(e) => updateConfig(selNode.id, { currency: e.target.value })} />
+                  </Field>
+                  <Field label="Entry list variable (for external branches)">
+                    <input style={S.input} value={selNode.config.entryListVariable || "order_list"} onChange={(e) => updateConfig(selNode.id, { entryListVariable: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") || "order_list" })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
+                    To open a specific list from another branch, connect a Set Variable block before this block and set this variable to the exact list name (for example, order_list = Food).
+                  </div>
+                  {((selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])).map((list, listIndex) => (
+                    <div key={list.id || listIndex} style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 8 }}>
+                        <strong style={{ fontSize: 12, flex: 1 }}>List {listIndex + 1}</strong>
+                        <button style={S.miniBtn} disabled={(selNode.config.lists || []).length < 2} title="Remove list"
+                          onClick={() => updateConfig(selNode.id, { lists: (selNode.config.lists || []).filter((_, i) => i !== listIndex) })}>✕</button>
+                      </div>
+                      <Field label="List name">
+                        <input style={S.input} value={list.name || ""} placeholder="e.g. Food, Drinks, Desserts"
+                          onChange={(e) => {
+                            const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                            lists[listIndex] = { ...lists[listIndex], name: e.target.value };
+                            updateConfig(selNode.id, { lists });
+                          }} />
+                      </Field>
+                      <Field label={`Products (${(list.items || []).length}/100)`}>
+                        {(list.items || []).map((item, itemIndex) => (
+                          <div key={itemIndex} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 7 }}>
+                            <span style={{ width: 20, color: "#64748b", fontSize: 11, fontWeight: 800 }}>{itemIndex + 1}.</span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <input style={{ ...S.input, marginBottom: 5 }} value={item.name || ""} placeholder="Product name"
+                                onChange={(e) => {
+                                  const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                                  const items = [...(lists[listIndex].items || [])];
+                                  items[itemIndex] = { ...items[itemIndex], name: e.target.value };
+                                  lists[listIndex] = { ...lists[listIndex], items };
+                                  updateConfig(selNode.id, { lists });
+                                }} />
+                              <input style={S.input} type="number" min="0" step="0.01" value={item.price ?? 0} placeholder="Price"
+                                onChange={(e) => {
+                                  const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                                  const items = [...(lists[listIndex].items || [])];
+                                  items[itemIndex] = { ...items[itemIndex], price: Number(e.target.value) };
+                                  lists[listIndex] = { ...lists[listIndex], items };
+                                  updateConfig(selNode.id, { lists });
+                                }} />
+                            </div>
+                            <button style={S.miniBtn} title="Remove product"
+                              onClick={() => {
+                                const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                                lists[listIndex] = { ...lists[listIndex], items: lists[listIndex].items.filter((_, i) => i !== itemIndex) };
+                                updateConfig(selNode.id, { lists });
+                              }}>✕</button>
+                          </div>
+                        ))}
+                        {(list.items || []).length < 100 && (
+                          <button style={S.addBtn} onClick={() => {
+                            const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                            lists[listIndex] = { ...lists[listIndex], items: [...(lists[listIndex].items || []), { name: "New product", price: 0 }] };
+                            updateConfig(selNode.id, { lists });
+                          }}>+ Add product</button>
+                        )}
+                      </Field>
+                    </div>
+                  ))}
+                  <button style={S.addBtn} onClick={() => {
+                    const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                    lists.push({ id: `list_${lists.length + 1}`, name: "New list", items: [{ name: "New product", price: 0 }] });
+                    updateConfig(selNode.id, { lists });
+                  }}>+ Add list</button>
+                  <Field label="Quantity question">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.quantityPrompt || ""} onChange={(e) => updateConfig(selNode.id, { quantityPrompt: e.target.value })} />
+                  </Field>
+                  <Field label="After adding an item">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.continuePrompt || ""} onChange={(e) => updateConfig(selNode.id, { continuePrompt: e.target.value })} />
+                  </Field>
+                  <Field label="Bill heading">
+                    <input style={S.input} value={selNode.config.billTitle || ""} onChange={(e) => updateConfig(selNode.id, { billTitle: e.target.value })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                    Customers can switch lists without losing cart items. Connect any external branch to this block; set the entry variable to a list name (e.g. Food) to open it directly. All lists share one final bill with {"{total}"}, {"{item_list}"}, {"{bill}"} and {"{items_count}"}.
+                  </div>
+                </>)}
+
                 {selNode.type === "business_hours" && (<>
                   <Field label="Business timezone">
                     <select style={S.input}
@@ -2637,7 +2806,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 

@@ -766,7 +766,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   handleInbound(f, "whinta", incoming,
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
-    (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+    (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
 }));
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */
