@@ -4,7 +4,7 @@ const catalog = require("../block-catalog");
 const assistant = require("../assistant");
 
 test("catalog covers every frontend built-in block and custom block", () => {
-  assert.equal(catalog.BLOCKS.length, 47);
+  assert.equal(catalog.BLOCKS.length, 48);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   for (const [type, label, description, fields] of catalog.BLOCKS) {
     assert.ok(label, type + " has a label");
