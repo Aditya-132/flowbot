@@ -216,8 +216,8 @@ test("Order & Billing shows an internal category selector when no direct list is
   const session = { vars: {}, state: null };
   const send = (message) => handleMessage(flow, message, session, [], true);
 
-  const categories = (await send("hello")).join("\\n");
-  assert.match(categories, /1\\. Food/);
-  assert.match(categories, /2\\. Drinks/);
-  assert.match((await send("2")).join("\\n"), /Juice/);
+  const categories = (await send("hello")).join("\n");
+  assert.match(categories, /1\. Food/);
+  assert.match(categories, /2\. Drinks/);
+  assert.match((await send("2")).join("\n"), /Juice/);
 });
