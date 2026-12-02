@@ -39,6 +39,7 @@ const BLOCKS = [
   ["send_email","Send Email","Send email through SMTP or configured endpoint; success/error branches.",["mode","host","port","username","appPassword","from","url","to","subject","body","successMessage","errorMessage"],"two"],
   ["http_request","HTTP Request / API","Call external API and save response; success/error branches.",["method","url","headers","body","saveAs","jsonPath","successMessage","errorMessage"],"two"],
   ["ai_reply","AI Reply (your API key)","Optional BYOK AI chat; user types 0 to return. Never include owner's API key in generated config.",["greeting","context","provider","apiKey","model","baseUrl","errorMessage"],"single"],
+  ["payment_gateway","Payment Gateway (Razorpay / Stripe)","Creates a real payment link on the bot owner's OWN Razorpay or Stripe account, waits for the gateway webhook, then branches paid / failed. Needs per-bot Payment settings (keys + webhook secret) saved in the builder; never put gateway keys in block config. amount may use {variables}. Sets payment_status, payment_amount, payment_id.",["amount","currency","description","message","paidMessage","failedMessage","waitMessage","expiryMinutes"],"two"],
   ["payment_link","Payment Link","Share checkout/payment URL.",["message","url"],"single"],
   ["return_policy","Return Policy","Answer return/exchange questions.",["message"],"single"],
   ["shipping_info","Shipping Info","Answer delivery fee/timeline questions.",["message"],"single"],
@@ -60,7 +61,8 @@ const STEP_KINDS = [
 const PORT_RULES = [
   "Exactly one welcome block; it cannot be a connection target.",
   "menu, clickable_menu, quick_reply, lead_qualify, language and interactive_list have one output per configured option, in option order.",
-  "condition ports: 0=true, 1=false; business_hours: 0=open, 1=closed; product_search: 0=found, 1=not found; http_request/send_email: 0=success, 1=error.",
+  "condition ports: 0=true, 1=false; business_hours: 0=open, 1=closed; product_search: 0=found, 1=not found; http_request/send_email: 0=success, 1=error; payment_gateway: 0=paid, 1=failed (declined, expired, cancelled or gateway not configured).",
+  "payment_gateway needs the owner to save Payment settings (gateway keys + webhook secret) for the bot in the builder; the config itself holds only amount, currency and messages — never keys. Use payment_link instead when the owner only has a static payment URL.",
   "csat has five output ports, ratings 1 through 5.",
   "goodbye and human_handoff_resolver are terminal and have zero output ports.",
   "Other single-path blocks use output port 0. A custom block has one output unless its final step is choice.",
