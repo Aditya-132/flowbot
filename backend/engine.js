@@ -567,7 +567,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.vars.item_list = cart.lines.map((line, i) =>
             `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} = ${line.currency || cart.currency}${line.subtotal}`
           ).join("\n");
-          const showLists = () => `\\u2063MENU:${JSON.stringify({
+          const showLists = () => `\u2063MENU:${JSON.stringify({
             prompt: "📂 Choose a category:",
             options: lists.map((list) => list.name),
           })}`;
@@ -843,7 +843,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       ? order.lists
       : [{ id: "legacy", name: c.listName || "Items", items: order.products || [] }];
     const activeList = () => lists[Math.max(0, Math.min(order.listIndex || 0, lists.length - 1))];
-    const showLists = () => `\\u2063MENU:${JSON.stringify({
+    const showLists = () => `\u2063MENU:${JSON.stringify({
       prompt: "📂 Choose a category:",
       options: lists.map((list) => list.name),
     })}`;
@@ -924,7 +924,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         `${i + 1}. ${line.category} — ${line.name} × ${line.quantity} = ${symbol}${line.subtotal}`
       ).join("\n");
       session.state = `order|${nodeId}|continue`;
-      out.push(`\\u2063MENU:${JSON.stringify({
+      out.push(`\u2063MENU:${JSON.stringify({
         prompt: interp(c.continuePrompt || "What would you like to do next?", session.vars),
         options: ["Add more", ...(lists.length > 1 ? ["Switch list"] : []), "Generate bill"],
       })}`);
