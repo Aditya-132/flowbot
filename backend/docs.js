@@ -26,10 +26,11 @@ const DOCS = [
 
 <div class="grid">
   <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot in about ten minutes — no account needed.</p></div>
-  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All 46 built-in blocks: what each one does, how it branches, which variables it sets.</p></div>
+  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All 47 built-in blocks: what each one does, how it branches, which variables it sets.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
   <div class="card"><h3><a href="/docs/block-lab">🧪 Block Lab</a></h3><p>Invent your own blocks from simple steps — say, ask, set, call an API, AI chat, choices.</p></div>
   <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta, step by step.</p></div>
+  <div class="card"><h3><a href="/docs/payments">💳 Payments</a></h3><p>Collect payments inside the chat with your own Razorpay or Stripe account — money goes straight to you.</p></div>
   <div class="card"><h3><a href="/docs/widget-and-sharing">🌐 Widget & sharing</a></h3><p>Put the bot on your website with one script tag; share pages and cloning.</p></div>
   <div class="card"><h3><a href="/docs/inbox-and-testing">📥 Inbox &amp; testing</a></h3><p>Take over chats, send broadcasts, read the funnel, and test edits with Time Machine and Chaos Test.</p></div>
   <div class="card"><h3><a href="/docs/ai-features">✨ AI features</a></h3><p>AI Builder and the AI Reply block — optional, with your own API key.</p></div>
@@ -87,8 +88,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 46 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 46 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "Block Reference (All 47 Blocks) — FlowBot Docs",
+    desc: "Complete reference for FlowBot's 47 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -126,6 +127,7 @@ const DOCS = [
 <tr><td><b>Product Search</b></td><td>Asks what the customer wants, matches keywords against your product list, replies with the hit.</td><td>port 0 found · port 1 not found</td></tr>
 <tr><td><b>Order Status</b></td><td>Asks for the order ID and acknowledges — pair with HTTP Request for live status.</td><td>1 port · sets <code>{orderId}</code></td></tr>
 <tr><td><b>Tracking Link</b></td><td>Asks for a tracking ID and replies with your base URL + the ID.</td><td>1 port · sets <code>{trackingId}</code></td></tr>
+<tr><td><b>Payment Gateway</b></td><td>Creates a real payment link on <em>your own</em> Razorpay or Stripe account, waits for the payment and branches automatically. See <a href="/docs/payments">Payments</a>.</td><td>port 0 paid · port 1 failed · sets <code>{payment_status}</code>, <code>{payment_amount}</code>, <code>{payment_id}</code></td></tr>
 <tr><td><b>Payment Link</b></td><td>Sends a payment URL (UPI, Razorpay, Stripe — any link).</td><td>1 port</td></tr>
 <tr><td><b>Coupon Code</b></td><td>Sends a coupon code with a message.</td><td>1 port</td></tr>
 <tr><td><b>Cart Recovery</b></td><td>A nudge message for unfinished checkouts — pair with a coupon.</td><td>1 port</td></tr>
@@ -312,6 +314,91 @@ const DOCS = [
   <li>Conversations survive server restarts — a customer mid-order continues where they left off (12-hour idle timeout).</li>
   <li>Message volume shows up in <a href="/docs/widget-and-sharing">analytics</a>, per channel.</li>
 </ul>`,
+  },
+
+  {
+    slug: "payments",
+    navLabel: "Payments",
+    title: "Collect Payments in WhatsApp with Razorpay or Stripe — FlowBot Docs",
+    desc: "Add the Payment Gateway block, connect your own Razorpay or Stripe account (keys encrypted per bot), and let customers pay inside the chat. Setup, webhooks, testing, security and troubleshooting.",
+    h1: "Payments (Razorpay & Stripe)",
+    body: `
+<p class="lead">The <strong>Payment Gateway</strong> block creates a real payment link on <em>your own</em> Razorpay or Stripe account, waits until the customer has paid, and then continues the chat automatically — down the <em>paid</em> or the <em>failed</em> wire. FlowBot is never the merchant: the money goes straight from your customer to your gateway.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li>A customer reaches the Payment Gateway block. FlowBot creates a payment link on your gateway for the configured amount and sends it in the chat.</li>
+  <li>The customer pays on the gateway's own page (UPI, cards, netbanking, wallets — whatever your account has enabled).</li>
+  <li>Your gateway calls this bot's <strong>webhook</strong>. FlowBot verifies the signature with your webhook secret, marks the payment paid exactly once and continues the conversation from the <em>paid</em> port.</li>
+  <li>If the link expires, is cancelled, or the customer types <code>0</code>, the chat continues from the <em>failed</em> port.</li>
+</ol>
+<p>If a webhook is delayed, the customer's next message makes FlowBot re-check the payment with your gateway, so nobody gets stuck.</p>
+
+<h2>Step 1 — Add the block and wire both ports</h2>
+<div class="tablewrap"><table>
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td>Amount</td><td>A number (<code>499</code>) or a variable (<code>{total}</code>) collected earlier. If the variable is not known yet, the bot asks for it first.</td></tr>
+<tr><td>Currency</td><td>Three-letter code, e.g. <code>INR</code>, <code>USD</code>. Must be enabled on your gateway account.</td></tr>
+<tr><td>What it is for</td><td>Shown to the customer on the gateway's payment page.</td></tr>
+<tr><td>Messages</td><td>Text above the link, the paid message, the failed message, and a reminder shown if the customer writes while waiting.</td></tr>
+<tr><td>Link valid for</td><td>30–600 minutes (default 60). Customers' chat sessions are kept for 12 hours.</td></tr>
+</table></div>
+<p><strong>Port 0 = paid, port 1 = failed</strong> (declined, expired, cancelled, or gateway not configured). Wire both. The block sets <code>{payment_status}</code> (<code>pending</code>, <code>paid</code>, <code>failed</code> or <code>cancelled</code>), <code>{payment_amount}</code> and <code>{payment_id}</code>, which you can use in later blocks and see in your data table.</p>
+
+<h2>Step 2 — Connect your gateway (Payment settings)</h2>
+<p>Select the Payment Gateway block and open <strong>Payment settings</strong> in its panel. Each bot has its own settings, keys and webhook URL. The panel shows the exact steps for your gateway; in short:</p>
+
+<h3>Razorpay</h3>
+<ol class="steps">
+  <li>Razorpay Dashboard → <strong>Account &amp; Settings → API Keys → Generate Key</strong> (begin in Test Mode). Paste the <strong>Key ID</strong> and <strong>Key Secret</strong> into Payment settings.</li>
+  <li>Dashboard → <strong>Webhooks → Add New Webhook</strong>. Paste the <strong>webhook URL</strong> from Payment settings (it ends in <code>/payments/webhook/&lt;bot id&gt;/razorpay</code>).</li>
+  <li>Press <em>Generate</em> next to the webhook secret in FlowBot and paste the same value into Razorpay's <strong>Secret</strong> field.</li>
+  <li>Tick the events <code>payment_link.paid</code>, <code>payment_link.expired</code> and <code>payment_link.cancelled</code> and save.</li>
+</ol>
+
+<h3>Stripe</h3>
+<ol class="steps">
+  <li>Stripe Dashboard → <strong>Developers → API keys</strong>. Paste the <strong>Secret key</strong> (<code>sk_test_…</code> in test mode). A restricted key must allow <em>Checkout Sessions: Write</em>.</li>
+  <li><strong>Developers → Webhooks → Add endpoint</strong> with the webhook URL from Payment settings (ends in <code>/payments/webhook/&lt;bot id&gt;/stripe</code>).</li>
+  <li>Select the events <code>checkout.session.completed</code>, <code>checkout.session.async_payment_succeeded</code>, <code>checkout.session.async_payment_failed</code> and <code>checkout.session.expired</code>.</li>
+  <li>Reveal the endpoint's <strong>Signing secret</strong> (<code>whsec_…</code>) and paste it into Payment settings.</li>
+</ol>
+<p>Stripe payments use hosted Checkout, so the customer sees Stripe's own page. Your Stripe account must support the currency you choose.</p>
+
+<h2>Step 3 — Test it</h2>
+<ul>
+  <li><strong>Test connection</strong> creates a real <strong>₹1</strong> link on your gateway. A wrong key shows up immediately as "the gateway rejected these keys". Pay that test link (in test mode it costs nothing) and the panel turns green when your webhook delivered the confirmation — proof that keys <em>and</em> webhook are right.</li>
+  <li>In the <strong>simulator</strong> the block shows a fake test link and two buttons, <em>Simulate paid</em> and <em>Simulate failed</em>. No gateway is contacted, so you can design the whole flow before you have keys.</li>
+  <li><a href="/docs/inbox-and-testing">Time Machine</a> replays assume the payment succeeded and never create real links.</li>
+</ul>
+
+<h2>Security &amp; responsibility</h2>
+<ul>
+  <li><strong>Keys are encrypted.</strong> Secrets are stored per bot with AES-256-GCM using the server's <code>PAYMENT_ENC_KEY</code>, bound to the bot and field, and only ever shown back masked (<code>rzp_live_****abcd</code>). They are never included in bot exports, share pages, the API's flow response or MCP.</li>
+  <li><strong>Webhooks are verified.</strong> Razorpay uses an HMAC of the raw body; Stripe uses its signed timestamp with a 5-minute tolerance. Each bot checks with <em>its own</em> secret and can only settle <em>its own</em> payments, so one bot's owner can never see or affect another's payments. Retries are idempotent and a paid amount that doesn't match the link is ignored.</li>
+  <li><strong>Customer text can't fake a payment.</strong> Only a verified gateway event (or your gateway's own status API) moves a customer down the paid wire.</li>
+  <li><strong>Responsibility.</strong> Payments, settlements, refunds and chargebacks are handled by you and your gateway provider. The platform is not a merchant of any payment and takes no commission. Complete your gateway's KYC before going live.</li>
+</ul>
+
+<h2>Self-hosting</h2>
+<div class="tablewrap"><table>
+<tr><th>Environment variable</th><th>Purpose</th></tr>
+<tr><td><code>PAYMENT_ENC_KEY</code></td><td><strong>Required</strong> to save keys. 32+ random characters (or 64 hex chars). Generate with <code>openssl rand -hex 32</code>. Changing it makes saved keys unreadable — owners must re-enter them.</td></tr>
+<tr><td><code>PUBLIC_BASE_URL</code></td><td>Public https address of your backend, used for webhook URLs and Stripe's return page (falls back to <code>PUBLIC_URL</code> / <code>APP_URL</code>).</td></tr>
+</table></div>
+<p>Exported bot code (<a href="/docs/code-export">Code export</a>) has no gateway connection: its Payment Gateway block takes the <em>failed</em> wire. Use the hosted bot for payments, or the plain <strong>Payment Link</strong> block with a static URL.</p>
+
+<h2>Troubleshooting</h2>
+<div class="tablewrap"><table>
+<tr><th>Symptom</th><th>Fix</th></tr>
+<tr><td>Customer gets the failed message right away</td><td>Keys are missing or rejected, the amount is not a positive number, or the currency isn't enabled on your gateway. Run <em>Test connection</em>.</td></tr>
+<tr><td>Customer paid but the chat doesn't continue</td><td>Check the webhook URL, the events ticked, and that the secret matches. The customer's next message also re-checks the payment.</td></tr>
+<tr><td>"The server has no PAYMENT_ENC_KEY"</td><td>Set <code>PAYMENT_ENC_KEY</code> on the backend and restart.</td></tr>
+<tr><td>Webhook shows 400 on your gateway dashboard</td><td>Signature mismatch — re-paste the webhook secret (Razorpay: the same value in both places; Stripe: the endpoint's own <code>whsec_</code>).</td></tr>
+</table></div>
+
+<h2>For AI assistants (MCP)</h2>
+<p>Through the <a href="/docs/ai-features">MCP connection</a>, a client can add a <code>payment_gateway</code> block (config: <code>amount</code>, <code>currency</code>, <code>description</code>, messages, <code>expiryMinutes</code>) and wire port 0 (paid) and port 1 (failed). Gateway keys are never part of a block config; the owner saves them in the builder's Payment settings. In <code>simulate_bot</code>, send <code>/paid</code> or <code>/fail</code> at the payment link to test each branch.</p>`,
   },
 
   {

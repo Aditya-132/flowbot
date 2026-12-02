@@ -13,6 +13,7 @@ const store = require("./store");
 const auth = require("./auth");
 const mcpPlugin = require("./plugins/mcp");
 const { handleMessage } = require("./engine");
+const payments = require("./payments");
 const { runChaos } = require("./chaos");
 const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
@@ -26,6 +27,9 @@ const twilioApi = require("./twilio");
 const PORT = process.env.PORT || 3001;
 const app = express();
 app.use(cors());
+// Payment-gateway webhooks need the untouched raw body to verify the signature, so this route is
+// registered BEFORE express.json() consumes the stream. See paymentWebhook() below.
+app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false })); // Twilio posts urlencoded
 
@@ -63,25 +67,35 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // events, message history and the per-block funnel trace (the simulator is
 // excluded from all logging). When the owner has taken a conversation over
 // from the inbox (session.agentMode), the bot stays silent.
-async function runBot(flow, channel, from, text, profileName) {
+async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const key = `${flow.id}|${from}`;
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
   const live = channel !== "simulator";
   if (live) session.channel = channel;
+  // opts.payOutcome: a gateway webhook resumes a customer who is waiting on a Payment Gateway block.
+  // Only honoured when the session really is waiting on that exact payment.
+  if (opts.payOutcome) {
+    if (session.state !== `pay|${opts.payNodeId}` || session.pay?.id !== opts.payId) return [];
+    session.payOutcome = opts.payOutcome;
+  }
   if (live && session.agentMode) {
     await store.saveChatSession(key, flow.id, session);
-    store.logChatMessages(flow.id, key, channel, [["in", text]]).catch(() => {});
+    if (!opts.payOutcome) store.logChatMessages(flow.id, key, channel, [["in", text]]).catch(() => {});
     return [];
   }
   const trace = live ? [] : null;
-  const replies = await handleMessage(flow, text, session, trace);
+  const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
+  const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
   await recordVariables(flow.id, channel, from, finalVars, profileName); // simulator included (phone = "simulator")
   if (live) {
     store.logEvent(flow.id, channel, key, replies.length).catch(() => {});
     if (trace.length) store.logNodeEvents(flow.id, key, trace).catch(() => {});
-    store.logChatMessages(flow.id, key, channel, [["in", text], ...stripControl(replies).map((r) => ["out", r])]).catch(() => {});
+    // a payment-resume has no inbound message; on the website widget the bot's reply is delivered through
+    // the widget's poll, which reads "agent" rows
+    const outDir = opts.payOutcome && channel === "widget" ? "agent" : "out";
+    store.logChatMessages(flow.id, key, channel, [...(opts.payOutcome ? [] : [["in", text]]), ...stripControl(replies).map((r) => [outDir, r])]).catch(() => {});
   }
   return replies;
 }
@@ -342,7 +356,7 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   // never leak auth tokens back to the client
-  const { twilio, meta, green, whapi: whapiCreds, ...rest } = f;
+  const { twilio, meta, green, whapi: whapiCreds, payments: _payments, ...rest } = f; // payment keys never leave the server
   res.json({
     ...rest,
     twilio: twilio ? { sid: twilio.sid, number: twilio.number, hasToken: !!twilio.token } : null,
@@ -505,6 +519,138 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: stripControl(replies) });
 }));
+
+/* ------------------- Payments (bring-your-own gateway) -------------------
+   Every owner connects their own Razorpay / Stripe account: keys + webhook secret are saved per bot
+   (flows.payments, encrypted with PAYMENT_ENC_KEY) and the money goes straight to the owner's gateway.
+   The platform is never the merchant and holds no gateway key of its own. */
+const payBase = (req) =>
+  (process.env.PUBLIC_BASE_URL || process.env.PUBLIC_URL || process.env.APP_URL ||
+    `${String(req.headers["x-forwarded-proto"] || req.protocol).split(",")[0]}://${String(req.headers["x-forwarded-host"] || req.headers.host).split(",")[0]}`
+  ).replace(/\/+$/, "");
+
+const paySettingsView = async (f, req) => ({
+  ...payments.publicView(f.id, f.payments, payBase(req)),
+  recent: (await store.listPayments(f.id, 10)).map((p) => ({
+    id: p.id, provider: p.provider, amount: p.amount, currency: p.currency, status: p.status,
+    label: payments.amountLabel(p.amount, p.currency), contact: p.contact, test: p.is_test, createdAt: p.created_at, paidAt: p.paid_at,
+  })),
+});
+
+app.get("/api/flows/:id/payments/settings", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  res.json(await paySettingsView(f, req));
+}));
+
+app.put("/api/flows/:id/payments/settings", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  let next;
+  try { next = payments.mergeSettings(f.id, f.payments, req.body || {}); }
+  catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  await store.setPayments(f.id, next);
+  res.json(await paySettingsView({ ...f, payments: next }, req));
+}));
+
+app.delete("/api/flows/:id/payments/settings/:provider", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  if (!payments.PROVIDERS.includes(req.params.provider)) return res.status(400).json({ error: "unknown provider" });
+  const next = payments.clearProvider(f.payments, req.params.provider);
+  await store.setPayments(f.id, next);
+  res.json(await paySettingsView({ ...f, payments: next }, req));
+}));
+
+// "Test connection": creates a real 1-unit payment link on the owner's gateway so a wrong key shows up now,
+// and — once paid — proves the webhook is wired too (poll GET /payments/:pid).
+app.post("/api/flows/:id/payments/test", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  if (!bucketAllowed(`paytest|${f.id}`, 10)) return res.status(429).json({ error: "Too many test links — wait a minute." });
+  const provider = payments.PROVIDERS.includes(req.body?.provider) ? req.body.provider : f.payments?.provider || "razorpay";
+  const r = await payments.createPayment(store, f, {
+    provider, amount: "1", currency: req.body?.currency, description: "FlowBot test payment", test: true, expiryMinutes: 30,
+  });
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, paymentId: r.id, url: r.url, mode: r.mode, amountLabel: r.amountLabel });
+}));
+
+app.get("/api/flows/:id/payments/:pid", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const row = await store.getPayment(f.id, req.params.pid);
+  if (!row) return res.status(404).json({ error: "payment not found" });
+  res.json({ id: row.id, status: row.status, amount: row.amount, currency: row.currency, paidAt: row.paid_at });
+}));
+
+// Simulator only: the "Simulate paid / failed" buttons resolve the simulator's pending test payment.
+app.post("/api/flows/:id/payments/simulate", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const from = req.body?.from || "simulator";
+  const outcome = req.body?.outcome === "failed" ? "failed" : "paid";
+  const row = await store.latestPendingPayment(f.id, `${f.id}|${from}`, "simulator");
+  if (!row || !(await store.transitionPayment(f.id, row.id, outcome))) return res.status(409).json({ error: "No pending test payment in the simulator." });
+  const replies = await runBot(f, "simulator", from, "", undefined, { payOutcome: outcome, payNodeId: row.node_id, payId: row.id });
+  res.json({ replies: stripControl(replies) });
+}));
+
+const payPage = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="robots" content="noindex"><style>body{font-family:system-ui,sans-serif;background:#f4f8f5;color:#17301f;display:grid;place-items:center;min-height:100vh;margin:0}main{text-align:center;padding:24px;max-width:420px}</style></head><body><main>${body}</main></body></html>`;
+// Stripe Checkout needs a return URL; the real confirmation arrives on WhatsApp via the webhook.
+app.get("/payments/thanks", (req, res) =>
+  res.type("html").send(req.query.cancelled
+    ? payPage("Payment cancelled", "<h1>Payment cancelled</h1><p>No money was taken. Go back to WhatsApp to try again.</p>")
+    : payPage("Thank you", "<h1>✅ Thank you!</h1><p>Your payment is being confirmed. Go back to WhatsApp — the chat continues automatically.</p>")));
+app.get("/payments/simulated/:id", (_req, res) =>
+  res.type("html").send(payPage("Test payment", "<h1>🧪 Test payment</h1><p>This is a simulator link — no real money moves. Go back to the FlowBot simulator and press <b>Simulate paid</b>.</p>")));
+
+// Gateway webhook (raw body — registered before express.json at the top of this file).
+// Verified with THIS bot's webhook secret; only this bot's own payments can be touched.
+async function paymentWebhook(req, res) {
+  await store.ready();
+  const { flowId, provider } = req.params;
+  if (!payments.PROVIDERS.includes(provider)) return res.sendStatus(404);
+  const f = await store.get(flowId);
+  if (!f) return res.sendStatus(404);
+  const creds = payments.getCreds(f.id, f.payments, provider);
+  if (!creds || !creds.webhookSecret) return res.status(400).json({ error: "webhook secret is not configured for this bot" });
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const adapter = payments.adapters[provider];
+  if (!adapter.verify(raw, req.headers, creds)) return res.status(400).json({ error: "invalid signature" });
+  const evt = adapter.parse(raw, req.headers);
+  if (!evt || !evt.ref || !evt.status) return res.sendStatus(200); // an event we don't act on
+  // idempotency: gateways retry — a repeated event id is acknowledged and ignored
+  if (!(await store.markPaymentEvent(f.id, provider, evt.eventId))) return res.sendStatus(200);
+  try {
+    const row = await store.getPaymentByRef(f.id, provider, evt.ref); // scoped to this bot
+    if (!row) return res.sendStatus(200);
+    if (evt.status === "paid") {
+      const wrongAmount = evt.amountMinor != null && Number(evt.amountMinor) !== Number(row.amount);
+      const wrongCurrency = evt.currency && String(evt.currency).toUpperCase() !== row.currency;
+      if (wrongAmount || wrongCurrency) {
+        console.error(`payment ${row.id}: webhook amount/currency mismatch — not marked paid`);
+        return res.sendStatus(200);
+      }
+    }
+    const moved = await store.transitionPayment(f.id, row.id, evt.status); // only pending → final, once
+    if (!moved) return res.sendStatus(200);
+    const resume = () => resumeAfterPayment(f, moved, payments.toOutcome(evt.status)).catch((e) => console.error("payment resume failed:", e.message));
+    if (process.env.VERCEL) { await resume(); res.sendStatus(200); } // serverless freezes work after the response
+    else { res.sendStatus(200); resume(); }
+  } catch (e) {
+    await store.unmarkPaymentEvent(f.id, provider, evt.eventId).catch(() => {}); // let the gateway retry
+    throw e;
+  }
+}
+
+// Continue the conversation of a customer who was waiting on this payment and push the reply to them.
+async function resumeAfterPayment(f, row, outcome) {
+  if (!row.session_key || !row.contact) return; // "Test connection" payments have no conversation
+  const replies = await runBot(f, row.channel, row.contact, "", undefined, { payOutcome: outcome, payNodeId: row.node_id, payId: row.id });
+  if (!replies.length || row.channel === "widget" || row.channel === "simulator") return; // widget polls for its own
+  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null);
+}
 
 /* ------------------- Code export ------------------- */
 app.get("/api/flows/:id/code", wrap(async (req, res) => {

@@ -67,3 +67,11 @@ To revoke all legacy MCP tokens for the account, call `DELETE /api/mcp/token` wi
 - Access and refresh token values are never stored in plaintext.
 - MCP-created bots remain inactive drafts.
 - Simulation uses an isolated MCP session and never sends a live WhatsApp message.
+
+## Payments
+
+`payment_gateway` (ports: 0 = paid, 1 = failed) collects a payment on the bot owner's own Razorpay or Stripe
+account. Block config holds only amount/currency/messages — gateway keys and the webhook secret are saved
+by the owner in the builder's *Payment settings* and are never exposed to MCP. `simulate_bot` runs the block
+in preview mode with no gateway call: send `/paid` or `/fail` at the payment link to test each branch.
+The docs page `payments` is served through `search_flowbot_docs` / `get_flowbot_doc`.

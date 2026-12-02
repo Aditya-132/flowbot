@@ -65,6 +65,8 @@ the first deploy (step 5).
 | `GREEN_API_BASE` / `WHAPI_API_BASE` / `WHINTA_API_BASE` / `TWILIO_API_BASE` | optional | Provider base-URL overrides. |
 | `FLOWBOT_ALLOW_PRIVATE_URLS` | optional | Set to allow HTTP Request / AI blocks to call private or loopback addresses. Blocked by default. |
 | `FLOW_CACHE_TTL_MS` | optional | Flow cache lifetime in ms (default 10000 on Vercel). |
+| `PAYMENT_ENC_KEY` | required for payments | 32+ random characters (`openssl rand -hex 32`). Encrypts each bot owner's Razorpay/Stripe keys. Without it the Payment settings panel refuses to save keys. |
+| `PUBLIC_BASE_URL` | recommended for payments | Your public https URL (e.g. `https://yourapp.vercel.app`) — used in webhook URLs and Stripe's return page. |
 
 `NODE_ENV=production` and `VERCEL=1` are set by the platform — don't add them
 yourself. Per-bot provider credentials are stored in the database via the app UI,

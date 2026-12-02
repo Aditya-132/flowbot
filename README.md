@@ -8,7 +8,7 @@ Anthropic/OpenAI/Gemini API key.
 
 🌐 **Live: [flochatbot.com](https://flochatbot.com)**
 
-✨ Highlights: 46 ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
+✨ Highlights: 47 ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
 flowchart lands on your canvas, inventing custom blocks for anything not built-in (BYOK,
 builder-side only) · 🌐 **HTTP Request block** (full CRUD against any API) ·
 🧪 **Block Lab** to invent your own blocks from steps ·
@@ -35,7 +35,7 @@ real past conversations) and **Chaos Test** (100 simulated messy customers).
                                  └──────────────┘
 ```
 
-## The 46 pre-embedded blocks (+ your own via Block Lab)
+## The 47 pre-embedded blocks (+ your own via Block Lab)
 
 FlowBot includes core conversation blocks plus practical WhatsApp automation blocks for
 ecommerce, booking and support workflows:
@@ -44,7 +44,7 @@ ecommerce, booking and support workflows:
 |---|---|
 | Core conversation | Welcome, Text, Menu, Clickable Menu, Interactive List, Quick Replies, FAQ, Goodbye |
 | Lead capture | Collect Info, Email, Phone, Address, Lead Qualification |
-| Ecommerce | Product Card, Mini Catalog, Product Search, Coupon, Payment Link, Cart Recovery |
+| Ecommerce | Product Card, Mini Catalog, Product Search, Coupon, Payment Link, 💰 **Payment Gateway** (Razorpay / Stripe), Cart Recovery |
 | Orders | Order Status, Tracking Link, Shipping Info, Return Policy |
 | Booking/support | Appointment, Booking Confirm, Business Hours, Human Handoff, Human Handover (Resolver) |
 | Feedback | CSAT Rating, Feedback, Review Request |
@@ -188,6 +188,34 @@ Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies thro
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
 
+## Payments — bring your own Razorpay / Stripe
+
+The **Payment Gateway** block (`payment_gateway`, ports: **0 = paid, 1 = failed**) creates a real payment
+link on the **bot owner's own** Razorpay or Stripe account, waits for it, then continues the chat.
+FlowBot is never the merchant: money goes straight to the owner's gateway, KYC / settlement / refunds /
+chargebacks are the owner's and the gateway's, and there is no platform commission.
+
+- **Per-bot settings** — keys + webhook secret are saved per bot in `flows.payments` (JSONB). The
+  platform holds no gateway key of its own. Secrets are **AES-256-GCM encrypted** with `PAYMENT_ENC_KEY`
+  (bound to bot + field), shown back only masked (`rzp_live_****abcd`), and never returned by the API,
+  share pages, exports or MCP. Without `PAYMENT_ENC_KEY` keys are refused — never stored in plain text.
+- **Per-bot webhook** — `POST /payments/webhook/:flowId/:provider` (`razorpay` | `stripe`). The raw body is
+  verified with *that bot's* secret (Razorpay HMAC-SHA256; Stripe signed timestamp, 5-minute tolerance),
+  lookups are scoped to the bot, events are idempotent (`payment_events`), the paid amount/currency must
+  match the link, and a payment moves `pending → paid|failed|expired|cancelled` exactly once.
+- **Builder panel** — select the block → *Payment settings*: provider, keys, copyable webhook URL, a
+  step-by-step guide, and **Test connection** (creates a real ₹1 link; pay it and the panel confirms the
+  webhook arrived).
+- **Simulator** — fake test link with *Simulate paid / failed* buttons; no gateway needed.
+- **Variables** — sets `{payment_status}` (`pending|paid|failed|cancelled`), `{payment_amount}`, `{payment_id}`.
+  The amount may be a `{variable}`.
+- **Resilience** — if a webhook is late, the customer's next message re-checks the gateway; typing `0` cancels.
+- **Razorpay** uses Payment Links (events `payment_link.paid|expired|cancelled`); **Stripe** uses hosted
+  Checkout Sessions (events `checkout.session.completed|async_payment_succeeded|async_payment_failed|expired`).
+- Exported bot code has no gateway connection, so there the block takes its *failed* port.
+
+Full guide: [/docs/payments](backend/docs.js) (served at `/docs/payments`).
+
 ## Connect AI clients with MCP
 
 FlowBot provides a remote MCP endpoint so compatible AI clients can create, inspect, edit and simulate bots using the model provider's own AI subscription — no OpenAI/Claude/Gemini API key needs to be entered into FlowBot for these tools.
@@ -236,6 +264,12 @@ signup/login, valid 30 days). A bot is only visible to the account that owns it.
 | `POST /green/webhook/:id` | **Live Green API webhook** (JSON in → replies sent via Green API REST) |
 | `POST /whapi/webhook/:id` | **Live Whapi.cloud webhook** (JSON in → replies sent via Whapi REST) |
 | `POST /whinta/webhook/:id` | **Live Whinta webhook** (JSON in → replies sent via Whinta REST) |
+| `POST /payments/webhook/:flowId/:provider` | **Payment gateway webhook** (`razorpay` \| `stripe`; raw body, signature-verified per bot, idempotent) |
+| `GET/PUT /api/flows/:id/payments/settings` | Read (masked) / save the bot's gateway keys (encrypted) |
+| `DELETE /api/flows/:id/payments/settings/:provider` | Remove saved keys for a provider |
+| `POST /api/flows/:id/payments/test` | **Test connection** — creates a real ₹1 link `{provider?, currency?}` |
+| `GET /api/flows/:id/payments/:pid` | Status of one payment of this bot |
+| `POST /api/flows/:id/payments/simulate` | Simulator only: resolve the pending test payment `{outcome: "paid"\|"failed"}` |
 
 ## Environment variables
 
@@ -249,6 +283,9 @@ All optional except `DATABASE_URL` in production. See `backend/.env.example`.
 | `GRAPH_API_BASE`, `GREEN_API_BASE`, `WHAPI_API_BASE`, `WHINTA_API_BASE`, `TWILIO_API_BASE` | Provider base-URL overrides (local mocks/tests) |
 | `FLOWBOT_ALLOW_PRIVATE_URLS` | Allow HTTP Request / AI blocks to call localhost and private ranges (blocked by default) |
 | `FLOW_CACHE_TTL_MS` | In-memory flow cache lifetime (default 30000, 10000 on Vercel) |
+| `PAYMENT_ENC_KEY` | **Required to save payment keys.** 32+ random chars or 64 hex (`openssl rand -hex 32`). Changing it invalidates saved keys |
+| `PUBLIC_BASE_URL` | Public https URL of the backend, used for payment webhook URLs / Stripe return page (falls back to `PUBLIC_URL`, `APP_URL`) |
+| `RAZORPAY_API_BASE`, `STRIPE_API_BASE` | Gateway base-URL overrides (local mocks/tests) |
 
 ## Project layout
 

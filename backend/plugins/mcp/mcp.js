@@ -6,6 +6,7 @@ const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/ser
 const { z } = require("zod");
 const store = require("../../store");
 const { handleMessage } = require("../../engine");
+const payments = require("../../payments");
 const knowledge = require("./knowledge");
 const blockCatalog = require("../../block-catalog");
 const { layout: layoutFlow, completeConnections } = require("../../assistant");
@@ -215,7 +216,7 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("simulate_bot", "Test a saved bot with an incoming message using FlowBot's deterministic engine. Simulation state is isolated per MCP user and bot; set reset=true to restart the test conversation. No real WhatsApp message is sent.", {
+  server.tool("simulate_bot", "Test a saved bot with an incoming message using FlowBot's deterministic engine. Simulation state is isolated per MCP user and bot; set reset=true to restart the test conversation. No real WhatsApp message is sent. Payment Gateway blocks run in preview mode here: no gateway is called; when the bot shows a payment link, send the message \"/paid\" to take the paid branch or \"/fail\" to take the failed branch (0 cancels).", {
     botId: z.string().min(1).max(64),
     message: z.string().max(3500),
     reset: z.boolean().optional(),
@@ -226,7 +227,7 @@ function buildServer(userId) {
       const key = "mcp|" + userId + "|" + botId;
       if (reset) await store.deleteChatSession(key);
       const session = (await store.getChatSession(key)) || { state: null, vars: {} };
-      const replies = await handleMessage(flow, message, session);
+      const replies = await handleMessage(flow, message, session, null, false, payments.previewHooks());
       await store.saveChatSession(key, botId, session);
       return result({ replies: cleanReplies(replies), variables: session.vars || {} });
     } catch (error) { return fail(error.message); }
@@ -313,6 +314,7 @@ function buildServer(userId) {
       "Goodbye ends the conversation; do not connect blocks after it.",
       "Do not leave intended branches dangling. Add a clear fallback or route to a menu/handoff.",
       "Keep AI keys empty in generated configs and tell the owner where to configure their own key.",
+      "payment_gateway: port 0 = paid, port 1 = failed/expired/cancelled; wire BOTH. Its config holds only amount/currency/messages — gateway keys and the webhook secret are saved by the owner in the builder's Payment settings for that bot (Razorpay or Stripe, their own account). Never put gateway keys in a block config. To test it with simulate_bot, send /paid or /fail at the payment link.",
       "Never claim a draft is live; create_bot and update_bot do not activate it."
     ],
     recommendedProcess: [

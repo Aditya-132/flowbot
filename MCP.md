@@ -41,6 +41,11 @@ OAuth tokens are stored as SHA-256 hashes. Access tokens expire after one hour; 
 
 The tools never return provider credentials. Creating or editing a draft does not activate it, send WhatsApp messages, or change provider settings.
 
+### Payments through MCP
+
+Clients can build collect-payment flows with the `payment_gateway` block (`amount`, `currency`, `description`, `message`, `paidMessage`, `failedMessage`, `waitMessage`, `expiryMinutes`): **port 0 = paid, port 1 = failed** — wire both. The block config never contains gateway keys; the bot owner connects their own Razorpay/Stripe account in the builder's *Payment settings* (see `/docs/payments`, discoverable with `search_flowbot_docs`). In `simulate_bot` no gateway is called: when the bot shows the payment link, send `/paid` or `/fail` to test each branch (`0` cancels). MCP cannot read or write payment keys.
+
+
 ## Legacy manual token flow
 
 Existing integrations can continue using the dedicated `fbm_` token:
