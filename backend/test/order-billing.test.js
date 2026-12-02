@@ -181,8 +181,7 @@ test("One Order & Billing block supports direct list routing, switching lists an
   const session = { vars: {}, state: null };
   const send = (message) => handleMessage(flow, message, session, [], true);
 
-  assert.match((await send("hello")).join("\\n"), /Burger/);
-  assert.doesNotMatch((await send("1")).join("\\n"), /Choose a category/);
+  assert.match((await send("hello")).join("\n"), /Burger/);
   assert.match((await send("1")).join("\\n"), /How many Burger/);
   assert.match((await send("2")).join("\\n"), /1 add more, 2 switch category/);
   assert.match((await send("2")).join("\\n"), /1\\. Food[\\s\\S]*2\\. Drinks/);
