@@ -8,7 +8,7 @@ const starterPrompts = [
 ];
 
 export default function SidekickWidget() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([
     { role: "assistant", content: "Hey! I'm FlowBot Sidekick. I know FlowBot's blocks, docs and workflows. What are you building today?" },
@@ -71,7 +71,7 @@ export default function SidekickWidget() {
               <div style={styles.subtitle}><span style={styles.onlineDot} /> AI workflow assistant</div>
             </div>
             <button type="button" onClick={() => setMessages([{ role: "assistant", content: "Chat cleared. What can I help you build?" }])} style={styles.headerButton} title="New chat" aria-label="New chat">↻</button>
-            <button type="button" onClick={() => setOpen(false)} style={styles.headerButton} title="Close" aria-label="Close Sidekick">×</button>
+            <button type="button" onClick={() => setOpen(false)} style={styles.headerButton} title="Minimize" aria-label="Minimize Sidekick">−</button>
           </header>
 
           <div style={styles.messages}>
@@ -111,9 +111,11 @@ export default function SidekickWidget() {
           <div style={styles.footer}>Sidekick can create drafts and test workflows. It won't activate bots or send live messages.</div>
         </section>
       )}
-      <button type="button" onClick={() => setOpen((value) => !value)} style={styles.launcher} aria-label={open ? "Close Sidekick" : "Open FlowBot Sidekick"} title="Ask FlowBot Sidekick">
-        {open ? "×" : <><span style={{ fontSize: 20 }}>✦</span><span>Ask Sidekick</span></>}
-      </button>
+      {!open && (
+        <button type="button" onClick={() => setOpen(true)} style={styles.launcher} aria-label="Open FlowBot Sidekick" title="Ask FlowBot Sidekick">
+          <span style={{ fontSize: 20 }}>✦</span><span>Ask Sidekick</span>
+        </button>
+      )}
     </>
   );
 }
