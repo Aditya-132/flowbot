@@ -46,6 +46,7 @@ const NODE_META = {
   save_note: ["Save Note", "#d8b4fe"],
   http_request: ["HTTP Request / API", "#0ea5e9"],
   ai_reply: ["AI Reply", "#a855f7"],
+  payment_gateway: ["Payment Gateway", "#22c55e"],
   payment_link: ["Payment Link", "#4ade80"],
   return_policy: ["Return Policy", "#fca5a5"],
   shipping_info: ["Shipping Info", "#7dd3fc"],
