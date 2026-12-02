@@ -122,7 +122,7 @@ export default function SidekickWidget() {
             <button type="submit" disabled={!input.trim() || busy} style={{ ...styles.send, opacity: !input.trim() || busy ? 0.5 : 1 }} aria-label="Send message">↑</button>
           </form>
           <div style={styles.footer}>Sidekick can create drafts and test workflows. It won't activate bots or send live messages.</div>
-
+        </section>
       )}
       <button type="button" onClick={() => setOpen((value) => !value)} style={styles.launcher} aria-label={open ? "Close Sidekick" : "Open FlowBot Sidekick"} title="Ask FlowBot Sidekick">
         {open ? "×" : <><span style={{ fontSize: 20 }}>✦</span><span>Ask Sidekick</span></>}
