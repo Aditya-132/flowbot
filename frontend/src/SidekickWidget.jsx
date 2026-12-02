@@ -8,7 +8,6 @@ const starterPrompts = [
 ];
 
 export default function SidekickWidget() {
-  const [authenticated, setAuthenticated] = useState(() => !!getToken());
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([
@@ -18,16 +17,6 @@ export default function SidekickWidget() {
   const [error, setError] = useState("");
   const endRef = useRef(null);
   const inputRef = useRef(null);
-
-  useEffect(() => {
-    const sync = () => setAuthenticated(!!getToken());
-    window.addEventListener("flowbot-auth-change", sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("flowbot-auth-change", sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -70,8 +59,6 @@ export default function SidekickWidget() {
       setBusy(false);
     }
   }
-
-  if (!authenticated) return null;
 
   return (
     <>
