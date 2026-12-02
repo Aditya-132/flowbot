@@ -137,7 +137,7 @@ const styles = {
     display: "flex", alignItems: "center", gap: 9,
     padding: "13px 18px", border: 0, borderRadius: 999,
     background: "linear-gradient(135deg,#0f9f6e,#087f70)", color: "#fff",
-    font: "700 13px inherit", cursor: "pointer",
+    fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", fontSize: 13, fontWeight: 700, cursor: "pointer",
     boxShadow: "0 10px 30px rgba(8,127,112,.32)",
   },
   panel: {
@@ -168,7 +168,7 @@ const styles = {
   prompts: { display: "flex", flexDirection: "column", gap: 7, marginTop: 5 },
   prompt: { textAlign: "left", padding: "9px 11px", borderRadius: 10, border: "1px solid #cfe6dc", background: "#fff", color: "#087f70", fontSize: 11.5, cursor: "pointer" },
   composer: { display: "flex", alignItems: "flex-end", gap: 8, padding: 11, borderTop: "1px solid #e5eee9", background: "#fff" },
-  input: { flex: 1, minWidth: 0, resize: "none", border: "1px solid #dce7e1", borderRadius: 11, padding: "10px 12px", outline: "none", font: "12.5px inherit", lineHeight: 1.45, maxHeight: 100, color: "#0f172a" },
+  input: { flex: 1, minWidth: 0, resize: "none", border: "1px solid #dce7e1", borderRadius: 11, padding: "10px 12px", outline: "none", fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", fontSize: 12.5, lineHeight: 1.45, maxHeight: 100, color: "#0f172a" },
   send: { width: 38, height: 38, flex: "none", border: 0, borderRadius: 11, background: "#0f9f6e", color: "#fff", fontSize: 21, cursor: "pointer" },
   footer: { padding: "7px 12px", borderTop: "1px solid #eef2f0", color: "#87948e", fontSize: 9.5, lineHeight: 1.4, textAlign: "center" },
 };
