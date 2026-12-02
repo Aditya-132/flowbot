@@ -173,6 +173,7 @@ const NAV = `
   <a href="/whatsapp-bot-for-restaurants">Use cases</a>
   <a href="/how-to-make-a-whatsapp-bot">Guide</a>
   <a href="/docs">Docs</a>
+  <a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Help</a>
   <a class="cta" href="/app">Open the builder</a>
 </nav>`;
 
