@@ -462,6 +462,9 @@ const GUIDE = {
 <h2>Step 3 — Test in the live simulator</h2>
 <p>Click the simulator and chat with your bot exactly as a customer would. Menus, branches, variables and API calls behave identically to production, so you can fix wording and logic before anyone real talks to the bot.</p>
 
+<h2>Need help while building? Ask Sidekick</h2>
+<p>If you're unsure which block to use, how to configure a WhatsApp provider, or why a flow isn't behaving as expected, open <strong>Sidekick</strong> from the corner of FlowBot and ask in plain language. Sidekick is FlowBot's in-app guide that helps you understand features, follow setup steps and troubleshoot common issues while you build.</p>
+
 <h2>Step 4 — Connect a WhatsApp provider</h2>
 <p>To put the bot on a real number, open the bot's activation panel and pick a provider:</p>
 <ol class="steps">
