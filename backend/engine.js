@@ -533,6 +533,30 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           return;
         }
 
+        case "order_billing": {
+          const products = (Array.isArray(c.items) ? c.items : []).slice(0, 30).map((item) => ({
+            name: interp(item.name || "Item", session.vars),
+            price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\\d.-]/g, "")),
+          })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
+          if (!products.length) {
+            out.push("This order menu has no valid products. Add at least one product with a valid price in the block settings.");
+            cur = next(cur.id, 0);
+            break;
+          }
+          session.orderBilling = { node: cur.id, products, lines: [], total: 0, pending: null };
+          session.vars.total = 0;
+          session.vars.item_list = "";
+          session.vars.bill = "";
+          const symbol = c.currency || "₹";
+          out.push([
+            interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
+            ...products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+            "Reply with the item number.",
+          ].join("\\n"));
+          session.state = `order|${cur.id}|select`;
+          return;
+        }
+
         case "payment_link":
           out.push(`${interp(c.message || "Payment link:", session.vars)}\n${interp(c.url, session.vars)}`);
           cur = next(cur.id, 0);
@@ -732,6 +756,91 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     await runFrom(start);
     return out;
+  }
+
+  // Order & Billing is a stateful mini-cart. Its cart survives each customer reply.
+  if (session.state && session.state.startsWith("order|")) {
+    const [, nodeId, stage] = session.state.split("|");
+    const node = byId[nodeId];
+    const order = session.orderBilling;
+    if (!node || !order || order.node !== nodeId) {
+      session.state = null;
+      delete session.orderBilling;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    const c = node.config || {};
+    const symbol = c.currency || "₹";
+    const showProducts = () => [
+      interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
+      ...order.products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+      "Reply with the item number.",
+    ].join("\\n");
+
+    if (stage === "select") {
+      const match = t.match(/^\\s*(\\d+)\\s*[.)]?\\s*$/);
+      const index = match ? Number(match[1]) - 1 : -1;
+      if (index < 0 || index >= order.products.length) {
+        out.push(`Please choose a valid item number from 1 to ${order.products.length}.\\n\\n${showProducts()}`);
+        return out;
+      }
+      order.pending = order.products[index];
+      session.state = `order|${nodeId}|quantity`;
+      out.push(interp(c.quantityPrompt || "How many {item_name} would you like?", {
+        ...session.vars, item_name: order.pending.name, item_price: order.pending.price,
+      }));
+      return out;
+    }
+
+    if (stage === "quantity") {
+      if (!/^\\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
+        out.push("Please enter a valid quantity from 1 to 999.");
+        return out;
+      }
+      const quantity = Number(t);
+      const item = order.pending;
+      const subtotal = Math.round(item.price * quantity * 100) / 100;
+      order.lines.push({ name: item.name, price: item.price, quantity, subtotal });
+      order.total = Math.round((order.total + subtotal) * 100) / 100;
+      session.vars.total = order.total;
+      session.vars.item_list = order.lines.map((line, i) =>
+        `${i + 1}. ${line.name} × ${line.quantity} = ${symbol}${line.subtotal}`
+      ).join("\\n");
+      session.state = `order|${nodeId}|continue`;
+      out.push(interp(c.continuePrompt || "Would you like to add another item? Reply 1 for Yes or 2 to generate your bill.", session.vars));
+      return out;
+    }
+
+    if (stage === "continue") {
+      const answer = t.toLowerCase();
+      if (/^(1|yes|y|continue|add|add more|more)$/.test(answer)) {
+        session.state = `order|${nodeId}|select`;
+        out.push(showProducts());
+        return out;
+      }
+      if (/^(2|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
+        const lines = order.lines.map((line, i) =>
+          `${i + 1}. ${line.name} × ${line.quantity} — ${symbol}${line.subtotal}`
+        );
+        const money = Number.isInteger(order.total) ? String(order.total) : order.total.toFixed(2);
+        const bill = [
+          interp(c.billTitle || "🧾 Your order summary", session.vars),
+          ...lines,
+          "",
+          `Total: ${symbol}${money}`,
+        ].join("\\n");
+        session.vars.total = order.total;
+        session.vars.item_list = lines.join("\\n");
+        session.vars.bill = bill;
+        session.vars.items_count = order.lines.length;
+        session.orderBilling = null;
+        session.state = null;
+        out.push(bill);
+        await continueOrEnd(node, 0);
+        return out;
+      }
+      out.push("Please reply 1 to add more items or 2 to generate your bill.");
+      return out;
+    }
   }
 
   // paused inside a custom block: handle the answer to that step, then resume
