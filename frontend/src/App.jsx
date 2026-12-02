@@ -2473,6 +2473,9 @@ function Builder({ user, onAuthed, onLogout }) {
                 </>)}
 
                 {selNode.type === "order_billing" && (<>
+                  <Field label="Product selection prompt">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.prompt || ""} onChange={(e) => updateConfig(selNode.id, { prompt: e.target.value })} />
+                  </Field>
                   <Field label="Currency symbol">
                     <input style={S.input} value={selNode.config.currency || "₹"} onChange={(e) => updateConfig(selNode.id, { currency: e.target.value })} />
                   </Field>
