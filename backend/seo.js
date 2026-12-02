@@ -311,6 +311,7 @@ ${CTA_BAND}
 </main>
 ${page.exitIntent ? EXIT_CTA : ""}
 ${FOOTER}
+${page.path === "/" ? '<div id="flowbot-sidekick-root"></div><script src="/sidekick-widget.js" defer></script>' : ""}
 </body>
 </html>`;
 }
