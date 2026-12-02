@@ -205,6 +205,44 @@ async function init() {
   await pool.query(`CREATE INDEX IF NOT EXISTS bot_variables_bot_updated ON bot_variables (bot_id, updated_at DESC);`);
   // unguessable key for the login-gated, read-only link to a bot's data table (NULL = sharing off)
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS data_share_key TEXT UNIQUE;`);
+
+  // Bring-your-own-gateway payments. flows.payments holds the owner's gateway settings
+  // (secrets AES-GCM encrypted, see payments.js); `payments` is one row per payment link;
+  // `payment_events` makes gateway webhook retries idempotent.
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS payments JSONB;`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payments (
+      id           TEXT PRIMARY KEY,
+      bot_id       TEXT NOT NULL,
+      session_key  TEXT,
+      contact      TEXT,
+      channel      TEXT NOT NULL DEFAULT '',
+      node_id      TEXT,
+      provider     TEXT NOT NULL,
+      provider_ref TEXT,
+      amount       BIGINT NOT NULL,
+      currency     TEXT NOT NULL,
+      description  TEXT NOT NULL DEFAULT '',
+      url          TEXT,
+      status       TEXT NOT NULL DEFAULT 'pending',
+      is_test      BOOLEAN NOT NULL DEFAULT false,
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      paid_at      TIMESTAMPTZ,
+      expires_at   TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS payments_ref ON payments (bot_id, provider, provider_ref) WHERE provider_ref IS NOT NULL;`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS payments_bot_created ON payments (bot_id, created_at DESC);`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payment_events (
+      bot_id     TEXT NOT NULL,
+      provider   TEXT NOT NULL,
+      event_id   TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (bot_id, provider, event_id)
+    );
+  `);
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -232,6 +270,7 @@ const rowToFlow = (r) =>
     green: r.green,
     whapi: r.whapi,
     whinta: r.whinta,
+    payments: r.payments,
     provider: r.provider,
     active: r.active,
     userId: r.user_id,
@@ -338,6 +377,8 @@ module.exports = {
     await pool.query(`DELETE FROM chat_sessions WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM bot_events WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM bot_variables WHERE bot_id = $1`, [id]);
+    await pool.query(`DELETE FROM payments WHERE bot_id = $1`, [id]);
+    await pool.query(`DELETE FROM payment_events WHERE bot_id = $1`, [id]);
   },
 
   /* ---------- public exposure (widget embed + share page) ---------- */
@@ -747,5 +788,77 @@ module.exports = {
 
   removeBlock: async (id, userId) => {
     await pool.query(`DELETE FROM custom_blocks WHERE id = $1 AND user_id = $2`, [id, userId]);
+  },
+
+  /* ---------- payments (bring-your-own gateway) ---------- */
+  // Settings are written on their own (upsert() never touches them), so saving the flowchart can't wipe keys.
+  setPayments: async (id, payments) => {
+    await pool.query(`UPDATE flows SET payments = $2 WHERE id = $1`, [id, payments ? JSON.stringify(payments) : null]);
+    dropFlow(id);
+  },
+
+  createPayment: async (p) => {
+    await pool.query(
+      `INSERT INTO payments (id, bot_id, session_key, contact, channel, node_id, provider, provider_ref,
+                             amount, currency, description, url, is_test, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [p.id, p.botId, p.sessionKey, p.contact, p.channel || "", p.nodeId, p.provider, p.providerRef,
+       p.amount, p.currency, p.description || "", p.url, !!p.isTest, p.expiresAt || null]
+    );
+  },
+
+  // Every payment read is scoped by bot_id — one bot can never reach another bot's payments.
+  getPayment: async (botId, id) => {
+    const { rows } = await pool.query(`SELECT * FROM payments WHERE bot_id = $1 AND id = $2`, [botId, String(id || "")]);
+    return rows[0] || null;
+  },
+
+  getPaymentByRef: async (botId, provider, ref) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM payments WHERE bot_id = $1 AND provider = $2 AND provider_ref = $3`,
+      [botId, provider, String(ref || "")]
+    );
+    return rows[0] || null;
+  },
+
+  // pending → paid|failed|expired|cancelled, exactly once. Returns the row, or null if it already left "pending".
+  transitionPayment: async (botId, id, status) => {
+    const { rows } = await pool.query(
+      `UPDATE payments SET status = $3::text, updated_at = now(), paid_at = CASE WHEN $3::text = 'paid' THEN now() ELSE paid_at END
+       WHERE bot_id = $1 AND id = $2 AND status = 'pending' RETURNING *`,
+      [botId, String(id || ""), status]
+    );
+    return rows[0] || null;
+  },
+
+  // true the first time an event id is seen, false for gateway retries
+  markPaymentEvent: async (botId, provider, eventId) => {
+    const { rowCount } = await pool.query(
+      `INSERT INTO payment_events (bot_id, provider, event_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [botId, provider, String(eventId).slice(0, 200)]
+    );
+    return rowCount === 1;
+  },
+
+  unmarkPaymentEvent: async (botId, provider, eventId) => {
+    await pool.query(`DELETE FROM payment_events WHERE bot_id = $1 AND provider = $2 AND event_id = $3`, [botId, provider, String(eventId).slice(0, 200)]);
+  },
+
+  latestPendingPayment: async (botId, sessionKey, provider) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM payments WHERE bot_id = $1 AND session_key = $2 AND provider = $3 AND status = 'pending'
+       ORDER BY created_at DESC LIMIT 1`,
+      [botId, sessionKey, provider]
+    );
+    return rows[0] || null;
+  },
+
+  listPayments: async (botId, limit = 20) => {
+    const { rows } = await pool.query(
+      `SELECT id, provider, amount, currency, status, contact, is_test, created_at, paid_at
+       FROM payments WHERE bot_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      [botId, limit]
+    );
+    return rows;
   },
 };
