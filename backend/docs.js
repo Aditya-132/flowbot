@@ -88,8 +88,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 48 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 48 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "Block Reference (All 51 Blocks) — FlowBot Docs",
+    desc: "Complete reference for FlowBot's 51 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -141,6 +141,13 @@ const DOCS = [
 <tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
 <tr><td><b>Appointment Booking</b></td><td>Asks for a date/time and saves it.</td><td>1 port · sets <code>{appointmentTime}</code></td></tr>
 <tr><td><b>Booking Confirm</b></td><td>Sends a confirmation message — typically references <code>{appointmentTime}</code> and <code>{name}</code>.</td><td>1 port</td></tr>
+</table></div>
+
+<h2>Variables &amp; calculations</h2>
+<div class="tablewrap"><table>
+<tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
+<tr><td><b>Global Variables</b></td><td>Define multiple named values in one block. Each value has a type: <code>alphabet</code> (text, the default) or <code>integer</code> (whole number). Values are available to later blocks in the same customer's conversation.</td><td>1 port · sets each configured variable</td></tr>
+<tr><td><b>Math Operations</b></td><td>Add, subtract or multiply two numbers. Inputs can be literal numbers or variables such as <code>{price}</code> and <code>{quantity}</code>; save the answer under a variable name.</td><td>1 port · sets your result variable</td></tr>
 </table></div>
 
 <h2>Routing &amp; logic</h2>
