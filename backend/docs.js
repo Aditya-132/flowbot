@@ -88,8 +88,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 47 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 47 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "Block Reference (All 48 Blocks) — FlowBot Docs",
+    desc: "Complete reference for FlowBot's 48 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -124,6 +124,7 @@ const DOCS = [
 <tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
 <tr><td><b>Product Card</b></td><td>Sends one product: name, price, description, link.</td><td>1 port</td></tr>
 <tr><td><b>Mini Catalog</b></td><td>Sends a numbered list of products with prices.</td><td>1 port</td></tr>
+<tr><td><b>Order &amp; Billing</b></td><td>Configure up to 30 products. Customers select an item number, enter a quantity, and choose whether to add more or generate the final itemised bill.</td><td>1 port · sets <code>{total}</code>, <code>{item_list}</code>, <code>{bill}</code>, <code>{items_count}</code></td></tr>
 <tr><td><b>Product Search</b></td><td>Asks what the customer wants, matches keywords against your product list, replies with the hit.</td><td>port 0 found · port 1 not found</td></tr>
 <tr><td><b>Order Status</b></td><td>Asks for the order ID and acknowledges — pair with HTTP Request for live status.</td><td>1 port · sets <code>{orderId}</code></td></tr>
 <tr><td><b>Tracking Link</b></td><td>Asks for a tracking ID and replies with your base URL + the ID.</td><td>1 port · sets <code>{trackingId}</code></td></tr>
