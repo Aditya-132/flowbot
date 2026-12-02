@@ -534,32 +534,56 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         }
 
         case "order_billing": {
-          const products = (Array.isArray(c.items) ? c.items : []).slice(0, 100).map((item) => ({
-            name: interp(item.name || "Item", session.vars),
-            price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
-          })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
-          if (!products.length) {
-            out.push("This order menu has no valid products. Add at least one product with a valid price in the block settings.");
+          const configuredLists = Array.isArray(c.lists) && c.lists.length
+            ? c.lists
+            : [{ id: "default", name: c.listName || "Items", items: c.items || [] }];
+          const lists = configuredLists.map((list, index) => ({
+            id: String(list.id || `list_${index + 1}`),
+            name: String(interp(list.name || `List ${index + 1}`, session.vars)),
+            items: (Array.isArray(list.items) ? list.items : []).slice(0, 100).map((item) => ({
+              name: interp(item.name || "Item", session.vars),
+              price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
+            })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0),
+          })).filter((list) => list.items.length);
+          if (!lists.length) {
+            out.push("This order menu has no valid products. Add at least one list with valid product prices in the block settings.");
             cur = next(cur.id, 0);
             break;
           }
           const cart = session.orderBilling || { lines: [], total: 0 };
           cart.node = cur.id;
-          cart.products = products;
-          cart.pending = null;
+          cart.lists = lists;
           cart.currency = cart.currency || c.currency || "₹";
+          cart.pending = null;
+          const routeField = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(String(c.entryListVariable || "order_list"))
+            ? String(c.entryListVariable || "order_list") : "order_list";
+          const requestedList = String(session.vars[routeField] ?? "").trim().toLowerCase();
+          delete session.vars[routeField];
+          const routedIndex = lists.findIndex((list) =>
+            list.id.toLowerCase() === requestedList || list.name.trim().toLowerCase() === requestedList);
+          cart.listIndex = routedIndex >= 0 ? routedIndex : 0;
           session.orderBilling = cart;
           session.vars.total = cart.total;
           session.vars.item_list = cart.lines.map((line, i) =>
             `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} = ${line.currency || cart.currency}${line.subtotal}`
           ).join("\n");
-          const symbol = c.currency || "₹";
-          out.push([
-            interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
-            ...products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+          const showLists = () => [
+            "📂 Choose a category:",
+            ...lists.map((list, i) => `${i + 1}. ${list.name}`),
+            "Reply with the category number.",
+          ].join("\n");
+          const showProducts = () => [
+            interp(c.prompt || `🛍️ ${lists[cart.listIndex].name} — choose an item:`, session.vars),
+            ...lists[cart.listIndex].items.map((item, i) => `${i + 1}. ${item.name} — ${cart.currency}${item.price}`),
             "Reply with the item number.",
-          ].join("\n"));
-          session.state = `order|${cur.id}|select`;
+          ].join("\n");
+          if (lists.length > 1 && routedIndex < 0) {
+            out.push(showLists());
+            session.state = `order|${cur.id}|list_select`;
+          } else {
+            out.push(showProducts());
+            session.state = `order|${cur.id}|select`;
+          }
           return;
         }
 
@@ -804,7 +828,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     return out;
   }
 
-  // Order & Billing is a stateful mini-cart. Its cart survives each customer reply.
+  // Order & Billing keeps one cart while the customer moves between its lists.
   if (session.state && session.state.startsWith("order|")) {
     const [, nodeId, stage] = session.state.split("|");
     const node = byId[nodeId];
@@ -815,21 +839,63 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     const c = node.config || {};
-    const symbol = c.currency || "₹";
+    const symbol = order.currency || c.currency || "₹";
+    const lists = Array.isArray(order.lists) && order.lists.length
+      ? order.lists
+      : [{ id: "legacy", name: c.listName || "Items", items: order.products || [] }];
+    const activeList = () => lists[Math.max(0, Math.min(order.listIndex || 0, lists.length - 1))];
+    const showLists = () => [
+      "📂 Choose a category:",
+      ...lists.map((list, i) => `${i + 1}. ${list.name}`),
+      "Reply with the category number.",
+    ].join("\n");
     const showProducts = () => [
-      interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
-      ...order.products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+      interp(c.prompt || `🛍️ ${activeList().name} — choose an item:`, session.vars),
+      ...activeList().items.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
       "Reply with the item number.",
     ].join("\n");
+    const finishOrder = async () => {
+      const lines = order.lines.map((line, i) =>
+        `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} — ${line.currency || symbol}${line.subtotal}`
+      );
+      const money = Number.isInteger(order.total) ? String(order.total) : order.total.toFixed(2);
+      const bill = [
+        interp(c.billTitle || "🧾 Your order summary", session.vars),
+        ...lines,
+        "",
+        `Total: ${symbol}${money}`,
+      ].join("\n");
+      session.vars.total = order.total;
+      session.vars.item_list = lines.join("\n");
+      session.vars.bill = bill;
+      session.vars.items_count = order.lines.length;
+      session.orderBilling = null;
+      session.state = null;
+      out.push(bill);
+      await continueOrEnd(node, 0);
+    };
+
+    if (stage === "list_select") {
+      const choice = t.match(/^\s*(\d+)\s*[.)]?\s*$/);
+      const index = choice ? Number(choice[1]) - 1 : lists.findIndex((list) => list.name.toLowerCase() === t.toLowerCase());
+      if (index < 0 || index >= lists.length) {
+        out.push(`Please choose a valid category number from 1 to ${lists.length}.\n\n${showLists()}`);
+        return out;
+      }
+      order.listIndex = index;
+      session.state = `order|${nodeId}|select`;
+      out.push(showProducts());
+      return out;
+    }
 
     if (stage === "select") {
       const match = t.match(/^\s*(\d+)\s*[.)]?\s*$/);
       const index = match ? Number(match[1]) - 1 : -1;
-      if (index < 0 || index >= order.products.length) {
-        out.push(`Please choose a valid item number from 1 to ${order.products.length}.\n\n${showProducts()}`);
+      if (index < 0 || index >= activeList().items.length) {
+        out.push(`Please choose a valid item number from 1 to ${activeList().items.length}.\n\n${showProducts()}`);
         return out;
       }
-      order.pending = order.products[index];
+      order.pending = activeList().items[index];
       session.state = `order|${nodeId}|quantity`;
       out.push(interp(c.quantityPrompt || "How many {item_name} would you like?", {
         ...session.vars, item_name: order.pending.name, item_price: order.pending.price,
@@ -846,20 +912,16 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const item = order.pending;
       const subtotal = Math.round(item.price * quantity * 100) / 100;
       order.lines.push({
-        name: item.name,
-        category: String(c.listName || "").trim(),
-        currency: symbol,
-        price: item.price,
-        quantity,
-        subtotal,
+        name: item.name, category: activeList().name, currency: symbol,
+        price: item.price, quantity, subtotal,
       });
       order.total = Math.round((order.total + subtotal) * 100) / 100;
       session.vars.total = order.total;
       session.vars.item_list = order.lines.map((line, i) =>
-        `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} = ${line.currency || symbol}${line.subtotal}`
+        `${i + 1}. ${line.category} — ${line.name} × ${line.quantity} = ${symbol}${line.subtotal}`
       ).join("\n");
       session.state = `order|${nodeId}|continue`;
-      out.push(interp(c.continuePrompt || "Would you like to add another item? Reply 1 for Yes or 2 to generate your bill.", session.vars));
+      out.push(interp(c.continuePrompt || "Reply 1 to add more from this list, 2 to switch category, or 3 to generate your bill.", session.vars));
       return out;
     }
 
@@ -870,33 +932,18 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         out.push(showProducts());
         return out;
       }
-      if (/^(2|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
-        const following = next(node.id, 0);
-        if (following?.type === "order_billing") {
-          await runFrom(following);
-          return out;
-        }
-        const lines = order.lines.map((line, i) =>
-          `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} — ${line.currency || symbol}${line.subtotal}`
-        );
-        const money = Number.isInteger(order.total) ? String(order.total) : order.total.toFixed(2);
-        const bill = [
-          interp(c.billTitle || "🧾 Your order summary", session.vars),
-          ...lines,
-          "",
-          `Total: ${order.currency || symbol}${money}`,
-        ].join("\n");
-        session.vars.total = order.total;
-        session.vars.item_list = lines.join("\n");
-        session.vars.bill = bill;
-        session.vars.items_count = order.lines.length;
-        session.orderBilling = null;
-        session.state = null;
-        out.push(bill);
-        await continueOrEnd(node, 0);
+      if (lists.length > 1 && /^(2|switch|category|list|change)$/.test(answer)) {
+        session.state = `order|${nodeId}|list_select`;
+        out.push(showLists());
         return out;
       }
-      out.push("Please reply 1 to add more items or 2 to continue to the next list / final bill.");
+      if (/^(2|3|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
+        await finishOrder();
+        return out;
+      }
+      out.push(lists.length > 1
+        ? "Reply 1 to add more from this list, 2 to switch category, or 3 to generate your bill."
+        : "Reply 1 to add more items or 2 to generate your bill.");
       return out;
     }
   }
