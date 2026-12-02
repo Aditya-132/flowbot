@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:sidekick": "vite build --config vite.sidekick.config.js",
     "preview": "vite preview"
   },
   "dependencies": {
