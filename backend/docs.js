@@ -437,7 +437,6 @@ const DOCS = [
   <li>Use <strong>Deactivate</strong> in FlowBot to pause the bot. The flow and saved provider settings remain available.</li>
   <li>Edits you save to the flow take effect on the next incoming message.</li>
 </ul>`,
-,
   },
 
   {
