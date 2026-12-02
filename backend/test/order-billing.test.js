@@ -48,3 +48,52 @@ test("Order & Billing collects multiple products and generates an itemised total
   assert.match(session.vars.bill, /Total: ₹950/);
   assert.equal(session.vars.total, 950);
 });
+
+test("Global Variables stores alphabet text by default and validates integer values", async () => {
+  const flow = {
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "vars", type: "global_variables", config: { variables: [
+        { name: "customer_name", value: "Asha" },
+        { name: "quantity", type: "integer", value: 4 },
+        { name: "invalid_integer", type: "integer", value: "4.5" },
+      ] } },
+      { id: "done", type: "text", config: { message: "{customer_name} ordered {quantity}" } },
+    ],
+    edges: [
+      { from: "welcome", fromPort: 0, to: "vars" },
+      { from: "vars", fromPort: 0, to: "done" },
+    ],
+  };
+  const session = { vars: {}, state: null };
+  const reply = (await handleMessage(flow, "hello", session, [], true)).join("\n");
+  assert.match(reply, /Asha ordered 4/);
+  assert.equal(session.vars.customer_name, "Asha");
+  assert.equal(session.vars.quantity, 4);
+  assert.equal(session.vars.invalid_integer, undefined);
+});
+
+test("Math Operations supports addition, subtraction, multiplication and variable operands", async () => {
+  for (const [operation, expected] of [["addition", 15], ["subtraction", 5], ["multiplication", 50]]) {
+    const flow = {
+      nodes: [
+        { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+        { id: "vars", type: "global_variables", config: { variables: [
+          { name: "price", type: "integer", value: 10 },
+          { name: "qty", type: "integer", value: 5 },
+        ] } },
+        { id: "math", type: "math_operations", config: { operation, left: "{price}", right: "{qty}", saveAs: "computed", message: "Computed {computed}" } },
+        { id: "done", type: "text", config: { message: "Final {computed}" } },
+      ],
+      edges: [
+        { from: "welcome", fromPort: 0, to: "vars" },
+        { from: "vars", fromPort: 0, to: "math" },
+        { from: "math", fromPort: 0, to: "done" },
+      ],
+    };
+    const session = { vars: {}, state: null };
+    const reply = (await handleMessage(flow, "hello", session, [], true)).join("\n");
+    assert.equal(session.vars.computed, expected);
+    assert.match(reply, new RegExp("Final " + expected));
+  }
+});
