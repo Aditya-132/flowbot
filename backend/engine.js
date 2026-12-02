@@ -536,7 +536,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         case "order_billing": {
           const products = (Array.isArray(c.items) ? c.items : []).slice(0, 30).map((item) => ({
             name: interp(item.name || "Item", session.vars),
-            price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\\d.-]/g, "")),
+            price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
           })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
           if (!products.length) {
             out.push("This order menu has no valid products. Add at least one product with a valid price in the block settings.");
@@ -552,7 +552,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
             ...products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
             "Reply with the item number.",
-          ].join("\\n"));
+          ].join("\n"));
           session.state = `order|${cur.id}|select`;
           return;
         }
@@ -774,13 +774,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
       ...order.products.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
       "Reply with the item number.",
-    ].join("\\n");
+    ].join("\n");
 
     if (stage === "select") {
-      const match = t.match(/^\\s*(\\d+)\\s*[.)]?\\s*$/);
+      const match = t.match(/^\s*(\d+)\s*[.)]?\s*$/);
       const index = match ? Number(match[1]) - 1 : -1;
       if (index < 0 || index >= order.products.length) {
-        out.push(`Please choose a valid item number from 1 to ${order.products.length}.\\n\\n${showProducts()}`);
+        out.push(`Please choose a valid item number from 1 to ${order.products.length}.\n\n${showProducts()}`);
         return out;
       }
       order.pending = order.products[index];
@@ -792,7 +792,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
 
     if (stage === "quantity") {
-      if (!/^\\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
+      if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
         out.push("Please enter a valid quantity from 1 to 999.");
         return out;
       }
@@ -804,7 +804,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       session.vars.total = order.total;
       session.vars.item_list = order.lines.map((line, i) =>
         `${i + 1}. ${line.name} × ${line.quantity} = ${symbol}${line.subtotal}`
-      ).join("\\n");
+      ).join("\n");
       session.state = `order|${nodeId}|continue`;
       out.push(interp(c.continuePrompt || "Would you like to add another item? Reply 1 for Yes or 2 to generate your bill.", session.vars));
       return out;
@@ -827,9 +827,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           ...lines,
           "",
           `Total: ${symbol}${money}`,
-        ].join("\\n");
+        ].join("\n");
         session.vars.total = order.total;
-        session.vars.item_list = lines.join("\\n");
+        session.vars.item_list = lines.join("\n");
         session.vars.bill = bill;
         session.vars.items_count = order.lines.length;
         session.orderBilling = null;
