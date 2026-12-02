@@ -19,7 +19,7 @@ const DOCS = [
     slug: "",
     navLabel: "Overview",
     title: "FlowBot Docs — Build, Test & Launch WhatsApp Bots",
-    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on four providers, website widget, code export.",
+    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on five providers, website widget, code export.",
     h1: "FlowBot documentation",
     body: `
 <p class="lead">Everything you need to go from a blank canvas to a live bot. FlowBot bots are <strong>deterministic flowcharts</strong>: blocks are steps in the conversation, wires decide what happens next, and the same engine runs your bot everywhere — in the simulator, on WhatsApp, in the website widget, and inside exported code.</p>
