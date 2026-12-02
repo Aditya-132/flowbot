@@ -645,6 +645,46 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           break;
         }
 
+        case "global_variables": {
+          const entries = Array.isArray(c.variables) ? c.variables : [];
+          for (const entry of entries) {
+            const name = String(entry?.name || "").trim();
+            if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) continue;
+            const raw = interp(String(entry.value ?? ""), session.vars);
+            if (entry.type === "integer") {
+              const value = raw.trim();
+              if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) continue;
+              session.vars[name] = Number(value);
+            } else {
+              session.vars[name] = raw;
+            }
+          }
+          out.push(interp(c.message ?? "Variables saved.", session.vars));
+          cur = next(cur.id, 0);
+          break;
+        }
+
+        case "math_operations": {
+          const leftText = interp(String(c.left ?? "0"), session.vars).trim();
+          const rightText = interp(String(c.right ?? "0"), session.vars).trim();
+          const left = Number(leftText);
+          const right = Number(rightText);
+          if (!leftText || !rightText || !Number.isFinite(left) || !Number.isFinite(right)) {
+            out.push("Math operation needs two valid numbers. Check the values or variables in this block.");
+            cur = next(cur.id, 0);
+            break;
+          }
+          const operation = c.operation || "addition";
+          const result = operation === "subtraction" ? left - right
+            : operation === "multiplication" ? left * right
+            : left + right;
+          const field = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(String(c.saveAs || "")) ? c.saveAs : "result";
+          session.vars[field] = Number.isFinite(result) ? Number(result.toPrecision(12)) : result;
+          if (c.message !== "") out.push(interp(c.message ?? `Result: {${field}}`, session.vars));
+          cur = next(cur.id, 0);
+          break;
+        }
+
         case "set_variable":
           session.vars[c.field || "value"] = interp(c.value || "", session.vars);
           out.push(interp(c.message ?? "Saved.", session.vars));
