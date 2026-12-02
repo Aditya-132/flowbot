@@ -319,7 +319,7 @@ const NODE_TYPES = {
   },
   order_billing: {
     label: "Order & Billing", icon: "🧾", color: "#0D9488",
-    desc: "Show up to 100 products, collect item numbers and quantities, keep adding items, then send an itemised bill with {total}.",
+    desc: "Show up to 100 products per list. Connect multiple Order & Billing blocks in sequence to collect one shared cart and generate one combined bill with {total}.",
     defaults: () => ({
       prompt: "🛍️ Please choose an item by number:",
       quantityPrompt: "How many {item_name} would you like?",
@@ -2508,14 +2508,17 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="Quantity question">
                     <textarea style={S.textarea} rows={2} value={selNode.config.quantityPrompt || ""} onChange={(e) => updateConfig(selNode.id, { quantityPrompt: e.target.value })} />
                   </Field>
-                  <Field label="Add more / checkout question">
+                  <Field label="List / category name (optional)">
+                    <input style={S.input} value={selNode.config.listName || ""} placeholder="e.g. Food, Drinks, Desserts" onChange={(e) => updateConfig(selNode.id, { listName: e.target.value })} />
+                  </Field>
+                  <Field label="Add more / continue question">
                     <textarea style={S.textarea} rows={2} value={selNode.config.continuePrompt || ""} onChange={(e) => updateConfig(selNode.id, { continuePrompt: e.target.value })} />
                   </Field>
                   <Field label="Bill heading">
                     <input style={S.input} value={selNode.config.billTitle || ""} onChange={(e) => updateConfig(selNode.id, { billTitle: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
-                    The final amount is saved as {"{total}"}, item lines as {"{item_list}"}, and the full bill as {"{bill}"}.
+                    Connect multiple Order &amp; Billing blocks directly one after another. Each list adds to the same customer cart; the last connected list generates the combined bill. The final amount is saved as {"{total}"}, item lines as {"{item_list}"}, and the full bill as {"{bill}"}.
                   </div>
                 </>)}
 

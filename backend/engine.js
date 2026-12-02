@@ -543,10 +543,16 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             cur = next(cur.id, 0);
             break;
           }
-          session.orderBilling = { node: cur.id, products, lines: [], total: 0, pending: null };
-          session.vars.total = 0;
-          session.vars.item_list = "";
-          session.vars.bill = "";
+          const cart = session.orderBilling || { lines: [], total: 0 };
+          cart.node = cur.id;
+          cart.products = products;
+          cart.pending = null;
+          cart.currency = cart.currency || c.currency || "₹";
+          session.orderBilling = cart;
+          session.vars.total = cart.total;
+          session.vars.item_list = cart.lines.map((line, i) =>
+            `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} = ${line.currency || cart.currency}${line.subtotal}`
+          ).join("\n");
           const symbol = c.currency || "₹";
           out.push([
             interp(c.prompt || "🛍️ Please choose an item by number:", session.vars),
@@ -839,11 +845,18 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const quantity = Number(t);
       const item = order.pending;
       const subtotal = Math.round(item.price * quantity * 100) / 100;
-      order.lines.push({ name: item.name, price: item.price, quantity, subtotal });
+      order.lines.push({
+        name: item.name,
+        category: String(c.listName || "").trim(),
+        currency: symbol,
+        price: item.price,
+        quantity,
+        subtotal,
+      });
       order.total = Math.round((order.total + subtotal) * 100) / 100;
       session.vars.total = order.total;
       session.vars.item_list = order.lines.map((line, i) =>
-        `${i + 1}. ${line.name} × ${line.quantity} = ${symbol}${line.subtotal}`
+        `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} = ${line.currency || symbol}${line.subtotal}`
       ).join("\n");
       session.state = `order|${nodeId}|continue`;
       out.push(interp(c.continuePrompt || "Would you like to add another item? Reply 1 for Yes or 2 to generate your bill.", session.vars));
@@ -858,15 +871,20 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       if (/^(2|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
+        const following = next(node.id, 0);
+        if (following?.type === "order_billing") {
+          await runFrom(following);
+          return out;
+        }
         const lines = order.lines.map((line, i) =>
-          `${i + 1}. ${line.name} × ${line.quantity} — ${symbol}${line.subtotal}`
+          `${i + 1}. ${line.category ? line.category + " — " : ""}${line.name} × ${line.quantity} — ${line.currency || symbol}${line.subtotal}`
         );
         const money = Number.isInteger(order.total) ? String(order.total) : order.total.toFixed(2);
         const bill = [
           interp(c.billTitle || "🧾 Your order summary", session.vars),
           ...lines,
           "",
-          `Total: ${symbol}${money}`,
+          `Total: ${order.currency || symbol}${money}`,
         ].join("\n");
         session.vars.total = order.total;
         session.vars.item_list = lines.join("\n");
@@ -878,7 +896,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await continueOrEnd(node, 0);
         return out;
       }
-      out.push("Please reply 1 to add more items or 2 to generate your bill.");
+      out.push("Please reply 1 to add more items or 2 to continue to the next list / final bill.");
       return out;
     }
   }

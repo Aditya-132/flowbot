@@ -49,6 +49,62 @@ test("Order & Billing collects multiple products and generates an itemised total
   assert.equal(session.vars.total, 950);
 });
 
+
+test("Multiple connected Order & Billing blocks share one cart and generate one combined bill", async () => {
+  const flow = {
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      {
+        id: "food",
+        type: "order_billing",
+        config: {
+          listName: "Food",
+          continuePrompt: "Add food or continue?",
+          items: [{ name: "Pizza", price: 200 }, { name: "Burger", price: 100 }],
+        },
+      },
+      {
+        id: "drinks",
+        type: "order_billing",
+        config: {
+          listName: "Drinks",
+          continuePrompt: "Add drinks or finish?",
+          billTitle: "Combined bill",
+          items: [{ name: "Juice", price: 60 }, { name: "Coke", price: 40 }],
+        },
+      },
+      { id: "done", type: "text", config: { message: "Order total: {total}" } },
+    ],
+    edges: [
+      { from: "welcome", fromPort: 0, to: "food" },
+      { from: "food", fromPort: 0, to: "drinks" },
+      { from: "drinks", fromPort: 0, to: "done" },
+    ],
+  };
+  const session = { vars: {}, state: null };
+  const send = (message) => handleMessage(flow, message, session, [], true);
+
+  assert.match((await send("hello")).join("\n"), /Pizza/);
+  assert.match((await send("1")).join("\n"), /How many Pizza/);
+  await send("2");
+  assert.match((await send("2")).join("\n"), /Add food or continue/);
+  assert.match((await send("2")).join("\n"), /Juice/);
+  assert.match((await send("1")).join("\n"), /How many Juice/);
+  await send("3");
+  assert.match((await send("2")).join("\n"), /Add drinks or finish/);
+  const finalReply = (await send("2")).join("\n");
+
+  assert.match(finalReply, /Food — Pizza × 2/);
+  assert.match(finalReply, /Drinks — Juice × 3/);
+  assert.match(finalReply, /Total: ₹580/);
+  assert.equal(session.vars.total, 580);
+  assert.equal(session.vars.items_count, 2);
+  assert.match(session.vars.item_list, /Food — Pizza/);
+  assert.match(session.vars.item_list, /Drinks — Juice/);
+  assert.match(finalReply, /Order total: 580/);
+  assert.equal(session.orderBilling, null);
+});
+
 test("Global Variables stores alphabet text by default and validates integer values", async () => {
   const flow = {
     nodes: [
