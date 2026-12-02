@@ -34,7 +34,7 @@ ${blocks.map((block) => `
     <p><strong>How to configure:</strong> Set the relevant values in the right-side settings panel. Fields used by this block: ${block.configFields.length ? block.configFields.map(esc).join(", ") : "No configurable fields"}.</p>
     <p><strong>How it runs:</strong> When the conversation reaches this block, FlowBot reads its saved configuration, uses the current customer's session variables where applicable, performs the described action, and then follows the matching output connection. Interactive blocks wait for the customer's reply; message/action blocks continue after execution.</p>
     <p><strong>Connections:</strong> ${esc(portText[block.outputRule] || "Follow the output rule shown by the block in the builder.")}</p>
-    <p><a href="/docs/blocks#${esc(block.type)}">See the block summary</a></p>
+    <p><a href="/docs/blocks">See the compact block reference</a></p>
   </section>`).join("")}
 </div>
 <h2>Flow connection rules</h2>
@@ -56,7 +56,8 @@ const DOCS = [
 
 <div class="grid">
   <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot in about ten minutes — no account needed.</p></div>
-  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All 48 built-in blocks: what each one does, how it branches, which variables it sets.</p></div>
+  <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All built-in blocks: what each one does, how it branches, and which variables it sets.</p></div>
+  <div class="card"><h3><a href="/docs/block-functionality">⚙️ How every block works</a></h3><p>Configuration fields, runtime behavior and output connections for every built-in block.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
   <div class="card"><h3><a href="/docs/block-lab">🧪 Block Lab</a></h3><p>Invent your own blocks from simple steps — say, ask, set, call an API, AI chat, choices.</p></div>
   <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta, step by step.</p></div>
