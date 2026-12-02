@@ -19,7 +19,7 @@ const DOCS = [
     slug: "",
     navLabel: "Overview",
     title: "FlowBot Docs — Build, Test & Launch WhatsApp Bots",
-    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on four providers, website widget, code export.",
+    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on five providers, website widget, code export.",
     h1: "FlowBot documentation",
     body: `
 <p class="lead">Everything you need to go from a blank canvas to a live bot. FlowBot bots are <strong>deterministic flowcharts</strong>: blocks are steps in the conversation, wires decide what happens next, and the same engine runs your bot everywhere — in the simulator, on WhatsApp, in the website widget, and inside exported code.</p>
@@ -258,61 +258,184 @@ const DOCS = [
     desc: "Step-by-step provider setup to put your FlowBot bot on a real WhatsApp number: Meta Cloud API webhooks and verify token, Twilio sandbox, Green API and Whapi.cloud QR pairing, and Whinta.",
     h1: "Going live on WhatsApp",
     body: `
-<p class="lead">Save your bot, open the <em>Activate &amp; test</em> tab, pick a provider and paste its credentials. FlowBot stores them server-side, activates the bot, and shows you the <strong>webhook URL</strong> to paste back into the provider's dashboard. From then on, messages to your number run your flow in real time.</p>
+<p class="lead">This guide walks through connecting a real WhatsApp provider to FlowBot. You will create or activate a provider account, copy its credentials into FlowBot, configure the provider to send incoming-message webhooks to FlowBot, and test the connection. Keep your access tokens private: paste them only into FlowBot's authenticated activation panel.</p>
 
-<h2>Which provider?</h2>
+<h2>Before you start</h2>
+<ol class="steps">
+  <li>Create a FlowBot account and open <a href="/app">the builder</a>.</li>
+  <li>Open the bot you want to connect, save it, and make sure the flow starts with a <strong>Welcome Message</strong> block.</li>
+  <li>Open <strong>3 · Activate &amp; test</strong>. Keep this tab open; after you activate, FlowBot displays the webhook URL that belongs to this bot.</li>
+  <li>Use the complete HTTPS webhook URL shown by FlowBot. Do not copy a URL from another bot or type a guessed bot ID.</li>
+</ol>
+
+<h2>Choose your provider</h2>
 <div class="tablewrap"><table>
-<tr><th>Provider</th><th>Best for</th><th>Notes</th></tr>
-<tr><td><b>Meta WhatsApp Cloud API</b></td><td>Production business bots</td><td>The official API. Free test number to start; user-initiated service conversations have a free tier.</td></tr>
-<tr><td><b>Twilio</b></td><td>Fast demos, teams already on Twilio</td><td>The sandbox gets you chatting in minutes; per-message pricing.</td></tr>
-<tr><td><b>Green API</b></td><td>Small businesses on a regular WhatsApp account</td><td>Pairs with your existing WhatsApp via QR. Unofficial — linked-device ban risk applies.</td></tr>
-<tr><td><b>Whapi.cloud</b></td><td>Same as Green API, alternative vendor</td><td>QR pairing, free sandbox. Same unofficial-API caveat.</td></tr>
-<tr><td><b>Whinta</b></td><td>Teams already using Whinta's WhatsApp CRM</td><td>Replies go out through Whinta's send API with your API token. Menus of up to 3 short options are sent as reply buttons.</td></tr>
+<tr><th>Provider</th><th>What you need</th><th>Webhook event / setting</th></tr>
+<tr><td><b>Meta WhatsApp Cloud API</b></td><td>Access token and Phone Number ID</td><td>Subscribe to the <code>messages</code> field</td></tr>
+<tr><td><b>Twilio</b></td><td>Account SID, Auth Token and WhatsApp sender number</td><td><em>When a message comes in</em> (HTTP POST)</td></tr>
+<tr><td><b>Green API</b></td><td>Instance ID and Instance API token</td><td>Enable incoming message webhook notifications</td></tr>
+<tr><td><b>Whapi.cloud</b></td><td>Channel API token</td><td>Enable incoming message event, commonly shown as <code>messages.post</code></td></tr>
+<tr><td><b>Whinta</b></td><td>Access token</td><td><code>Message.Received</code></td></tr>
 </table></div>
 
-<h2>Meta WhatsApp Cloud API (official)</h2>
-<ol class="steps">
-  <li>At <a href="https://developers.facebook.com" rel="noopener">developers.facebook.com</a>, create an app and add the <strong>WhatsApp</strong> product. Meta gives you a free test number.</li>
-  <li>From the WhatsApp → API Setup page, copy the <strong>access token</strong> and the <strong>phone number ID</strong>.</li>
-  <li>In FlowBot's activation panel choose <em>Meta</em>, paste both, and activate. FlowBot shows your <strong>callback/webhook URL</strong> and a <strong>verify token</strong>.</li>
-  <li>Back in Meta's dashboard (WhatsApp → Configuration → Webhook), paste the callback URL and verify token, then <strong>subscribe to the "messages" field</strong>.</li>
-  <li>Message your test number — the flow answers. To go beyond test mode, connect a real business number and complete Meta's business verification.</li>
-</ol>
-<p>Replies your bot sends to customers who message first count as service conversations. Business-initiated template messages are a separate, approval-based feature that FlowBot flows don't require.</p>
+<h2>1. Meta WhatsApp Cloud API (official)</h2>
+<p>Use Meta's official WhatsApp Business Platform. This is the recommended route for a production business number.</p>
 
-<h2>Twilio</h2>
+<h3>A. Register as a Meta developer and create an app</h3>
 <ol class="steps">
-  <li>From the Twilio Console copy your <strong>Account SID</strong> and <strong>Auth Token</strong>, and note your WhatsApp-enabled number (the sandbox number works: join it by sending its code phrase).</li>
-  <li>In FlowBot choose <em>Twilio</em>, paste SID, token and the number, and activate. FlowBot shows the webhook URL.</li>
-  <li>In Twilio (Messaging → WhatsApp sandbox settings, or your number's configuration) set <strong>"When a message comes in"</strong> to that URL (HTTP POST).</li>
+  <li>Open <a href="https://developers.facebook.com/" rel="noopener">Meta for Developers</a> and sign in with your Facebook/Meta account.</li>
+  <li>Complete the developer registration prompts if this is your first visit. Accept the developer terms and complete any account verification Meta requests.</li>
+  <li>Open <strong>My Apps</strong> → <strong>Create App</strong>. Choose the business-related app/use case offered by the current setup wizard. If asked for an app type, choose <strong>Business</strong>.</li>
+  <li>Enter an app name and your business contact email, select or create the relevant Meta Business Portfolio when prompted, and finish app creation.</li>
+  <li>In the app dashboard, choose <strong>Add products</strong> (or the use-case setup) and add <strong>WhatsApp</strong> / <strong>WhatsApp Business Platform</strong>.</li>
 </ol>
 
-<h2>Green API</h2>
+<h3>B. Get the Phone Number ID and access token</h3>
 <ol class="steps">
-  <li>Create an instance at <a href="https://green-api.com" rel="noopener">green-api.com</a> and copy the <strong>idInstance</strong> and <strong>apiTokenInstance</strong>.</li>
-  <li>Pair your WhatsApp by scanning the QR from the Green API console.</li>
-  <li>In FlowBot choose <em>Green API</em>, paste both values, activate, and set the webhook URL FlowBot gives you in the instance settings (incoming message notifications on).</li>
+  <li>Open <strong>WhatsApp → API Setup</strong> in the Meta app dashboard.</li>
+  <li>Under the test setup, select or use Meta's test WhatsApp Business Account and test phone number. Add your own WhatsApp number as a recipient and complete the verification prompt if Meta asks.</li>
+  <li>Copy the <strong>Temporary access token</strong> and the <strong>Phone number ID</strong>. The Phone Number ID is an ID shown in API Setup; it is not the visible phone number.</li>
+  <li>Keep the temporary token for the first connection test. It expires, so do not rely on it for a long-running production bot.</li>
 </ol>
 
-<h2>Whapi.cloud</h2>
+<h3>C. Activate Meta inside FlowBot</h3>
 <ol class="steps">
-  <li>At <a href="https://panel.whapi.cloud" rel="noopener">panel.whapi.cloud</a> create a channel/sandbox and pair by QR; copy the <strong>API token</strong>.</li>
-  <li>In FlowBot choose <em>Whapi</em>, paste the token, activate, and set FlowBot's webhook URL in the channel's webhook settings.</li>
+  <li>Return to FlowBot → <strong>3 · Activate &amp; test</strong> and choose <strong>Meta</strong>.</li>
+  <li>Paste the Meta <strong>Access Token</strong> and <strong>Phone Number ID</strong> into their matching fields. Do not paste the visible phone number into the Phone Number ID field.</li>
+  <li>Click <strong>Activate</strong>. FlowBot saves the credentials and displays a <strong>Webhook URL</strong> and a <strong>Verify Token</strong>. Keep this screen open and copy both values exactly.</li>
 </ol>
 
-<h2>Whinta</h2>
+<h3>D. Add FlowBot's webhook in Meta</h3>
 <ol class="steps">
-  <li>Copy your <strong>API token</strong> from Whinta.</li>
-  <li>In FlowBot choose <em>Whinta</em>, paste the token and activate. An optional API base URL overrides the default (<code>https://app.whinta.com/api</code>).</li>
-  <li>In Whinta's webhook settings, send incoming-message events (<code>Message.Received</code>) to the webhook URL FlowBot shows you. Sent and status events are ignored, so the bot never replies to itself.</li>
+  <li>Go back to the Meta app dashboard and open <strong>WhatsApp → Configuration</strong> (in some dashboard layouts this appears under WhatsApp → API Setup or the Webhooks section).</li>
+  <li>Find the <strong>Webhook</strong> section and click <strong>Edit</strong> / <strong>Configure</strong>.</li>
+  <li>Paste the exact FlowBot <strong>Webhook URL</strong> into <strong>Callback URL</strong>.</li>
+  <li>Paste the FlowBot <strong>Verify Token</strong> into <strong>Verify Token</strong>. This is the token FlowBot generated for webhook verification; it is not your Meta access token.</li>
+  <li>Click <strong>Verify and Save</strong>. Meta should verify the callback. If verification fails, re-copy both values, check that the URL is HTTPS and that the bot is still activated in FlowBot.</li>
+  <li>In the webhook field list, find <strong>messages</strong> and click <strong>Subscribe</strong> / switch it on. This is essential: without the <code>messages</code> subscription, incoming chats will not reach your bot.</li>
+  <li>If Meta shows a separate WhatsApp Business Account subscription step, select the WhatsApp Business Account used by this app and subscribe the app to its webhook events as prompted.</li>
 </ol>
+
+<h3>E. Use a long-lived token for production</h3>
+<p>The token shown in API Setup is temporary. For a production setup, create a token through Meta Business Settings using a System User that has access to the app and the WhatsApp Business Account/phone number. Generate a token for the app with the WhatsApp permissions Meta requires, typically <code>whatsapp_business_messaging</code> and <code>whatsapp_business_management</code>, then replace the temporary token in FlowBot. Meta may change the exact Business Settings labels and permission availability; follow the permissions shown for your business assets. Never publish the token in screenshots, source code or public repositories.</p>
+
+<h3>F. Test Meta</h3>
+<ol class="steps">
+  <li>Make sure the test recipient number is added and verified in Meta API Setup if you are still using Meta's test number.</li>
+  <li>From that recipient's WhatsApp, send a simple message such as <strong>Hi</strong> to the Meta test number.</li>
+  <li>Your FlowBot Welcome Message should reply. If it does not, confirm that the <code>messages</code> webhook field is subscribed, the webhook URL and verify token match, and the access token has not expired.</li>
+</ol>
+
+<h2>2. Twilio WhatsApp</h2>
+<p>Twilio is convenient for demos and for businesses already using Twilio. Start with the Sandbox, then connect an approved WhatsApp sender for production.</p>
+
+<h3>A. Create a Twilio account and join the Sandbox</h3>
+<ol class="steps">
+  <li>Register or sign in at <a href="https://www.twilio.com/try-twilio" rel="noopener">Twilio</a> and verify your email and phone number.</li>
+  <li>Open the Twilio Console and go to <strong>Messaging → Try it out → Send a WhatsApp message</strong> (the console may label this <strong>Try WhatsApp</strong>).</li>
+  <li>Activate the WhatsApp Sandbox. Scan the QR code with WhatsApp or send the displayed <code>join ...</code> phrase to the Sandbox number from your phone.</li>
+  <li>Wait for Twilio's confirmation that your phone has joined the Sandbox. Only joined/allowed recipients can test with the Sandbox.</li>
+</ol>
+
+<h3>B. Copy credentials and activate in FlowBot</h3>
+<ol class="steps">
+  <li>In Twilio Console, open <strong>Account Dashboard</strong> and copy the <strong>Account SID</strong> and <strong>Auth Token</strong>. Reveal the Auth Token only when needed and keep it private.</li>
+  <li>Note the WhatsApp-enabled sender number shown in the Sandbox. Use the WhatsApp sender format displayed by Twilio, including the <code>whatsapp:</code> prefix where the FlowBot number field expects it.</li>
+  <li>In FlowBot → <strong>3 · Activate &amp; test</strong>, choose <strong>Twilio</strong>.</li>
+  <li>Paste the Account SID, Auth Token and WhatsApp number into the corresponding fields, then click <strong>Activate</strong>.</li>
+  <li>Copy the webhook URL FlowBot displays.</li>
+</ol>
+
+<h3>C. Set the incoming-message webhook in Twilio</h3>
+<ol class="steps">
+  <li>In Twilio Console, open <strong>Messaging → Try it out → WhatsApp Sandbox</strong> and find <strong>Sandbox settings</strong> / <strong>Sandbox Configuration</strong>.</li>
+  <li>Find <strong>When a message comes in</strong> (sometimes displayed as <strong>When a Message Comes In</strong>).</li>
+  <li>Paste the FlowBot webhook URL, choose <strong>HTTP POST</strong>, and save the configuration.</li>
+  <li>For a production WhatsApp sender, open <strong>Messaging → Senders → WhatsApp Senders</strong> (or <strong>Numbers &amp; Senders → WhatsApp</strong>), open your sender's configuration and set the incoming-message webhook URL there instead of the Sandbox setting.</li>
+</ol>
+
+<h3>D. Test Twilio</h3>
+<ol class="steps">
+  <li>From the phone that joined the Sandbox, send <strong>Hi</strong> to the Twilio Sandbox WhatsApp number.</li>
+  <li>FlowBot should receive the inbound message and send the Welcome Message reply.</li>
+  <li>If Twilio sends its own automatic Sandbox reply instead, change the Sandbox inbound handling from its default/standard response to the custom webhook URL you saved.</li>
+</ol>
+
+<h2>3. Green API</h2>
+<p>Green API connects a WhatsApp account by linking a device. It is not the official WhatsApp Cloud API; review the provider's terms and account-risk implications before using it for a business-critical number.</p>
+<ol class="steps">
+  <li>Register or sign in at <a href="https://green-api.com/" rel="noopener">Green API</a> and open the Green API Console.</li>
+  <li>Create a new WhatsApp API instance. Open the instance and copy its <strong>idInstance</strong> and <strong>apiTokenInstance</strong>. These are two separate values.</li>
+  <li>Open the instance's <strong>QR code</strong> / authorization page. On your phone, open WhatsApp → <strong>Linked devices</strong> → <strong>Link a device</strong>, then scan the QR code.</li>
+  <li>Wait until the Green API instance status shows that it is authorized/connected. Keep the linked phone online as required by the provider.</li>
+  <li>In FlowBot → <strong>3 · Activate &amp; test</strong>, choose <strong>Green API</strong>. Paste <code>idInstance</code> into <strong>Instance ID</strong> and <code>apiTokenInstance</code> into <strong>API Token</strong>. Leave the API URL at its default unless your Green API account uses a different official endpoint.</li>
+  <li>Click <strong>Activate</strong> and copy the webhook URL displayed by FlowBot.</li>
+  <li>Return to the Green API Console, open your instance's <strong>Webhook / Notifications</strong> settings, paste the FlowBot webhook URL as the notification URL, and save.</li>
+  <li>Enable the incoming-message notification switch. Green API's setting/API name is <code>incomingWebhook</code>; it must be enabled so events of type <code>incomingMessageReceived</code> are delivered. You do not need to enable outgoing-message notifications for FlowBot to receive customer messages.</li>
+</ol>
+<h3>Test Green API</h3>
+<ol class="steps">
+  <li>From a different WhatsApp account, send <strong>Hi</strong> to the linked WhatsApp number.</li>
+  <li>FlowBot should reply with the Welcome Message. If not, check the instance is authorized, the notification URL is exact, and incoming-message notifications are enabled.</li>
+</ol>
+
+<h2>4. Whapi.cloud</h2>
+<p>Whapi.cloud connects a WhatsApp account through a QR-linked channel. It is a third-party provider rather than Meta's official Cloud API.</p>
+<ol class="steps">
+  <li>Register or sign in at <a href="https://panel.whapi.cloud/" rel="noopener">Whapi.cloud dashboard</a>.</li>
+  <li>Create a channel (or open the channel you want to use). Follow the channel setup wizard and scan its QR code using WhatsApp → <strong>Linked devices</strong> → <strong>Link a device</strong>.</li>
+  <li>Wait until the channel shows that it is connected/authorized.</li>
+  <li>Open the channel's API/token section and copy its <strong>API token</strong>. Treat this token like a password.</li>
+  <li>In FlowBot → <strong>3 · Activate &amp; test</strong>, choose <strong>Whapi</strong>, paste the token, and click <strong>Activate</strong>.</li>
+  <li>Copy the webhook URL FlowBot displays.</li>
+  <li>Return to the Whapi channel page and open <strong>Settings</strong> → <strong>Webhooks</strong>. Paste the FlowBot webhook URL as the webhook endpoint and save. The endpoint must be publicly reachable over HTTPS.</li>
+  <li>In the webhook event list, enable incoming message notifications. In Whapi's event/API terminology this is commonly <code>messages.post</code>. Do not select only delivery-status events; FlowBot needs the actual incoming message event.</li>
+  <li>If the dashboard offers <strong>Check webhook</strong>, use it and confirm the endpoint check succeeds before testing a real chat.</li>
+</ol>
+<h3>Test Whapi</h3>
+<ol class="steps">
+  <li>From another WhatsApp account, send <strong>Hi</strong> to the linked number.</li>
+  <li>FlowBot should answer. If it does not, confirm the channel is connected, the token belongs to that channel, the webhook URL is correct, and incoming message events are enabled.</li>
+</ol>
+
+<h2>5. Whinta</h2>
+<p>Whinta provides a WhatsApp CRM and API. FlowBot uses its access token to send replies and a webhook subscription to receive messages.</p>
+<ol class="steps">
+  <li>Register or sign in to your <a href="https://whinta.com/" rel="noopener">Whinta</a> account and make sure your WhatsApp channel is connected and ready to send/receive messages.</li>
+  <li>Open the Whinta dashboard and go to <strong>Developer Tools → Access Tokens</strong>.</li>
+  <li>Click <strong>Create Token</strong> / <strong>Generate API key</strong>, give it a recognizable name if asked, and copy the token. Keep it private.</li>
+  <li>In FlowBot → <strong>3 · Activate &amp; test</strong>, choose <strong>Whinta</strong>, paste the access token, and click <strong>Activate</strong>. Leave the API URL at its default unless Whinta has supplied a different API base URL for your account.</li>
+  <li>Copy the webhook URL FlowBot displays.</li>
+  <li>In Whinta, open its webhook settings / Developer Tools webhook area and create or edit a webhook endpoint. Paste the FlowBot webhook URL as the destination URL.</li>
+  <li>Choose the incoming message event <code>Message.Received</code> and enable it. Save the webhook. Do not configure only sent-message or delivery-status events; FlowBot needs the received-message event.</li>
+</ol>
+<h3>Test Whinta</h3>
+<ol class="steps">
+  <li>Send <strong>Hi</strong> to the WhatsApp number connected to Whinta from another phone.</li>
+  <li>FlowBot should reply with the Welcome Message. If not, check that the token is valid, the WhatsApp channel is connected, and the webhook is subscribed to <code>Message.Received</code>.</li>
+</ol>
+
+<h2>How to find the webhook URL again</h2>
+<p>Open the same bot in FlowBot and return to <strong>3 · Activate &amp; test</strong>. The activation panel shows the webhook details for the selected provider. If the bot is deactivated, activate it again before expecting incoming messages. Always use the URL for that specific bot.</p>
+
+<h2>Common problems</h2>
+<div class="tablewrap"><table>
+<tr><th>What you see</th><th>What to check</th></tr>
+<tr><td>Provider says webhook verification failed (Meta)</td><td>Use the exact FlowBot callback URL and FlowBot verify token. Ensure the bot is activated and the URL is HTTPS.</td></tr>
+<tr><td>Provider accepts the webhook but the bot never replies</td><td>Enable the incoming <code>messages</code> / <code>incomingWebhook</code> / <code>messages.post</code> / <code>Message.Received</code> event for that provider.</td></tr>
+<tr><td>Meta works briefly, then stops</td><td>The API Setup token may have expired. Generate a production System User token and update the Access Token in FlowBot.</td></tr>
+<tr><td>Twilio Sandbox does not deliver messages</td><td>Make sure your phone joined the Sandbox and that <em>When a message comes in</em> points to FlowBot using HTTP POST, not the default Twilio auto-reply.</td></tr>
+<tr><td>Green API / Whapi stops receiving messages</td><td>Check the QR-linked session is still authorized/connected and re-link the device if the provider reports a disconnected session.</td></tr>
+<tr><td>Webhook URL returns an error</td><td>Copy the complete URL shown by FlowBot, do not add an extra path or use another bot's webhook, and ensure the public deployment is reachable.</td></tr>
+</table></div>
 
 <h2>After activation</h2>
 <ul>
-  <li>The bot list marks the flow <em>live</em>; edits you save take effect on the next message.</li>
-  <li>Use <em>Deactivate</em> to pause the bot; the flow and credentials stay saved.</li>
-  <li>Conversations survive server restarts — a customer mid-order continues where they left off (12-hour idle timeout).</li>
-  <li>Message volume shows up in <a href="/docs/widget-and-sharing">analytics</a>, per channel.</li>
+  <li>Send a test message from a phone that is allowed by the provider (especially Meta's test number and Twilio Sandbox).</li>
+  <li>When the test works, replace test credentials/numbers with the production credentials and approved business sender where required.</li>
+  <li>Keep access tokens private. If one is exposed, revoke or rotate it at the provider and update the value in FlowBot.</li>
+  <li>Use <strong>Deactivate</strong> in FlowBot to pause the bot. The flow and saved provider settings remain available.</li>
+  <li>Edits you save to the flow take effect on the next incoming message.</li>
 </ul>`,
   },
 
