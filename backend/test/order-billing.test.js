@@ -163,7 +163,7 @@ test("One Order & Billing block supports direct list routing, switching lists an
         type: "order_billing",
         config: {
           entryListVariable: "order_list",
-          continuePrompt: "1 add more, 2 switch category, 3 bill",
+          continuePrompt: "What would you like to do next?",
           lists: [
             { id: "food", name: "Food", items: [{ name: "Burger", price: 100 }, { name: "Pizza", price: 200 }] },
             { id: "drinks", name: "Drinks", items: [{ name: "Juice", price: 50 }] },
