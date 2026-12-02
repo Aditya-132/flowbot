@@ -2,7 +2,11 @@
 const TOKEN_KEY = "flowbot_token";
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+export const setToken = (t) => {
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  else localStorage.removeItem(TOKEN_KEY);
+  window.dispatchEvent(new Event("flowbot-auth-change"));
+};
 
 const j = (r) => {
   if (!r.ok) return r.json().then((d) => Promise.reject(new Error(d.error || r.statusText)));
