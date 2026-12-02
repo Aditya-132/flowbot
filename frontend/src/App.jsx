@@ -307,6 +307,18 @@ const NODE_TYPES = {
     }),
     outputs: () => 2,
   },
+  order_billing: {
+    label: "Order & Billing", icon: "🧾", color: "#0D9488",
+    desc: "Show up to 30 products, collect item numbers and quantities, keep adding items, then send an itemised bill with {total}.",
+    defaults: () => ({
+      prompt: "🛍️ Please choose an item by number:",
+      quantityPrompt: "How many {item_name} would you like?",
+      continuePrompt: "Would you like to add another item? Reply 1 for Yes or 2 to generate your bill.",
+      billTitle: "🧾 Your order summary",
+      currency: "₹",
+      items: [{ name: "Burger", price: 100 }, { name: "Pizza", price: 250 }],
+    }),
+  },
   payment_link: {
     label: "Payment Link", icon: "💳", color: "#10B981",
     desc: "Shares checkout or payment URL.",
@@ -2390,6 +2402,54 @@ function Builder({ user, onAuthed, onLogout }) {
                   </>)}
                 </>)}
 
+                {selNode.type === "order_billing" && (<>
+                  <Field label="Product selection prompt">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.prompt || ""} onChange={(e) => updateConfig(selNode.id, { prompt: e.target.value })} />
+                  </Field>
+                  <Field label="Currency symbol">
+                    <input style={S.input} value={selNode.config.currency || "₹"} onChange={(e) => updateConfig(selNode.id, { currency: e.target.value })} />
+                  </Field>
+                  <Field label={`Products (${(selNode.config.items || []).length}/30)`}>
+                    {(selNode.config.items || []).map((item, i) => (
+                      <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 7, padding: 7, border: "1px solid #e2e8f0", borderRadius: 8 }}>
+                        <span style={{ width: 20, color: "#64748b", fontSize: 11, fontWeight: 800 }}>{i + 1}.</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <input style={{ ...S.input, marginBottom: 5 }} value={item.name || ""} placeholder="Product name"
+                            onChange={(e) => {
+                              const items = [...(selNode.config.items || [])];
+                              items[i] = { ...items[i], name: e.target.value };
+                              updateConfig(selNode.id, { items });
+                            }} />
+                          <input style={S.input} type="number" min="0" step="0.01" value={item.price ?? 0} placeholder="Price"
+                            onChange={(e) => {
+                              const items = [...(selNode.config.items || [])];
+                              items[i] = { ...items[i], price: Number(e.target.value) };
+                              updateConfig(selNode.id, { items });
+                            }} />
+                        </div>
+                        {(selNode.config.items || []).length > 1 && (
+                          <button style={S.miniBtn} title="Remove product" onClick={() => updateConfig(selNode.id, { items: selNode.config.items.filter((_, j) => j !== i) })}>✕</button>
+                        )}
+                      </div>
+                    ))}
+                    {(selNode.config.items || []).length < 30 && (
+                      <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { items: [...(selNode.config.items || []), { name: "New product", price: 0 }] })}>+ Add product</button>
+                    )}
+                  </Field>
+                  <Field label="Quantity question">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.quantityPrompt || ""} onChange={(e) => updateConfig(selNode.id, { quantityPrompt: e.target.value })} />
+                  </Field>
+                  <Field label="Add more / checkout question">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.continuePrompt || ""} onChange={(e) => updateConfig(selNode.id, { continuePrompt: e.target.value })} />
+                  </Field>
+                  <Field label="Bill heading">
+                    <input style={S.input} value={selNode.config.billTitle || ""} onChange={(e) => updateConfig(selNode.id, { billTitle: e.target.value })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                    The final amount is saved as {"{total}"}, item lines as {"{item_list}"}, and the full bill as {"{bill}"}.
+                  </div>
+                </>)}
+
                 {selNode.type === "business_hours" && (<>
                   <Field label="Business timezone">
                     <select style={S.input}
@@ -2637,7 +2697,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
