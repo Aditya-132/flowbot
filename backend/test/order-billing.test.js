@@ -86,12 +86,10 @@ test("Multiple connected Order & Billing blocks share one cart and generate one 
 
   assert.match((await send("hello")).join("\n"), /Pizza/);
   assert.match((await send("1")).join("\n"), /How many Pizza/);
-  await send("2");
   assert.match((await send("2")).join("\n"), /Add food or continue/);
   assert.match((await send("2")).join("\n"), /Juice/);
   assert.match((await send("1")).join("\n"), /How many Juice/);
-  await send("3");
-  assert.match((await send("2")).join("\n"), /Add drinks or finish/);
+  assert.match((await send("3")).join("\n"), /Add drinks or finish/);
   const finalReply = (await send("2")).join("\n");
 
   assert.match(finalReply, /Food — Pizza × 2/);
