@@ -309,7 +309,7 @@ const NODE_TYPES = {
   },
   order_billing: {
     label: "Order & Billing", icon: "🧾", color: "#0D9488",
-    desc: "Show up to 30 products, collect item numbers and quantities, keep adding items, then send an itemised bill with {total}.",
+    desc: "Show up to 100 products, collect item numbers and quantities, keep adding items, then send an itemised bill with {total}.",
     defaults: () => ({
       prompt: "🛍️ Please choose an item by number:",
       quantityPrompt: "How many {item_name} would you like?",
@@ -2409,7 +2409,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="Currency symbol">
                     <input style={S.input} value={selNode.config.currency || "₹"} onChange={(e) => updateConfig(selNode.id, { currency: e.target.value })} />
                   </Field>
-                  <Field label={`Products (${(selNode.config.items || []).length}/30)`}>
+                  <Field label={`Products (${(selNode.config.items || []).length}/100)`}>
                     {(selNode.config.items || []).map((item, i) => (
                       <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 7, padding: 7, border: "1px solid #e2e8f0", borderRadius: 8 }}>
                         <span style={{ width: 20, color: "#64748b", fontSize: 11, fontWeight: 800 }}>{i + 1}.</span>
@@ -2432,7 +2432,7 @@ function Builder({ user, onAuthed, onLogout }) {
                         )}
                       </div>
                     ))}
-                    {(selNode.config.items || []).length < 30 && (
+                    {(selNode.config.items || []).length < 100 && (
                       <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { items: [...(selNode.config.items || []), { name: "New product", price: 0 }] })}>+ Add product</button>
                     )}
                   </Field>
