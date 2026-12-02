@@ -31,6 +31,8 @@ const BLOCKS = [
   ["human_handoff_resolver","Human Handover (Resolver)","Pause this customer's bot, send resolver a numeric WhatsApp ticket, resume on resolver #TICKET_ID reply to bot number. Keep incoming Message.Received webhook enabled.",["resolverName","countryCode","phone","message"],"terminal"],
   ["tag_customer","Tag Customer","Add a tag to customer session variables.",["tag","message"],"single"],
   ["set_variable","Set Variable","Set a fixed or interpolated session variable.",["field","value","message"],"single"],
+  ["global_variables","Global Variables","Set multiple typed conversation variables; alphabet is the default text type and integer accepts whole numbers.",["variables","message"],"single"],
+  ["math_operations","Math Operations","Add, subtract or multiply numeric values (including {variables}) and save the result to a variable.",["operation","left","right","saveAs","message"],"single"],
   ["condition","Condition","Branch true/false based on a variable comparison.",["field","operator","value","trueMessage","falseMessage"],"two"],
   ["save_note","Save Note","Store an internal note in session variables.",["field","note","message"],"single"],
   ["delay","Delay / Wait","Pause briefly before continuing.",["seconds"],"single"],
