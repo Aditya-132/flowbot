@@ -938,7 +938,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         out.push(showProducts());
         return out;
       }
-      if (lists.length > 1 && /^(2|switch|category|list|change)$/.test(answer)) {
+      if (lists.length > 1 && /^(2|switch|switch list|category|list|change|change list)$/.test(answer)) {
         session.state = `order|${nodeId}|list_select`;
         out.push(showLists());
         return out;
