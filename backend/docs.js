@@ -15,6 +15,59 @@ const esc = (s) =>
 
 function renderBlockGuide() {
   const blocks = listBlocks();
+  const runtime = {
+    welcome: "Starts a new customer session and sends the configured greeting. It is the single entry point and cannot receive an incoming connection.",
+    menu: "Sends the configured numbered choices, waits for the customer's selection, stores the selected choice, and follows the output matching that option.",
+    clickable_menu: "Attempts to send native WhatsApp reply buttons. When the provider or button limits do not allow them, it falls back to a numbered text menu; the selected option determines the branch.",
+    faq: "Checks incoming customer messages against configured keywords and sends the matching answer. The customer can type 0 to leave FAQ handling and continue down the connected path.",
+    collect: "Sends the question, waits for a reply, saves that reply under the configured variable name, then continues.",
+    goodbye: "Sends the final message, ends the current conversation and clears its session so a later message starts again at Welcome.",
+    text: "Sends the configured text, interpolating available session variables, and immediately continues to its next block.",
+    quick_reply: "Sends short choices, waits for the reply, stores the selected choice and routes to the corresponding option connection.",
+    link: "Sends the configured message and URL, with supported variable placeholders resolved from the customer's session.",
+    image: "Sends the caption and media URL as a link. Use the Media block when you need the provider's native media upload behavior.",
+    coupon: "Sends the configured offer text and coupon code; it does not validate or redeem the code against a store.",
+    product_card: "Formats one configured product's name, price, description and link into a customer-facing product message.",
+    catalog: "Formats the configured product or service entries into a compact text catalogue; it does not query a live inventory system.",
+    product_search: "Matches the customer's search text against the products configured in the block, then follows found or not-found output.",
+    order_status: "Asks for an order ID and sends the configured acknowledgement. For a real order lookup, connect an HTTP Request block to your store or order API.",
+    tracking_link: "Collects a tracking ID and builds a tracking URL from the configured base URL and that ID.",
+    appointment: "Asks the customer for a preferred appointment date/time and stores the response for later confirmation or API processing.",
+    booking_confirm: "Sends the configured booking confirmation, typically using variables collected earlier such as the customer's name and appointment time.",
+    lead_qualify: "Presents qualification choices such as budget or intent, stores the answer and routes each choice to its own branch.",
+    collect_email: "Waits for an email reply, validates its format, stores it in the email variable and continues.",
+    collect_phone: "Waits for a phone reply, checks that it contains a plausible minimum number of digits, stores it and continues.",
+    collect_address: "Asks for a delivery/postal address, stores the customer's reply and continues.",
+    csat: "Asks for a 1–5 rating, stores the rating and routes to the matching score output. Unwired scores use the documented fallback connection.",
+    feedback: "Collects free-text feedback, stores it for later use and continues.",
+    language: "Shows the configured language choices, stores the selected language and routes to the matching language branch.",
+    business_hours: "Compares the current time in the configured timezone with the opening-hours window, including supported overnight ranges, then selects open or closed output.",
+    human_handoff: "Sends the handoff message and marks the session as handed to a human so the surrounding flow can treat it as a human-support conversation.",
+    human_handoff_resolver: "Pauses this customer's bot, sends the configured resolver a ticket notification and resumes only when the authorized resolver sends the matching #TICKET_ID command to the bot number.",
+    tag_customer: "Adds the configured tag to the customer's session tag list. An empty message can be used when you only want to tag silently.",
+    set_variable: "Evaluates the configured fixed or interpolated value, stores it under the selected variable name and continues.",
+    global_variables: "Initializes each configured named variable in the customer's session. Text/alphabet values are stored as text; integer values are validated as whole numbers.",
+    math_operations: "Reads the two configured numeric operands (literal values or session placeholders), performs addition, subtraction or multiplication, and stores the result in the chosen variable.",
+    condition: "Reads the selected session variable and compares it with the configured value using the chosen comparison. It follows true or false output; if the variable is missing, the engine can ask the customer to provide it first.",
+    save_note: "Stores the configured internal note in a session variable for later steps; it is not a message shown to the customer unless another block displays it.",
+    delay: "Waits for the configured short interval before continuing in live WhatsApp delivery. The simulator and website widget skip this delivery pause.",
+    interactive_list: "Attempts to send a native WhatsApp list with the configured options, waits for a selection and routes by option. Providers without native list support use the documented text fallback.",
+    media: "Sends the configured image, video, document or audio URL with its caption. Actual native-file delivery depends on provider support; other providers may send the caption and link.",
+    send_email: "Sends the configured email using SMTP or the configured email endpoint, then follows success or error output. Keep credentials in the server/provider settings, not in public bot text.",
+    http_request: "Makes the configured HTTP request, interpolates session variables in supported request fields, optionally extracts a JSON value by dot path, saves the response and follows success or error output.",
+    ai_reply: "Calls the selected AI provider using the API key supplied by the bot owner, configured model and context. This is optional BYOK AI; ordinary flow execution does not use AI unless this block is present.",
+    payment_gateway: "Creates a payment link using the bot owner's connected Razorpay or Stripe settings, waits for the gateway webhook and routes paid or failed. Gateway secrets stay in Payment settings, not in the block configuration.",
+    order_billing: "Shows the configured product lists, collects a product selection and quantity, maintains one cart across list switches, and generates a combined itemised bill with total and cart variables.",
+    payment_link: "Sends the configured static payment/checkout URL. It does not verify payment; use Payment Gateway when you need paid/failed webhook branches.",
+    return_policy: "Sends the return/exchange policy text configured by the bot owner; it does not process a return request with an external store.",
+    shipping_info: "Sends the configured delivery fee and shipping timeline information; it does not calculate live carrier rates.",
+    abandoned_cart: "Sends the configured cart-recovery reminder. Scheduling or detecting an abandoned checkout must be handled by the trigger/integration that starts this flow.",
+    review_request: "Asks the customer to leave a review and includes the configured review URL.",
+    collect_number: "Waits for a numeric reply, validates that it contains digits, stores it in the selected variable and continues.",
+    location: "Sends the configured business/location address and optional map directions URL.",
+    contact_card: "Shares the configured business contact details such as phone, email and website in a customer-facing message.",
+    custom: "Runs the custom steps in order: say sends text, ask collects and stores an answer, set assigns a value, api calls an endpoint, ai runs BYOK AI, and a final choice step waits for a selection and creates one output per option."
+  };
   const portText = {
     single: "One output (port 0). Connect it to the next step.",
     options: "One output per configured option, in the same order as the options.",
@@ -32,7 +85,7 @@ ${blocks.map((block) => `
     <h3>${esc(block.label)}</h3>
     <p><strong>What it does:</strong> ${esc(block.description)}</p>
     <p><strong>How to configure:</strong> Set the relevant values in the right-side settings panel. Fields used by this block: ${block.configFields.length ? block.configFields.map(esc).join(", ") : "No configurable fields"}.</p>
-    <p><strong>How it runs:</strong> When the conversation reaches this block, FlowBot reads its saved configuration, uses the current customer's session variables where applicable, performs the described action, and then follows the matching output connection. Interactive blocks wait for the customer's reply; message/action blocks continue after execution.</p>
+    <p><strong>How it runs:</strong> ${esc(runtime[block.type] || block.description)}</p>
     <p><strong>Connections:</strong> ${esc(portText[block.outputRule] || "Follow the output rule shown by the block in the builder.")}</p>
     <p><a href="/docs/blocks">See the compact block reference</a></p>
   </section>`).join("")}
