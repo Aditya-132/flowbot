@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import PaymentSettings from "./PaymentSettings";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
@@ -291,6 +292,21 @@ const NODE_TYPES = {
       errorMessage: "Sorry, I'm having trouble thinking right now. Type 0 to continue.",
     }),
   },
+  payment_gateway: {
+    label: "Payment Gateway", icon: "💰", color: "#22C55E",
+    desc: "Creates a real Razorpay or Stripe payment link on YOUR own gateway account, waits for the payment, then branches: paid / failed. Connect your keys in Payment settings.",
+    defaults: () => ({
+      amount: "499",
+      currency: "INR",
+      description: "Order payment",
+      message: "💳 Please complete your payment:",
+      paidMessage: "✅ Payment received. Thank you!",
+      failedMessage: "Sorry, the payment didn't go through. Please try again later.",
+      waitMessage: "⏳ Still waiting for your payment.",
+      expiryMinutes: 60,
+    }),
+    outputs: () => 2,
+  },
   payment_link: {
     label: "Payment Link", icon: "💳", color: "#10B981",
     desc: "Shares checkout or payment URL.",
@@ -340,6 +356,7 @@ const branchLabels = {
   product_search: ["found", "not found"],
   http_request: ["success", "error"],
   send_email: ["success", "error"],
+  payment_gateway: ["paid", "failed"],
   csat: ["1", "2", "3", "4", "5"],
 };
 
@@ -516,6 +533,7 @@ const nodeSummary = (n) => {
   if (n.type === "business_hours") return `${c.startTime || `${String(c.startHour ?? 9).padStart(2, "0")}:00`}-${c.endTime || `${String(c.endHour ?? 18).padStart(2, "0")}:00`}`;
   if (n.type === "condition") return `{${c.field}} ${c.operator || "equals"} ${c.value}`;
   if (n.type === "http_request") return `${c.method || "GET"} ${c.url || ""} → {${c.saveAs || "apiResult"}}`;
+  if (n.type === "payment_gateway") return `${c.currency || "INR"} ${c.amount || "?"} · ${c.description || "payment"} → paid / failed`;
   if (n.type === "ai_reply") return `AI chat · ${c.provider || "anthropic"} · ${c.model || "default model"}${c.apiKey ? "" : " · ⚠ no key yet"}`;
   if (n.type === "custom") return `${customSteps(n).length} step${customSteps(n).length === 1 ? "" : "s"}`;
   return c.message || c.question || c.caption || c.url || c.note || NODE_TYPES[n.type]?.desc || "";
@@ -1287,6 +1305,16 @@ function Builder({ user, onAuthed, onLogout }) {
       setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]);
     }
   }
+
+  async function simulatePayment(outcome) {
+    try {
+      const { replies } = await api.simulatePayment(botId, outcome);
+      setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
+    } catch (e) {
+      setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "No pending test payment.") }]);
+    }
+  }
+  const simWaitingForPayment = [...chat].reverse().find((m) => m.side === "bot")?.text?.includes("(test mode — no real money moves)");
 
   const chooseSimulatorOption = (option) => {
     setChat((c) => [...c, { side: "me", text: option }]);
@@ -2569,7 +2597,47 @@ function Builder({ user, onAuthed, onLogout }) {
                   </Field>
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {selNode.type === "payment_gateway" && (<>
+                  <Field label="Amount (number, or a {variable} like {total})">
+                    <input style={S.input} value={selNode.config.amount ?? ""} placeholder="499 or {total}"
+                      onChange={(e) => updateConfig(selNode.id, { amount: e.target.value })} />
+                  </Field>
+                  <Field label="Currency">
+                    <input style={S.input} value={selNode.config.currency || ""} placeholder="INR" maxLength={3}
+                      onChange={(e) => updateConfig(selNode.id, { currency: e.target.value.toUpperCase() })} />
+                  </Field>
+                  <Field label="What the payment is for (shown on the gateway page)">
+                    <input style={S.input} value={selNode.config.description || ""}
+                      onChange={(e) => updateConfig(selNode.id, { description: e.target.value })} />
+                  </Field>
+                  <Field label="Message above the link">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.message || ""}
+                      onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
+                  </Field>
+                  <Field label="Paid message (wire dot 1)">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.paidMessage || ""}
+                      onChange={(e) => updateConfig(selNode.id, { paidMessage: e.target.value })} />
+                  </Field>
+                  <Field label="Failed / expired / cancelled message (wire dot 2)">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.failedMessage || ""}
+                      onChange={(e) => updateConfig(selNode.id, { failedMessage: e.target.value })} />
+                  </Field>
+                  <Field label="Reminder when the customer writes while waiting">
+                    <input style={S.input} value={selNode.config.waitMessage || ""}
+                      onChange={(e) => updateConfig(selNode.id, { waitMessage: e.target.value })} />
+                  </Field>
+                  <Field label="Link valid for (minutes, 30–600)">
+                    <input style={S.input} type="number" min={30} max={600} value={selNode.config.expiryMinutes ?? 60}
+                      onChange={(e) => updateConfig(selNode.id, { expiryMinutes: Number(e.target.value) })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                    Sets {"{payment_status}"}, {"{payment_amount}"} and {"{payment_id}"}. The customer continues automatically when your gateway confirms the payment; typing 0 cancels.
+                    The simulator uses a fake link — press “Simulate paid” there.
+                  </div>
+                  <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
+                </>)}
+
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
@@ -2824,6 +2892,12 @@ function Builder({ user, onAuthed, onLogout }) {
               ))}
               <div ref={chatEndRef} />
             </div>
+            {simWaitingForPayment && (
+              <div style={{ display: "flex", gap: 6, padding: "6px 10px", background: "#ecfdf5", borderTop: "1px solid #d1fae5" }}>
+                <button style={{ ...S.miniBtn, flex: 1, color: "#047857", fontWeight: 700 }} onClick={() => simulatePayment("paid")}>💰 Simulate paid</button>
+                <button style={{ ...S.miniBtn, flex: 1, color: "#b91c1c", fontWeight: 700 }} onClick={() => simulatePayment("failed")}>✕ Simulate failed</button>
+              </div>
+            )}
             <div style={S.phoneInput}>
               <input style={{ ...S.input, flex: 1, borderRadius: 20 }}
                 placeholder={botId ? "Type a message…" : "Save the flow first"}
