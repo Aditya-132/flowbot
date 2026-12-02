@@ -132,7 +132,7 @@ const styles = {
   panel: {
     position: "fixed", right: 0, bottom: 0, zIndex: 120,
     width: "min(272px, calc(100vw - 8px))",
-    height: "min(425px, calc(100dvh - 8px))",
+    height: "min(375px, calc(100dvh - 8px))",
     display: "flex", flexDirection: "column", overflow: "hidden",
     background: "#fff", border: "1px solid #dbe7e2", borderRadius: "14px 0 0 0",
     boxShadow: "0 24px 70px rgba(15,23,42,.24)",
