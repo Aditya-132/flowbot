@@ -202,6 +202,7 @@ const DOCS = [
 <tr><td>Tag Customer</td><td>appends to <code>{tags}</code> (comma-separated)</td></tr>
 <tr><td>Human Handoff</td><td><code>{handoff}</code> = "true"</td></tr>
 <tr><td>HTTP Request / API step</td><td>the field you choose (default <code>{apiResult}</code>); on failure <code>{apiResult_error}</code></td></tr>
+<tr><td>Order &amp; Billing</td><td><code>{total}</code> final cart amount, <code>{item_list}</code> itemised lines, <code>{bill}</code> complete bill text, and <code>{items_count}</code> number of line items</td></tr>
 </table></div>
 
 <h2>Auto-collect: missing variables ask for themselves</h2>
