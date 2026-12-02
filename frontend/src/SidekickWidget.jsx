@@ -113,7 +113,7 @@ export default function SidekickWidget() {
       )}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} style={styles.launcher} aria-label="Open FlowBot Sidekick" title="Ask FlowBot Sidekick">
-          <span style={{ fontSize: 20 }}>✦</span><span>Ask Sidekick</span>
+          <span style={{ fontSize: 16 }}>✦</span><span>Sidekick</span>
         </button>
       )}
     </>
@@ -122,27 +122,27 @@ export default function SidekickWidget() {
 
 const styles = {
   launcher: {
-    position: "fixed", right: 24, bottom: 22, zIndex: 120,
+    position: "fixed", right: 8, bottom: 8, zIndex: 120,
     display: "flex", alignItems: "center", gap: 9,
-    padding: "13px 18px", border: 0, borderRadius: 999,
+    padding: "9px 12px", border: 0, borderRadius: 999,
     background: "linear-gradient(135deg,#0f9f6e,#087f70)", color: "#fff",
-    fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", fontSize: 13, fontWeight: 700, cursor: "pointer",
+    fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", fontSize: 11, fontWeight: 700, cursor: "pointer",
     boxShadow: "0 10px 30px rgba(8,127,112,.32)",
   },
   panel: {
-    position: "fixed", right: 24, bottom: 88, zIndex: 120,
-    width: "min(390px, calc(100vw - 28px))",
-    height: "min(620px, calc(100dvh - 120px))",
+    position: "fixed", right: 0, bottom: 0, zIndex: 120,
+    width: "min(340px, calc(100vw - 8px))",
+    height: "min(500px, calc(100dvh - 8px))",
     display: "flex", flexDirection: "column", overflow: "hidden",
-    background: "#fff", border: "1px solid #dbe7e2", borderRadius: 18,
+    background: "#fff", border: "1px solid #dbe7e2", borderRadius: "14px 0 0 0",
     boxShadow: "0 24px 70px rgba(15,23,42,.24)",
     fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", color: "#0f172a",
   },
   header: {
-    display: "flex", alignItems: "center", gap: 10, padding: "14px 15px",
+    display: "flex", alignItems: "center", gap: 8, padding: "10px 11px",
     color: "#fff", background: "linear-gradient(120deg,#087f70,#0f9f6e)",
   },
-  avatar: { width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 12, background: "rgba(255,255,255,.2)", fontSize: 21 },
+  avatar: { width: 30, height: 30, display: "grid", placeItems: "center", borderRadius: 12, background: "rgba(255,255,255,.2)", fontSize: 21 },
   title: { fontSize: 14, fontWeight: 800 },
   subtitle: { display: "flex", alignItems: "center", gap: 6, marginTop: 3, fontSize: 10.5, opacity: 0.9 },
   onlineDot: { width: 7, height: 7, borderRadius: "50%", background: "#86efac" },
