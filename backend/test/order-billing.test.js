@@ -153,7 +153,7 @@ test("Math Operations supports addition, subtraction, multiplication and variabl
 });
 
 
-test("One Order & Billing block supports direct list routing, switching lists and one combined bill", async () => {
+test("One Order & Billing block supports direct list routing, clickable switching and one combined bill", async () => {
   const flow = {
     nodes: [
       { id: "welcome", type: "welcome", config: { message: "Welcome" } },
@@ -183,11 +183,15 @@ test("One Order & Billing block supports direct list routing, switching lists an
 
   assert.match((await send("hello")).join("\n"), /Burger/);
   assert.match((await send("1")).join("\n"), /How many Burger/);
-  assert.match((await send("2")).join("\n"), /^\u2063MENU:/);
-  assert.match((await send("2")).join("\n"), /^\u2063MENU:/);
+  const actions = (await send("2")).join("\n");
+  assert.ok(actions.startsWith("\u2063MENU:"));
+  assert.deepEqual(JSON.parse(actions.slice("\u2063MENU:".length)).options, ["Add more", "Switch list", "Generate bill"]);
+  const categories = (await send("Switch list")).join("\n");
+  assert.ok(categories.startsWith("\u2063MENU:"));
+  assert.deepEqual(JSON.parse(categories.slice("\u2063MENU:".length)).options, ["Food", "Drinks"]);
   assert.match((await send("Drinks")).join("\n"), /Juice/);
   assert.match((await send("1")).join("\n"), /How many Juice/);
-  assert.match((await send("3")).join("\n"), /^\u2063MENU:/);
+  assert.ok((await send("2")).join("\n").startsWith("\u2063MENU:"));
   const bill = (await send("Generate bill")).join("\n");
   assert.match(bill, /Food — Burger × 1/);
   assert.match(bill, /Drinks — Juice × 2/);
@@ -199,8 +203,7 @@ test("One Order & Billing block supports direct list routing, switching lists an
   assert.match(session.vars.bill, /Total: ₹200/);
 });
 
-
-test("Order & Billing shows an internal category selector when no direct list is routed", async () => {
+test("Order & Billing shows clickable categories when no direct list is routed", async () => {
   const flow = {
     nodes: [
       { id: "welcome", type: "welcome", config: { message: "Welcome" } },
@@ -217,7 +220,8 @@ test("Order & Billing shows an internal category selector when no direct list is
   const send = (message) => handleMessage(flow, message, session, [], true);
 
   const categories = (await send("hello")).join("\n");
-  assert.match(categories, /1\. Food/);
-  assert.match(categories, /2\. Drinks/);
-  assert.deepEqual(menu.options, ["Food", "Drinks"]);\n  assert.match((await send("Drinks")).join("\n"), /Juice/);
+  assert.ok(categories.startsWith("\u2063MENU:"));
+  const menu = JSON.parse(categories.slice("\u2063MENU:".length));
+  assert.deepEqual(menu.options, ["Food", "Drinks"]);
+  assert.match((await send("Drinks")).join("\n"), /Juice/);
 });
