@@ -55,6 +55,12 @@ export const api = {
   createBroadcast: (id, message) => send(`/api/flows/${id}/broadcasts`, "POST", { message }).then(j),
   getSharedFlow: (key) => fetch(`/api/share/${key}/flow`).then(j),
   simulate: (id, payload) => send(`/api/flows/${id}/simulate`, "POST", payload).then(j),
+  paymentSettings: (id) => get(`/api/flows/${id}/payments/settings`).then(j),
+  savePaymentSettings: (id, body) => send(`/api/flows/${id}/payments/settings`, "PUT", body).then(j),
+  clearPaymentProvider: (id, provider) => fetch(`/api/flows/${id}/payments/settings/${provider}`, { method: "DELETE", headers: headers() }).then(j),
+  testPayment: (id, body) => send(`/api/flows/${id}/payments/test`, "POST", body).then(j),
+  paymentStatus: (id, pid) => get(`/api/flows/${id}/payments/${pid}`).then(j),
+  simulatePayment: (id, outcome) => send(`/api/flows/${id}/payments/simulate`, "POST", { from: "simulator", outcome }).then(j),
   getCode: (id) => get(`/api/flows/${id}/code`).then((r) => r.text()),
   getCodeZip: (id) =>
     get(`/api/flows/${id}/code.zip`).then((r) => {
