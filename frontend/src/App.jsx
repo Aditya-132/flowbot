@@ -607,9 +607,9 @@ function Builder({ user, onAuthed, onLogout }) {
   const [tab, setTab] = useState(0);
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
-  const [botName, setBotName] = useState("My WhatsApp Bot");
-  const [nodes, setNodes] = useState(demoNodes);
-  const [edges, setEdges] = useState(demoEdges);
+  const [botName, setBotName] = useState("FreshMart Grocery Store");
+  const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
+  const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
   const [sel, setSel] = useState(null);
