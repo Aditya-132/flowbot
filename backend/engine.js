@@ -684,6 +684,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           out.push(`\u2063MENU:${JSON.stringify({
             prompt: interp(c.title || "Choose a product to add to your cart", session.vars),
             options: products.map((_, i) => `Add to Cart ${i + 1}`),
+            twilioContentSid: String(c.twilioContentSid || "").trim(),
           })}`);
           session.miniStoreLastCatalog = cur.id;
           session.state = `mini_store|${cur.id}|select`;
