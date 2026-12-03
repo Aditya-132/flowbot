@@ -180,6 +180,20 @@ const stripControl = (replies) => {
   return out;
 };
 
+// Simulator keeps media structured so the UI can render an actual preview instead
+// of exposing the Cloudinary URL as ordinary message text.
+const simulatorReplies = (replies) => replies.flatMap((m) => {
+  const ctl = parseControl(m);
+  if (!ctl) return [m];
+  if (ctl.kind === "media" && ctl.spec?.url) return [{
+    type: "media",
+    mediaType: ctl.spec.mediaType || "image",
+    url: ctl.spec.url,
+    caption: ctl.spec.caption || "",
+  }];
+  return [];
+});
+
 function parseClickableMenu(text) {
   const raw = String(text || "");
   if (!raw.startsWith("\u2063MENU:")) return null;
@@ -576,7 +590,7 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   }
   if (req.body.message === undefined) return res.json({ replies: [] });
   const replies = await runBot(f, "simulator", from, req.body.message);
-  res.json({ replies: stripControl(replies) });
+  res.json({ replies: simulatorReplies(replies) });
 }));
 
 /* ------------------- Payments (bring-your-own gateway) -------------------
