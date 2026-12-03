@@ -2707,8 +2707,10 @@ function Builder({ user, onAuthed, onLogout }) {
                       onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5 }}>
-                    Your key is stored with your bot and used only on the server — never shown to customers.
-                    You pay your provider directly. Customer types <b>0</b> to leave AI chat and continue the flow.
+                    { (selNode.config.provider || "cloudflare") === "cloudflare"
+                      ? "FlowBot's Cloudflare-hosted GLM model is used automatically. No customer API key is needed."
+                      : "Your provider key is stored with your bot and used only on the server — never shown to customers. You pay your provider directly." }
+                    {" "}Customer types <b>0</b> to leave AI chat and continue the flow.
                   </div>
                 </>)}
 
