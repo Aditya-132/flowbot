@@ -468,4 +468,73 @@ const gym = {
   ],
 };
 
-export const TEMPLATES = { restaurant, bank, chess, store, hotel, gym };
+
+/* ---------------- 🛒 FreshMart — Advanced Grocery Store ---------------- */
+const grocery = {
+  name: "FreshMart Grocery Store",
+  emoji: "🛒",
+  desc: "Advanced grocery WhatsApp assistant: category ordering, product search, billing, delivery, API validation, payments, AI support and customer care.",
+  nodes: () => [
+    N("gw", "welcome", 0, 3, { message: "🛒 Namaste! Welcome to FreshMart Grocery. Your neighbourhood store on WhatsApp. Browse fresh produce, daily essentials and household items — and get them delivered to your door." }),
+    N("hours", "business_hours", 1, 3, { timezone: "Asia/Kolkata", startHour: 7, endHour: 22, openMessage: "🟢 FreshMart is open (7 AM–10 PM). Let's get your groceries!", closedMessage: "🌙 Our store is currently closed. You can still browse and place a request; our team will confirm when we reopen." }),
+    N("closedmsg", "text", 2, 0, { message: "Your request is saved for our next opening. You can browse the catalogue now." }),
+    N("lang", "language", 2, 3, { prompt: "Choose your preferred language:", options: ["English", "हिन्दी", "తెలుగు"] }),
+    N("main", "menu", 3, 3, { prompt: "What would you like to do today?", options: ["Shop by category", "Search a product", "Order help & FAQs", "Today's offers", "Ask our AI assistant", "Talk to store team"] }),
+    N("categories", "interactive_list", 4, 0, { prompt: "🧺 Choose a grocery category:", options: ["🥦 Fruits & Vegetables", "🥛 Dairy & Bakery", "🍚 Rice, Atta & Staples", "🥫 Snacks & Beverages", "🧹 Home & Personal Care"] }),
+    N("search", "product_search", 4, 2, { question: "🔎 Which product are you looking for? Try milk, rice, apples or detergent.", notFound: "I couldn't find an exact match. Try another product or browse categories.", items: [
+      { name: "Amul Taaza Milk 1L", keywords: "milk dairy amul", price: "₹ yapıl", description: "Fresh toned milk, 1 litre.", link: "https://example.com/products/milk" },
+      { name: "India Gate Basmati Rice 1kg", keywords: "rice basmati grain", price: "₹149", description: "Premium basmati rice, 1 kg.", link: "https://example.com/products/rice" },
+      { name: "Fresh Apples 1kg", keywords: "apple fruits fresh", price: "₹180", description: "Crisp seasonal apples, 1 kg.", link: "https://example.com/products/apples" },
+      { name: "Dishwash Liquid 500ml", keywords: "dishwash detergent cleaning", price: "₹99", description: "Kitchen cleaning liquid, 500 ml.", link: "https://example.com/products/dishwash" },
+    ] }),
+    N("faq", "faq", 4, 4, { pairs: [
+      { k: "delivery", a: "Standard delivery is usually within 60–90 minutes, subject to your area and store availability." },
+      { k: "minimum", a: "Our minimum order value is ₹199. Delivery fee is shown before payment." },
+      { k: "payment", a: "You can pay securely using the payment link. Cash on delivery can be enabled by the store." },
+      { k: "returns", a: "If an item is damaged or incorrect, contact us with your order ID and a photo within 24 hours." },
+      { k: "timing", a: "FreshMart is open daily from 7 AM to 10 PM." },
+    ] }),
+    N("faqmenu", "text", 5, 4, { message: "💡 You can ask about delivery, minimum order, payment, returns or store timings. Type a keyword or choose Shop by category from the menu." }),
+    N("offer", "coupon", 4, 6, { message: "🎉 Welcome offer! Use this code on your first eligible order:", code: "FRESH10" }),
+    N("offerback", "text", 5, 6, { message: "Add your groceries to the cart and enter FRESH10 at checkout. Terms and minimum order apply." }),
+    N("ai", "ai_reply", 4, 8, { greeting: "🤖 FreshMart AI assistant is ready. Ask about products, substitutions, delivery or store policies. Type 0 to return to the flow.", context: "You are FreshMart Grocery's WhatsApp assistant in India. Be concise and friendly. Help with grocery products, common substitutions, delivery and store policies. Never invent live stock, prices, order status or payment confirmation. If live data is needed, explain that the store team must confirm. Do not ask for OTPs, PINs or passwords.", provider: "gemini", apiKey: "", model: "gemini-3.6-flash", errorMessage: "AI is temporarily unavailable. Type 0 to return to the menu or ask for a human teammate." }),
+    N("support", "human_handoff", 5, 8, { message: "🙋 I'm connecting you to the FreshMart store team. A teammate will take over this chat and confirm your request." }),
+    N("billing", "order_billing", 6, 0, { prompt: "🛒 Select products for your basket:", quantityPrompt: "How many {item_name} would you like?", continuePrompt: "Would you like to add more items or generate your bill?", billTitle: "🧾 FreshMart order summary", currency: "₹", entryListVariable: "order_list", lists: [
+      { id: "produce", name: "Fruits & Vegetables", items: [{ name: "Tomatoes 1kg", price: 35 }, { name: "Onions 1kg", price: 40 }, { name: "Potatoes 1kg", price: 30 }, { name: "Apples 1kg", price: 180 }, { name: "Bananas 1 dozen", price: 60 }] },
+      { id: "dairy", name: "Dairy & Bakery", items: [{ name: "Milk 1L", price: 32 }, { name: "Curd 500g", price: 45 }, { name: "Bread loaf", price: 40 }, { name: "Eggs 6 pack", price: 48 }, { name: "Butter 100g", price: 58 }] },
+      { id: "staples", name: "Rice, Atta & Staples", items: [{ name: "Basmati Rice 1kg", price: 149 }, { name: "Wheat Atta 5kg", price: 260 }, { name: "Toor Dal 1kg", price: 165 }, { name: "Sugar 1kg", price: 48 }, { name: "Cooking Oil 1L", price: 145 }] },
+      { id: "home", name: "Home & Personal Care", items: [{ name: "Dishwash Liquid 500ml", price: 99 }, { name: "Bath Soap pack", price: 120 }, { name: "Detergent 1kg", price: 135 }, { name: "Toothpaste 150g", price: 95 }] },
+    ] }),
+    N("address", "collect_address", 7, 0, { question: "📍 Please share your complete delivery address with landmark and PIN code.", ack: "Address saved. We'll use it for this delivery." }),
+    N("phone", "collect_phone", 8, 0, { question: "📞 Please share the phone number for delivery updates.", ack: "Contact number saved." }),
+    N("tag", "tag_customer", 9, 0, { tag: "grocery_order", message: "Your order is tagged for store processing." }),
+    N("globals", "global_variables", 10, 0, { variables: [{ name: "customer_type", type: "alphabet", value: "retail" }, { name: "delivery_fee", type: "number", value: "30" }], message: "Order context saved." }),
+    N("math", "math_operations", 11, 0, { operation: "addition", left: "total", right: "delivery_fee", saveAs: "grand_total", message: "Your estimated total including delivery is ₹{grand_total}." }),
+    N("segment", "condition", 12, 0, { field: "customer_type", operator: "equals", value: "retail", trueMessage: "Retail order verified.", falseMessage: "Wholesale order needs store approval." }),
+    N("api", "http_request", 13, 0, { method: "GET", url: "https://jsonplaceholder.typicode.com/todos/1", headers: [], body: "", saveAs: "stockCheck", jsonPath: "", successMessage: "🟢 Demo API check completed. The store can connect its live inventory endpoint here.", errorMessage: "Live inventory check is unavailable. We'll continue with manual store confirmation." }),
+    N("apifallback", "text", 14, 2, { message: "⚠️ We couldn't verify live stock automatically. The store team will confirm item availability before dispatch." }),
+    N("payment", "payment_gateway", 15, 0, { amount: "{grand_total}", currency: "INR", description: "FreshMart grocery order", message: "💳 Please complete your grocery order payment using this secure link:", paidMessage: "✅ Payment received. Your FreshMart order is confirmed!", failedMessage: "Payment wasn't completed. Our team can help you retry.", waitMessage: "⏳ Waiting for payment confirmation. Please complete the payment link.", expiryMinutes: 60 }),
+    N("paidnote", "save_note", 16, 0, { field: "last_order_note", note: "Paid grocery order for {name} · {address} · ₹{grand_total}", message: "Order note saved for the store team." }),
+    N("rating", "csat", 17, 0, { question: "⭐ How was your FreshMart ordering experience? Rate us from 1 to 5.", field: "rating", thanks: "Thanks for rating FreshMart {rating}/5!" }),
+    N("done", "goodbye", 18, 0, { message: "🙏 Thank you for shopping with FreshMart! We'll keep you updated. Send any message to start a new order." }),
+    N("payhelp", "human_handoff", 16, 3, { message: "Payment needs attention. A FreshMart teammate will help you verify or retry it. Please do not share OTPs or PINs." }),
+    N("review", "review_request", 17, 3, { message: "💚 Thank you for choosing FreshMart. Share your feedback with our team after delivery." }),
+  ],
+  edges: () => [
+    E("gw", 0, "hours"), E("hours", 0, "lang"), E("hours", 1, "closedmsg"), E("closedmsg", 0, "lang"),
+    E("lang", 0, "main"), E("lang", 1, "main"), E("lang", 2, "main"),
+    E("main", 0, "categories"), E("main", 1, "search"), E("main", 2, "faq"), E("main", 3, "offer"), E("main", 4, "ai"), E("main", 5, "support"),
+    E("categories", 0, "billing"), E("categories", 1, "billing"), E("categories", 2, "billing"), E("categories", 3, "billing"), E("categories", 4, "billing"),
+    E("search", 0, "billing"), E("search", 1, "faqmenu"), E("faqmenu", 0, "main"),
+    E("faq", 0, "main"), E("offer", 0, "offerback"), E("offerback", 0, "main"),
+    E("ai", 0, "support"), E("support", 0, "done"),
+    E("billing", 0, "address"), E("address", 0, "phone"), E("phone", 0, "tag"), E("tag", 0, "globals"), E("globals", 0, "math"), E("math", 0, "segment"),
+    E("segment", 0, "api"), E("segment", 1, "support"),
+    E("api", 0, "payment"), E("api", 1, "apifallback"), E("apifallback", 0, "payment"),
+    E("payment", 0, "paidnote"), E("payment", 1, "payhelp"), E("paidnote", 0, "rating"),
+    E("rating", 0, "done"), E("rating", 1, "done"), E("rating", 2, "done"), E("rating", 3, "done"), E("rating", 4, "done"),
+    E("payhelp", 0, "review"), E("review", 0, "done"),
+  ],
+};
+
+export const TEMPLATES = { restaurant, bank, chess, store, hotel, gym, grocery };
