@@ -287,6 +287,23 @@ const validateFlow = (body) => {
       const err = validateSteps(n.config?.steps ?? []);
       if (err) return err;
     }
+    if (n.type === "store_catalog") {
+      const products = n.config?.products;
+      if (!Array.isArray(products) || products.length < 1 || products.length > 3)
+        return "a Store Catalog needs 1-3 products (maximum 3 per block)";
+      for (const product of products) {
+        if (!product || typeof product.name !== "string" || !product.name.trim())
+          return "every Store Catalog product needs a name";
+        if (!Number.isFinite(Number(product.price)) || Number(product.price) < 0)
+          return "every Store Catalog product needs a valid non-negative price";
+        if (product.image && (typeof product.image !== "string" || !/^https:\/\//i.test(product.image)))
+          return "product images must use a secure HTTPS URL";
+        if (String(product.specifications || "").length > 1000 || String(product.description || "").length > 2000)
+          return "product specifications or description is too long";
+      }
+      if (!!n.config?.cloudName !== !!n.config?.uploadPreset)
+        return "Cloudinary cloud name and unsigned upload preset must be provided together";
+    }
     if (ids.has(n.id)) return "duplicate block id";
     ids.add(n.id);
   }
