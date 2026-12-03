@@ -685,7 +685,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             out.push(`\u2063MENU:${JSON.stringify({
               prompt: details,
               options: [`Add to Cart ${i + 1}`],
-              twilioContentSid: String(c.twilioContentSid || "").trim(),
             })}`);
           }
           session.state = `mini_store|${cur.id}|select`;
