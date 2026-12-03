@@ -184,7 +184,7 @@ test("One Order & Billing block routes lists from Add items and allows repeated 
 
   assert.match((await send("hello")).join("\n"), /Burger/);
   assert.match((await send("1")).join("\n"), /How many Burger/);
-  const actions = (await send("2")).join("\n");
+  const actions = (await send("1")).join("\n");
   assert.ok(actions.startsWith("\u2063MENU:"));
   assert.deepEqual(JSON.parse(actions.slice("\u2063MENU:".length)).options, ["Add items", "Generate bill"]);
   const categories = (await send("Add items")).join("\n");
