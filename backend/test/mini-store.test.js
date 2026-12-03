@@ -58,3 +58,26 @@ test("Cart supports quantity updates, removal and checkout summary", async () =>
   assert.equal(session.miniStoreCart.length, 0);
   assert.equal(session.vars.total, 500);
 });
+test("Store Catalog shows Go Back at the end and returns to the previous menu", async () => {
+  const backFlow = {
+    ...flow,
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "categories", type: "menu", config: { prompt: "Choose a category", options: ["Watches"] } },
+      flow.nodes.find((node) => node.id === "watches"),
+    ],
+    edges: [
+      { from: "welcome", fromPort: 0, to: "categories" },
+      { from: "categories", fromPort: 0, to: "watches" },
+    ],
+  };
+  const session = { state: null, vars: {} };
+  let replies = await handleMessage(backFlow, "hi", session);
+  replies = await handleMessage(backFlow, "1", session);
+  const menus = replies.filter((reply) => reply.startsWith("\\u2063MENU:"));
+  assert.equal(menus.length, 2);
+  assert.deepEqual(JSON.parse(menus[1].slice("\\u2063MENU:".length)).options, ["Go Back"]);
+  replies = await handleMessage(backFlow, "Go Back", session);
+  assert.match(replies.join("\\n"), /Choose a category/);
+  assert.equal(session.state, "categories");
+});
