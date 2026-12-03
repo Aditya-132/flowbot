@@ -27,6 +27,45 @@ const twilioApi = require("./twilio");
 const PORT = process.env.PORT || 3001;
 const app = express();
 app.use(cors());
+
+// Authenticated server-side Cloudinary upload for Mini Store product images.
+// The browser sends raw image bytes; Cloudinary credentials never reach the client.
+app.post("/api/mini-store/upload", auth.requireAuth,
+  express.raw({ type: "application/octet-stream", limit: "4mb" }),
+  async (req, res) => {
+    try {
+      const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+      const apiKey = String(process.env.CLOUDINARY_API_KEY || "").trim();
+      const apiSecret = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+      if (!cloudName || !apiKey || !apiSecret)
+        return res.status(503).json({ error: "Product image uploads are not configured. Contact the FlowBot team." });
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        return res.status(400).json({ error: "Choose an image to upload." });
+      const mime = String(req.headers["x-file-type"] || "").toLowerCase();
+      if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime))
+        return res.status(415).json({ error: "Use a JPG, PNG, WEBP or GIF image." });
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = crypto.createHash("sha1").update(`timestamp=${timestamp}${apiSecret}`).digest("hex");
+      const form = new FormData();
+      form.append("file", new Blob([req.body], { type: mime }), "product-image");
+      form.append("api_key", apiKey);
+      form.append("timestamp", String(timestamp));
+      form.append("signature", signature);
+      const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+        method: "POST",
+        body: form,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.secure_url) {
+        console.error("Cloudinary upload failed:", result.error?.message || response.status);
+        return res.status(502).json({ error: "Image upload failed. Please try again." });
+      }
+      res.status(201).json({ url: result.secure_url });
+    } catch (error) {
+      console.error("Mini Store image upload failed:", error.message);
+      res.status(500).json({ error: "Unable to upload this image right now." });
+    }
+  });
 // Payment-gateway webhooks need the untouched raw body to verify the signature, so this route is
 // registered BEFORE express.json() consumes the stream. See paymentWebhook() below.
 app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
@@ -301,8 +340,6 @@ const validateFlow = (body) => {
         if (String(product.specifications || "").length > 1000 || String(product.description || "").length > 2000)
           return "product specifications or description is too long";
       }
-      if (!!n.config?.cloudName !== !!n.config?.uploadPreset)
-        return "Cloudinary cloud name and unsigned upload preset must be provided together";
     }
     if (ids.has(n.id)) return "duplicate block id";
     ids.add(n.id);
