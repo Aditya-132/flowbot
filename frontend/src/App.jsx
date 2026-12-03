@@ -2676,7 +2676,7 @@ function Builder({ user, onAuthed, onLogout }) {
                       <option value="gemini">Google Gemini</option>
                     </select>
                   </Field>
-                  {(selNode.config.provider || "zai") !== "cloudflare" && <Field label="Your API key">
+                  {(selNode.config.provider || "zai") !== "zai" && <Field label="Your API key">
                     <input style={S.input} type="password" placeholder="paste your provider API key"
                       value={selNode.config.apiKey || ""}
                       onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
