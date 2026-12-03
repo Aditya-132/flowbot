@@ -124,10 +124,10 @@ const AI_PROVIDERS = new Set(["zai", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 async function aiReply(c, history, userText, vars) {
-  const provider = AI_PROVIDERS.has(c.provider) ? c.provider : "zai";
+  const provider = c.provider === "cloudflare" || !AI_PROVIDERS.has(c.provider) ? "zai" : c.provider;
   const model = String(c.model || "").trim() || AI_DEFAULT_MODELS[provider];
   const apiKey = String(c.apiKey || "").trim();
-  if (provider !== "cloudflare" && !apiKey) return { ok: false, error: "no API key configured" };
+  if (provider !== "zai" && !apiKey) return { ok: false, error: "no API key configured" };
   const system = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
