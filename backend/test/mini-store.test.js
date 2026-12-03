@@ -22,6 +22,10 @@ test("Store Catalog adds quantities from multiple catalog blocks to one customer
   const session = { state: null, vars: {} };
   let replies = await handleMessage(flow, "hi", session);
   assert.match(replies.join("\n"), /Add to Cart 1/);
+  assert.ok(replies.some((reply) => reply.startsWith("\u0000MEDIA:")), "the product image is attached to its card");
+  const cardMenus = replies.filter((reply) => reply.startsWith("\u2063MENU:"));
+  assert.equal(cardMenus.length, 1, "each product gets its own Add to Cart action");
+  assert.deepEqual(JSON.parse(cardMenus[0].slice("\u2063MENU:".length)).options, ["Add to Cart 1"]);
   assert.equal(session.state, "mini_store|watches|select");
 
   replies = await handleMessage(flow, "Add to Cart 1", session);
