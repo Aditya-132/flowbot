@@ -24,7 +24,7 @@ test("Store Catalog adds quantities from multiple catalog blocks to one customer
   assert.match(replies.join("\n"), /Add to Cart 1/);
   assert.ok(replies.some((reply) => reply.startsWith("\u0000MEDIA:")), "the product image is attached to its card");
   const cardMenus = replies.filter((reply) => reply.startsWith("\u2063MENU:"));
-  assert.equal(cardMenus.length, 1, "each product gets its own Add to Cart action");
+  assert.equal(cardMenus.length, 2, "product action is followed by the Go Back menu");
   assert.deepEqual(JSON.parse(cardMenus[0].slice("\u2063MENU:".length)).options, ["Add to Cart 1"]);
   assert.equal(session.state, "mini_store|watches|select");
 
@@ -74,10 +74,10 @@ test("Store Catalog shows Go Back at the end and returns to the previous menu", 
   const session = { state: null, vars: {} };
   let replies = await handleMessage(backFlow, "hi", session);
   replies = await handleMessage(backFlow, "1", session);
-  const menus = replies.filter((reply) => reply.startsWith("\\u2063MENU:"));
+  const menus = replies.filter((reply) => reply.startsWith("\u2063MENU:"));
   assert.equal(menus.length, 2);
-  assert.deepEqual(JSON.parse(menus[1].slice("\\u2063MENU:".length)).options, ["Go Back"]);
+  assert.deepEqual(JSON.parse(menus[1].slice("\u2063MENU:".length)).options, ["Go Back"]);
   replies = await handleMessage(backFlow, "Go Back", session);
-  assert.match(replies.join("\\n"), /Choose a category/);
+  assert.match(replies.join("\n"), /Choose a category/);
   assert.equal(session.state, "categories");
 });
