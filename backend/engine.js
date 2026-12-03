@@ -348,6 +348,16 @@ function optionPrompt(c, vars, fallback = "Choose an option") {
   return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\nReply with a number.`;
 }
 
+function miniStoreCartText(c, lines) {
+  const items = Array.isArray(lines) ? lines : [];
+  if (!items.length) return "🛒 Your cart is empty.";
+  const rows = items.map((line, i) =>
+    `${i + 1}. ${line.name} × ${line.quantity} — ${line.currency || c.currency || "₹"}${(line.price * line.quantity).toFixed(2)}`
+  );
+  const total = Math.round(items.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
+  return [interp(c.title || "🛒 Your cart", {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
+}
+
 function catalogText(c, vars) {
   const items = c.items || [];
   const lines = items.map((p, i) => {
@@ -650,6 +660,48 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
+        case "store_catalog": {
+          const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
+          if (!products.length) {
+            out.push("This Store Catalog has no products configured yet.");
+            cur = next(cur.id, 0);
+            break;
+          }
+          for (let i = 0; i < products.length; i++) {
+            const p = products[i] || {};
+            const imageUrl = String(p.image || "").trim();
+            if (/^https:\/\//i.test(imageUrl)) {
+              out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: interp(p.name || "Product", session.vars) })}`);
+            }
+            out.push([
+              `🛍️ ${i + 1}. ${interp(p.name || "Product", session.vars)}`,
+              `Price: ${interp(String(p.price ?? 0), session.vars)}${c.currency || "₹"}`,
+              p.specifications ? `Specs: ${interp(p.specifications, session.vars)}` : "",
+              p.description ? interp(p.description, session.vars) : "",
+            ].filter(Boolean).join("\n"));
+          }
+          out.push(`\u2063MENU:${JSON.stringify({
+            prompt: interp(c.title || "Choose a product to add to your cart", session.vars),
+            options: products.map((_, i) => `Add ${i + 1}`),
+          })}`);
+          session.miniStoreLastCatalog = cur.id;
+          session.state = `mini_store|${cur.id}|select`;
+          return;
+        }
+
+        case "cart": {
+          const lines = Array.isArray(session.miniStoreCart) ? session.miniStoreCart : [];
+          if (!lines.length) {
+            out.push("🛒 Your cart is empty. Browse a Store Catalog to add products.");
+            cur = next(cur.id, 0);
+            break;
+          }
+          out.push(miniStoreCartText(c, lines));
+          out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+          session.state = `mini_cart|${cur.id}|action`;
+          return;
+        }
+
         case "product_search":
           out.push(interp(c.question || "What product are you looking for?", session.vars));
           session.state = cur.id;
@@ -855,6 +907,160 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     await runFrom(start);
     return out;
+  }
+
+  // Mini Store state is shared by all Store Catalog blocks in this customer session.
+  if (session.state && session.state.startsWith("mini_store|")) {
+    const [, nodeId, stage] = session.state.split("|");
+    const node = byId[nodeId];
+    if (!node || node.type !== "store_catalog") {
+      session.state = null;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    const c = node.config || {};
+    const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
+    if (stage === "select") {
+      const match = /^(?:add\s*)?(\d+)$/i.exec(t);
+      const index = match ? Number(match[1]) - 1 : -1;
+      if (index < 0 || index >= products.length) {
+        out.push(`Please tap Add 1-${products.length} to choose a product.`);
+        return out;
+      }
+      session.miniStorePending = { nodeId, index };
+      session.state = `mini_store|${nodeId}|quantity`;
+      out.push(`How many ${interp(products[index].name || "items", session.vars)} would you like? Reply with a quantity (1-999).`);
+      return out;
+    }
+    if (stage === "quantity") {
+      if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
+        out.push("Please enter a valid quantity from 1 to 999.");
+        return out;
+      }
+      const pending = session.miniStorePending || {};
+      const product = products[pending.index];
+      if (!product) {
+        session.state = null;
+        delete session.miniStorePending;
+        return handleMessage(flow, text, session, trace, dryRun, hooks);
+      }
+      const price = Number(product.price);
+      if (!Number.isFinite(price) || price < 0) {
+        out.push("This product has an invalid price. Please contact the store.");
+        return out;
+      }
+      const quantity = Number(t);
+      const key = `${nodeId}:${pending.index}`;
+      const cart = (session.miniStoreCart ??= []);
+      const existing = cart.find((line) => line.key === key);
+      if (existing) existing.quantity += quantity;
+      else cart.push({
+        key, name: interp(product.name || "Product", session.vars),
+        price, quantity, currency: c.currency || "₹",
+        specifications: interp(product.specifications || "", session.vars),
+        description: interp(product.description || "", session.vars),
+        image: interp(product.image || "", session.vars),
+      });
+      session.state = null;
+      delete session.miniStorePending;
+      out.push(`✅ Added ${quantity} × ${interp(product.name || "Product", session.vars)} to your cart.`);
+      await continueOrEnd(node, 0);
+      return out;
+    }
+  }
+
+  if (session.state && session.state.startsWith("mini_cart|")) {
+    const [, nodeId, stage] = session.state.split("|");
+    const node = byId[nodeId];
+    if (!node || node.type !== "cart") {
+      session.state = null;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    const c = node.config || {};
+    const cart = (session.miniStoreCart ??= []);
+    const showCart = () => miniStoreCartText(c, cart);
+    if (stage === "action") {
+      const answer = t.toLowerCase();
+      if (/^(checkout|1)$/i.test(answer)) {
+        if (!cart.length) {
+          out.push("Your cart is empty.");
+          session.state = null;
+          return out;
+        }
+        const total = Math.round(cart.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
+        const billLines = cart.map((line, i) => `${i + 1}. ${line.name} × ${line.quantity} — ${line.currency}${(line.price * line.quantity).toFixed(2)}`);
+        const bill = [interp(c.title || "🧾 Order summary", session.vars), ...billLines, "", `Total: ${c.currency || cart[0]?.currency || "₹"}${total.toFixed(2)}`, "", interp(c.checkoutMessage || "Thank you! Your order has been recorded.", session.vars)].join("\n");
+        session.vars.total = total;
+        session.vars.items_count = cart.length;
+        session.vars.item_list = billLines.join("\n");
+        session.vars.bill = bill;
+        session.miniStoreCart = [];
+        session.state = null;
+        out.push(bill);
+        await continueOrEnd(node, 0);
+        return out;
+      }
+      if (/^(remove item|remove|2)$/i.test(answer)) {
+        if (!cart.length) { out.push("Your cart is empty."); session.state = null; return out; }
+        out.push(`Reply with the item number to update its quantity (use 0 to remove it):\n${cart.map((line, i) => `${i + 1}. ${line.name} × ${line.quantity}`).join("\n")}`);
+        session.state = `mini_cart|${nodeId}|update`;
+        return out;
+      }
+      if (/^(keep shopping|continue|3)$/i.test(answer)) {
+        const last = byId[session.miniStoreLastCatalog];
+        if (last?.type === "store_catalog") {
+          session.state = null;
+          await runFrom(last);
+        } else {
+          out.push("Choose a product category from your flow to continue shopping.");
+          session.state = null;
+        }
+        return out;
+      }
+      out.push(`Please choose Checkout, Remove item or Keep shopping.\n\n${showCart()}`);
+      return out;
+    }
+    if (stage === "update") {
+      const match = /^(\d+)\s*(?:[.)]\s*)?(\d+)?$/.exec(t);
+      if (!match) {
+        out.push("Reply with the item number, followed by the new quantity. Example: 2 3. Use 0 as quantity to remove.");
+        return out;
+      }
+      const index = Number(match[1]) - 1;
+      if (index < 0 || index >= cart.length) {
+        out.push(`Choose an item number from 1 to ${cart.length}.`);
+        return out;
+      }
+      if (match[2] === undefined) {
+        session.miniStoreUpdateIndex = index;
+        session.state = `mini_cart|${nodeId}|quantity`;
+        out.push(`New quantity for ${cart[index].name}? Reply 0 to remove it.`);
+        return out;
+      }
+      const quantity = Number(match[2]);
+      if (quantity === 0) cart.splice(index, 1);
+      else if (quantity <= 999) cart[index].quantity = quantity;
+      else { out.push("Quantity must be between 0 and 999."); return out; }
+      out.push(showCart());
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      session.state = `mini_cart|${nodeId}|action`;
+      return out;
+    }
+    if (stage === "quantity") {
+      if (!/^\d+$/.test(t) || Number(t) > 999) { out.push("Enter a quantity from 0 to 999."); return out; }
+      const index = session.miniStoreUpdateIndex;
+      if (!Number.isInteger(index) || !cart[index]) {
+        session.state = `mini_cart|${nodeId}|action`;
+        out.push(showCart());
+        return out;
+      }
+      if (Number(t) === 0) cart.splice(index, 1);
+      else cart[index].quantity = Number(t);
+      delete session.miniStoreUpdateIndex;
+      out.push(showCart());
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      session.state = `mini_cart|${nodeId}|action`;
+      return out;
+    }
   }
 
   // Order & Billing keeps one cart while the customer moves between its lists.
