@@ -319,7 +319,7 @@ const NODE_TYPES = {
   },
   order_billing: {
     label: "Order & Billing", icon: "🧾", color: "#0D9488",
-    desc: "Create multiple product lists (up to 100 items each), route customers directly to a list using a variable, let them switch lists, and generate one combined bill.",
+    desc: "Create multiple product lists (up to 100 items each). Add items returns to category selection, and all selections go into one combined bill.",
     defaults: () => ({
       prompt: "🛍️ Choose an item:",
       quantityPrompt: "How many {item_name} would you like?",
@@ -2563,7 +2563,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     <input style={S.input} value={selNode.config.billTitle || ""} onChange={(e) => updateConfig(selNode.id, { billTitle: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
-                    Customers can switch lists without losing cart items. Connect any external branch to this block; set the entry variable to a list name (e.g. Food) to open it directly. All lists share one final bill with {"{total}"}, {"{item_list}"}, {"{bill}"} and {"{items_count}"}.
+                    After choosing Add items, customers select a category again. Connect an external branch to open a specific list by setting the entry variable (e.g. order_list = Food). Repeated selections of the same product add to its quantity. All lists share one final bill with {"{total}"}, {"{item_list}"}, {"{bill}"} and {"{items_count}"}.
                   </div>
                 </>)}
 

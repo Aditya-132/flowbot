@@ -57,7 +57,7 @@ function renderBlockGuide() {
     http_request: "Makes the configured HTTP request, interpolates session variables in supported request fields, optionally extracts a JSON value by dot path, saves the response and follows success or error output.",
     ai_reply: "Calls the selected AI provider using the API key supplied by the bot owner, configured model and context. This is optional BYOK AI; ordinary flow execution does not use AI unless this block is present.",
     payment_gateway: "Creates a payment link using the bot owner's connected Razorpay or Stripe settings, waits for the gateway webhook and routes paid or failed. Gateway secrets stay in Payment settings, not in the block configuration.",
-    order_billing: "Shows the configured product lists, collects a product selection and quantity, maintains one cart across list switches, and generates a combined itemised bill with total and cart variables.",
+    order_billing: "Shows product categories, collects product selections and quantities, returns to category selection when customers choose Add items, and generates one combined itemised bill. Repeated selections of the same product increase its quantity.",
     payment_link: "Sends the configured static payment/checkout URL. It does not verify payment; use Payment Gateway when you need paid/failed webhook branches.",
     return_policy: "Sends the return/exchange policy text configured by the bot owner; it does not process a return request with an external store.",
     shipping_info: "Sends the configured delivery fee and shipping timeline information; it does not calculate live carrier rates.",

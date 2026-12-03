@@ -209,6 +209,10 @@ function missingVar(node, vars) {
   if (collectConfig[node.type]) own.add(fieldName(node));
   if (node.type === "csat") own.add(c.field || "rating");
   if (node.type === "set_variable") own.add(c.field || "value");
+  if (node.type === "global_variables" && Array.isArray(c.variables)) {
+    for (const entry of c.variables) if (entry?.name) own.add(String(entry.name).trim());
+  }
+  if (node.type === "math_operations") own.add(c.saveAs || "result");
   if (node.type === "save_note") own.add(c.field || "note");
   if (node.type === "http_request") {
     own.add(c.saveAs || "apiResult").add((c.saveAs || "apiResult") + "_error");
@@ -684,6 +688,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               const value = raw.trim();
               if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) continue;
               session.vars[name] = Number(value);
+            } else if (entry.type === "number") {
+              const value = raw.trim();
+              if (!value || !Number.isFinite(Number(value))) continue;
+              session.vars[name] = Number(value);
             } else {
               session.vars[name] = raw;
             }
@@ -914,10 +922,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const quantity = Number(t);
       const item = order.pending;
       const subtotal = Math.round(item.price * quantity * 100) / 100;
-      order.lines.push({
-        name: item.name, category: activeList().name, currency: symbol,
-        price: item.price, quantity, subtotal,
-      });
+      const existingLine = order.lines.find((line) =>
+        line.category === activeList().name && line.name === item.name && line.price === item.price);
+      if (existingLine) {
+        existingLine.quantity += quantity;
+        existingLine.subtotal = Math.round((existingLine.price * existingLine.quantity) * 100) / 100;
+      } else {
+        order.lines.push({
+          name: item.name, category: activeList().name, currency: symbol,
+          price: item.price, quantity, subtotal,
+        });
+      }
       order.total = Math.round((order.total + subtotal) * 100) / 100;
       session.vars.total = order.total;
       session.vars.item_list = order.lines.map((line, i) =>
@@ -926,30 +941,28 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       session.state = `order|${nodeId}|continue`;
       out.push(`\u2063MENU:${JSON.stringify({
         prompt: interp(c.continuePrompt || "What would you like to do next?", session.vars),
-        options: ["Add more", ...(lists.length > 1 ? ["Switch list"] : []), "Generate bill"],
+        options: ["Add items", "Generate bill"],
       })}`);
       return out;
     }
 
     if (stage === "continue") {
       const answer = t.toLowerCase();
-      if (/^(1|yes|y|continue|add|add more|more)$/.test(answer)) {
-        session.state = `order|${nodeId}|select`;
-        out.push(showProducts());
+      if (/^(1|yes|y|continue|add|add more|add items|more)$/.test(answer)) {
+        if (lists.length > 1) {
+          session.state = `order|${nodeId}|list_select`;
+          out.push(showLists());
+        } else {
+          session.state = `order|${nodeId}|select`;
+          out.push(showProducts());
+        }
         return out;
       }
-      if (lists.length > 1 && /^(2|switch|switch list|category|list|change|change list)$/.test(answer)) {
-        session.state = `order|${nodeId}|list_select`;
-        out.push(showLists());
-        return out;
-      }
-      if (/^(2|3|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
+      if (/^(2|no|n|finish|bill|checkout|done|generate bill)$/.test(answer)) {
         await finishOrder();
         return out;
       }
-      out.push(lists.length > 1
-        ? "Reply 1 to add more from this list, 2 to switch category, or 3 to generate your bill."
-        : "Reply 1 to add more items or 2 to generate your bill.");
+      out.push("Reply 1 to add items or 2 to generate your bill.");
       return out;
     }
   }
