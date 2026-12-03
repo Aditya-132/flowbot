@@ -16,12 +16,13 @@ const NODE_W = 220;
 // Latest models per provider — used by the AI Builder panel and the AI Reply
 // block. First entry = default when switching provider.
 const MODEL_OPTIONS = {
+  zai: ["glm-4.7-flash"],
   anthropic: ["claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-haiku-4-5"],
   openai: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4o-mini"],
   gemini: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-pro-preview", "gemini-2.5-flash", "gemini-2.5-pro"],
 };
 // cheap+fast defaults for the customer-facing AI Reply block (owner pays per message)
-const CHAT_MODEL_DEFAULTS = { anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const CHAT_MODEL_DEFAULTS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 // Use the browser's complete IANA timezone database when available.
 const TIME_ZONE_OPTIONS = (() => {
@@ -290,14 +291,14 @@ const NODE_TYPES = {
     outputs: () => 2,
   },
   ai_reply: {
-    label: "AI Reply (your API key)", icon: "🤖", color: "#A855F7",
-    desc: "Optional AI chat mode with YOUR OpenAI / Claude / Gemini key. Customer chats with the AI until they type 0, then the flow continues.",
+    label: "AI Reply (built-in AI)", icon: "🤖", color: "#A855F7",
+    desc: "Optional AI chat powered by FlowBot's GLM API. No customer API key needed.",
     defaults: () => ({
       greeting: "🤖 You're chatting with our AI assistant now. Ask me anything — type 0 to go back.",
       context: "You are a helpful assistant for <your business name>. Be brief, friendly and accurate. If you are not sure, say a human teammate will follow up.",
-      provider: "anthropic",
+      provider: "zai",
       apiKey: "",
-      model: "claude-haiku-4-5",
+      model: "glm-4.7-flash",
       baseUrl: "",
       errorMessage: "Sorry, I'm having trouble thinking right now. Type 0 to continue.",
     }),
@@ -2664,27 +2665,28 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "ai_reply" && (<>
                   <Field label="AI provider">
-                    <select style={S.input} value={selNode.config.provider || "anthropic"}
+                    <select style={S.input} value={selNode.config.provider || "zai"}
                       onChange={(e) => {
                         const provider = e.target.value;
-                        updateConfig(selNode.id, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "" });
+                        updateConfig(selNode.id, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "", apiKey: provider === "zai" ? "" : selNode.config.apiKey || "" });
                       }}>
+                      <option value="zai">FlowBot AI — GLM-4.7-Flash</option>
                       <option value="anthropic">Anthropic (Claude)</option>
                       <option value="openai">OpenAI / compatible</option>
                       <option value="gemini">Google Gemini</option>
                     </select>
                   </Field>
-                  <Field label="Your API key">
+                  {(selNode.config.provider || "zai") !== "zai" && <Field label="Your API key">
                     <input style={S.input} type="password" placeholder="paste your provider API key"
                       value={selNode.config.apiKey || ""}
                       onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
-                  </Field>
+                  </Field>}
                   <Field label="Model">
-                    <ModelSelect style={S.input} provider={selNode.config.provider || "anthropic"}
+                    <ModelSelect style={S.input} provider={selNode.config.provider || "zai"}
                       value={selNode.config.model || ""}
                       onChange={(model) => updateConfig(selNode.id, { model })} />
                   </Field>
-                  {(selNode.config.provider || "anthropic") === "openai" && (
+                  {(selNode.config.provider || "zai") === "openai" && (
                     <Field label="Base URL (optional — Groq, OpenRouter…)">
                       <input style={S.input} placeholder="https://api.openai.com"
                         value={selNode.config.baseUrl || ""}
@@ -2705,8 +2707,10 @@ function Builder({ user, onAuthed, onLogout }) {
                       onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5 }}>
-                    Your key is stored with your bot and used only on the server — never shown to customers.
-                    You pay your provider directly. Customer types <b>0</b> to leave AI chat and continue the flow.
+                    { (selNode.config.provider || "zai") === "cloudflare"
+                      ? "FlowBot's GLM API is used automatically. No customer API key is needed."
+                      : "Your provider key is stored with your bot and used only on the server — never shown to customers. You pay your provider directly." }
+                    {" "}Customer types <b>0</b> to leave AI chat and continue the flow.
                   </div>
                 </>)}
 

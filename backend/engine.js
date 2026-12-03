@@ -115,28 +115,33 @@ async function sendEmailSmtp(c, vars) {
   }
 }
 
-/* ---------- AI Reply block (BYOK — bring your own key) ----------
+/* ---------- AI Reply block ----------
    Optional and off by default: the deterministic flow is untouched unless the
-   owner drops an AI Reply block AND pastes their own provider API key. When a
-   customer reaches the block, every message is answered by the owner's chosen
-   LLM (with the owner's business context as the system prompt) until the
-   customer types 0 to continue the flow. Keys are used server-side only. */
+   owner adds an AI Reply block. Z.ai GLM API is the built-in default; optional
+   BYOK providers remain available. Server credentials are read from env only. */
 
-const AI_PROVIDERS = new Set(["anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const AI_PROVIDERS = new Set(["zai", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 async function aiReply(c, history, userText, vars) {
-  const provider = AI_PROVIDERS.has(c.provider) ? c.provider : "anthropic";
-  const apiKey = String(c.apiKey || "").trim();
-  if (!apiKey) return { ok: false, error: "no API key configured" };
+  const provider = c.provider === "cloudflare" || !AI_PROVIDERS.has(c.provider) ? "zai" : c.provider;
   const model = String(c.model || "").trim() || AI_DEFAULT_MODELS[provider];
+  const apiKey = String(c.apiKey || "").trim();
+  if (provider !== "zai" && !apiKey) return { ok: false, error: "no API key configured" };
   const system = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
   const msgs = [...history.slice(-10), { role: "user", content: String(userText).slice(0, 2000) }];
   let url, headers, body, pick;
-  if (provider === "anthropic") {
+  if (provider === "zai") {
+    const token = String(process.env.ZAI_API_KEY || "").trim();
+    if (!token) return { ok: false, error: "FlowBot AI is not configured on the server." };
+    url = "https://api.z.ai/api/paas/v4/chat/completions";
+    headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+    body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500, thinking: { type: "disabled" } };
+    pick = (d) => d.choices?.[0]?.message?.content || "";
+  } else if (provider === "anthropic") {
     url = "https://api.anthropic.com/v1/messages";
     headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" };
     body = { model, max_tokens: 500, system, messages: msgs };

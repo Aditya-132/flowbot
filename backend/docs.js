@@ -702,11 +702,11 @@ const DOCS = [
   {
     slug: "ai-features",
     navLabel: "AI features",
-    title: "AI Builder & AI Reply Block (BYOK) — FlowBot Docs",
-    desc: "FlowBot's optional AI: the AI Builder that drafts flowcharts from a description, and the AI Reply block for open-ended chat — both using your own Anthropic, OpenAI or Gemini key.",
-    h1: "AI features (bring your own key)",
+    title: "AI Builder & AI Reply Block — FlowBot Docs",
+    desc: "FlowBot's AI Builder and built-in Z.ai GLM-powered AI Reply block, with optional BYOK providers.",
+    h1: "AI features",
     body: `
-<p class="lead">FlowBot's runtime is deterministic by default — AI only enters your bot where you explicitly add it, and always with <strong>your own API key</strong>. Supported providers: Anthropic (Claude), OpenAI and OpenAI-compatible endpoints (Groq, OpenRouter, Mistral… via a custom base URL), and Google Gemini.</p>
+<p class="lead">FlowBot's runtime is deterministic by default — AI only enters your bot where you explicitly add it. The AI Reply block uses FlowBot's GLM-4.7-Flash API by default, so customers do not need to provide an API key. You can still switch to Anthropic, OpenAI-compatible providers or Google Gemini with your own key.</p>
 
 <h2>AI Builder — describe a bot, get the flowchart</h2>
 <p>Open <strong>✨ AI Builder</strong> in the header, choose a provider, paste your key (it's stored only in your browser's localStorage, never on FlowBot's servers), and describe what you want: <em>"A bot for my Italian restaurant in Pune — menu, table booking, opening hours and AI support."</em> The assistant draws the whole flowchart on your canvas, inventing custom blocks where no built-in fits. Keep chatting to refine it; <em>↩ Undo</em> restores the flow from before the last AI edit. Every generated flow is validated before it reaches your canvas.</p>
@@ -714,9 +714,9 @@ const DOCS = [
 <h2>AI Reply block — open-ended chat inside a flow</h2>
 <p>Drop an <strong>AI Reply</strong> block anywhere (e.g. behind a "Talk to our assistant" menu option) and configure:</p>
 <ul>
-  <li><strong>Provider + API key</strong> — stored with your bot's flow server-side, used only server-side to call the provider; never sent to visitors and stripped from share-page clones.</li>
+  <li><strong>Provider</strong> — FlowBot AI (Z.ai GLM-4.7-Flash) is the default and needs no customer key. Optional BYOK providers store the owner's key with the flow and use it server-side only; keys are never sent to visitors and are stripped from share-page clones.</li>
   <li><strong>Business context</strong> — the system prompt: who you are, tone, facts it may use. <code>{vars}</code> work here too.</li>
-  <li><strong>Model</strong> (optional) — defaults: <code>claude-haiku-4-5</code>, <code>gpt-5-mini</code>, <code>gemini-3.6-flash</code>.</li>
+  <li><strong>Model</strong> — defaults to <code>glm-4.7-flash</code> for FlowBot AI.</li>
 </ul>
 <p>While the block is active, every customer message goes to the LLM with the last few turns of context (replies are capped at 500 tokens). The customer types <code>0</code> — or "exit", "menu", "back" — to leave AI chat and continue the flow. If the provider errors, the bot sends your fallback message instead of going silent.</p>
 
@@ -725,7 +725,7 @@ const DOCS = [
 
 <h2>Cost &amp; privacy notes</h2>
 <ul>
-  <li>You pay your AI provider directly at their rates; FlowBot adds no markup and no quota.</li>
+  <li>FlowBot AI usage is billed to FlowBot's Cloudflare account. BYOK usage is billed directly by the provider you choose.</li>
   <li>Deterministic parts of your flow (orders, prices, bookings) are untouched by AI — the LLM only sees the conversation inside its own block.</li>
 </ul>`,
   },
