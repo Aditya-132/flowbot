@@ -294,7 +294,7 @@ const validateFlow = (body) => {
       for (const product of products) {
         if (!product || typeof product.name !== "string" || !product.name.trim())
           return "every Store Catalog product needs a name";
-        if (!Number.isFinite(Number(product.price)) || Number(product.price) < 0)
+        if (product.price === "" || product.price === null || product.price === undefined || !Number.isFinite(Number(product.price)) || Number(product.price) < 0)
           return "every Store Catalog product needs a valid non-negative price";
         if (product.image && (typeof product.image !== "string" || !/^https:\/\//i.test(product.image)))
           return "product images must use a secure HTTPS URL";
