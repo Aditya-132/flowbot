@@ -14,6 +14,8 @@ const BLOCKS = [
   ["coupon","Coupon Code","Send an offer and discount code.",["message","code"],"single"],
   ["product_card","Product Card","Show product name, price, description and link.",["name","price","description","link"],"single"],
   ["catalog","Mini Catalog","List products or services in a message.",["title","items"],"single"],
+  ["store_catalog","Store Catalog","WhatsApp mini-store product cards; up to 3 products per block, shared customer cart across catalog blocks.",["title","currency","cloudName","uploadPreset","products"],"single"],
+  ["cart","Cart","Shared Mini Store cart with quantity updates, item removal and checkout.",["title","currency","checkoutMessage"],"single"],
   ["product_search","Product Search","Search products; branches found/not found.",["question","notFound","items"],"two"],
   ["order_status","Order Status","Collect an order ID and respond with order context.",["question","ack"],"single"],
   ["tracking_link","Tracking Link","Collect tracking ID and return a tracking URL.",["question","baseUrl","ack"],"single"],
