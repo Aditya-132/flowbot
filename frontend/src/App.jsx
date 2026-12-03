@@ -136,7 +136,7 @@ const NODE_TYPES = {
   cart: {
     label: "Cart", icon: "🛒", color: "#F59E0B",
     desc: "Collects products from every Store Catalog block for this customer and handles checkout.",
-    defaults: () => ({ title: "Your cart", currency: "₹", checkoutMessage: "Thank you! Your order has been recorded." }),
+    defaults: () => ({ title: "Your cart", currency: "₹", checkoutMessage: "Thank you! Your order summary is ready." }),
   },
   product_search: {
     label: "Product Search", icon: "🔎", color: "#06B6D4",
