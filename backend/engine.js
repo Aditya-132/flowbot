@@ -120,12 +120,17 @@ async function sendEmailSmtp(c, vars) {
    owner adds an AI Reply block. Z.ai GLM API is the built-in default; optional
    BYOK providers remain available. Server credentials are read from env only. */
 
-const AI_PROVIDERS = new Set(["zai", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 async function aiReply(c, history, userText, vars) {
-  const provider = c.provider === "cloudflare" || !AI_PROVIDERS.has(c.provider) ? "zai" : c.provider;
-  const model = String(c.model || "").trim() || AI_DEFAULT_MODELS[provider];
+  // Route legacy GLM configurations to Groq, including already-saved flows.
+  const legacyDefault = !c.provider || c.provider === "zai" || c.provider === "cloudflare";
+  const provider = legacyDefault || !AI_PROVIDERS.has(c.provider) ? "groq" : c.provider;
+  const savedModel = String(c.model || "").trim();
+  const model = legacyDefault && (!savedModel || savedModel.startsWith("glm-"))
+    ? AI_DEFAULT_MODELS.groq
+    : savedModel || AI_DEFAULT_MODELS[provider];
   const apiKey = String(c.apiKey || "").trim();
   if (provider !== "groq" && !apiKey) return { ok: false, error: "no API key configured" };
   const system = interp(
