@@ -85,6 +85,11 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
+  // All bots owned by one FlowBot account share the same daily AI allowance.
+  hooks.consumeAiQuota = () => store.consumeAiRequest(
+    flow.userId || `legacy-bot:${flow.id}`,
+    20
+  );
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);

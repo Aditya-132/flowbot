@@ -87,6 +87,15 @@ async function init() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
   // Timezone offset from UTC in minutes (e.g. IST = 330), derived at signup from device time vs server time.
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tz_offset_minutes INTEGER NOT NULL DEFAULT 0;`);
+  // One daily AI request counter per FlowBot account (shared across all its bots).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_usage_daily (
+      user_id       TEXT PRIMARY KEY,
+      usage_date    DATE NOT NULL,
+      request_count INT NOT NULL DEFAULT 0,
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token      TEXT PRIMARY KEY,
@@ -315,6 +324,42 @@ module.exports = {
   ready,
   pool,
   dbTarget,
+
+  // Atomically consume one AI request for this account's local calendar day.
+  // A single-row upsert serializes concurrent requests across serverless instances.
+  consumeAiRequest: async (userId, limit = 20) => {
+    const { rows } = await pool.query(
+      `WITH account_day AS (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id = $1), 0
+         )))::date AS usage_date
+       ),
+       consumed AS (
+         INSERT INTO ai_usage_daily (user_id, usage_date, request_count)
+         SELECT $1, usage_date, 1 FROM account_day
+         ON CONFLICT (user_id) DO UPDATE SET
+           usage_date = EXCLUDED.usage_date,
+           request_count = CASE
+             WHEN ai_usage_daily.usage_date = EXCLUDED.usage_date
+               THEN ai_usage_daily.request_count + 1
+             ELSE 1
+           END,
+           updated_at = now()
+         WHERE ai_usage_daily.usage_date <> EXCLUDED.usage_date
+            OR ai_usage_daily.request_count < $2
+         RETURNING request_count
+       )
+       SELECT
+         EXISTS (SELECT 1 FROM consumed) AS allowed,
+         COALESCE(
+           (SELECT request_count FROM consumed),
+           (SELECT request_count FROM ai_usage_daily WHERE user_id = $1),
+           0
+         )::int AS used`,
+      [String(userId), limit]
+    );
+    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit };
+  },
 
   list: async (userId) => {
     const { rows } = await pool.query(
