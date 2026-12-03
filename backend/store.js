@@ -330,7 +330,7 @@ module.exports = {
   consumeAiRequest: async (userId, limit = 20) => {
     const { rows } = await pool.query(
       `WITH account_day AS (
-         SELECT (now() + make_interval(mins => COALESCE(
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
            (SELECT tz_offset_minutes FROM users WHERE id = $1), 0
          )))::date AS usage_date
        ),
@@ -355,8 +355,8 @@ module.exports = {
            (SELECT request_count FROM consumed),
            (SELECT request_count FROM ai_usage_daily WHERE user_id = $1),
            0
-         )::int AS used`
-      , [String(userId), limit]
+         )::int AS used`,
+      [String(userId), limit]
     );
     return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit };
   },
