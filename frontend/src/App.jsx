@@ -131,7 +131,7 @@ const NODE_TYPES = {
   store_catalog: {
     label: "Store Catalog", icon: "🛍️", color: "#0D9488",
     desc: "Mini Store product cards. Up to 3 products per block; shared cart across all Store Catalog blocks.",
-    defaults: () => ({ title: "Browse products", currency: "₹", cloudName: "", uploadPreset: "", twilioContentSid: "", products: [{ name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" }] }),
+    defaults: () => ({ title: "Browse products", currency: "₹", twilioContentSid: "", products: [{ name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" }] }),
   },
   cart: {
     label: "Cart", icon: "🛒", color: "#F59E0B",
