@@ -46,7 +46,7 @@ export default function MiniStoreEditors({ type, config, onChange }) {
     <Field label="Cart heading"><input style={inputStyle} value={config.title || "Your cart"} onChange={(e) => onChange({ title: e.target.value })} /></Field>
     <Field label="Currency symbol"><input style={inputStyle} value={config.currency || "₹"} onChange={(e) => onChange({ currency: e.target.value })} /></Field>
     <Field label="Checkout confirmation message"><textarea style={areaStyle} value={config.checkoutMessage || ""} onChange={(e) => onChange({ checkoutMessage: e.target.value })} /></Field>
-    <p style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>One Cart block collects products from every Store Catalog block for the current customer. Customers can update quantities, remove items and checkout.</p>
+    <p style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>One Cart block collects products from every Store Catalog block for the current customer. Customers can update quantities, remove items and checkout. Connect this block to a Payment Gateway or Payment Link block if you want to collect payment.</p>
   </>;
 
   return <>
