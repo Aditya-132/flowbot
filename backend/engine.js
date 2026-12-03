@@ -463,6 +463,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
 
       if (menuTypes.has(cur.type)) {
+        session.miniStoreLastMenu = cur.id;
         const prompt = optionPrompt(c, session.vars, "Choose an option");
         // Invisible marker lets WhatsApp adapters distinguish this dedicated
         // block from legacy numbered menus without changing the visible copy.
@@ -682,7 +683,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           }
           out.push(`\u2063MENU:${JSON.stringify({
             prompt: interp(c.title || "Choose a product to add to your cart", session.vars),
-            options: products.map((_, i) => `Add ${i + 1}`),
+            options: products.map((_, i) => `Add to Cart ${i + 1}`),
           })}`);
           session.miniStoreLastCatalog = cur.id;
           session.state = `mini_store|${cur.id}|select`;
@@ -920,10 +921,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const c = node.config || {};
     const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
     if (stage === "select") {
-      const match = /^(?:add\s*)?(\d+)$/i.exec(t);
+      const match = /^(?:add(?:\s+to\s+cart)?\s*)?(\d+)$/i.exec(t);
       const index = match ? Number(match[1]) - 1 : -1;
       if (index < 0 || index >= products.length) {
-        out.push(`Please tap Add 1-${products.length} to choose a product.`);
+        out.push(`Please tap Add to Cart 1-${products.length} to choose a product.`);
         return out;
       }
       session.miniStorePending = { nodeId, index };
@@ -1006,8 +1007,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       if (/^(keep shopping|continue|3)$/i.test(answer)) {
+        const lastMenu = byId[session.miniStoreLastMenu];
         const last = byId[session.miniStoreLastCatalog];
-        if (last?.type === "store_catalog") {
+        if (lastMenu && menuTypes.has(lastMenu.type)) {
+          session.state = null;
+          await runFrom(lastMenu);
+        } else if (last?.type === "store_catalog") {
           session.state = null;
           await runFrom(last);
         } else {
