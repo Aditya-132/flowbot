@@ -115,12 +115,10 @@ async function sendEmailSmtp(c, vars) {
   }
 }
 
-/* ---------- AI Reply block (BYOK — bring your own key) ----------
+/* ---------- AI Reply block ----------
    Optional and off by default: the deterministic flow is untouched unless the
-   owner drops an AI Reply block AND pastes their own provider API key. When a
-   customer reaches the block, every message is answered by the owner's chosen
-   LLM (with the owner's business context as the system prompt) until the
-   customer types 0 to continue the flow. Keys are used server-side only. */
+   owner adds an AI Reply block. Cloudflare GLM is the built-in default; optional
+   BYOK providers remain available. Server credentials are read from env only. */
 
 const AI_PROVIDERS = new Set(["cloudflare", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { cloudflare: "@cf/zai-org/glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
