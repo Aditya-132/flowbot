@@ -679,11 +679,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               p.description ? interp(p.description, session.vars) : "",
             ].filter(Boolean).join("\n");
             const imageUrl = String(p.image || "").trim();
-            if (/^https:\/\//i.test(imageUrl)) {
+            const hasImage = /^https:\/\//i.test(imageUrl);
+            if (hasImage) {
               out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: details })}`);
             }
             out.push(`\u2063MENU:${JSON.stringify({
-              prompt: details,
+              prompt: hasImage ? "Add this product to your cart?" : details,
               options: [`Add to Cart ${i + 1}`],
             })}`);
           }
