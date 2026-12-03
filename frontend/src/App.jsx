@@ -1306,6 +1306,14 @@ function Builder({ user, onAuthed, onLogout }) {
   // Convert backend's private clickable-menu marker into simulator UI data.
   // The invisible separator may be stripped by transport/logging, so accept both forms.
   function parseSimulatorReply(value) {
+    if (value && typeof value === "object" && value.type === "media") {
+      return {
+        side: "bot",
+        text: String(value.caption || ""),
+        mediaUrl: value.url,
+        mediaType: value.mediaType || "image",
+      };
+    }
     const raw = String(value ?? "");
     const marker = raw.match(/(?:\u2063)?MENU:\s*(\{[\s\S]*\})\s*$/);
     if (marker) {
@@ -3083,7 +3091,11 @@ function Builder({ user, onAuthed, onLogout }) {
               {chat.map((m, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: m.side === "me" ? "flex-end" : "flex-start" }}>
                   <div style={{ ...S.bubble, ...(m.side === "me" ? S.bubbleMe : S.bubbleBot) }}>
-                    <div>{m.text}</div>
+                    {m.mediaUrl && m.mediaType === "image" && (
+                      <img src={m.mediaUrl} alt="Product" loading="lazy"
+                        style={{ display: "block", width: "100%", maxWidth: 220, maxHeight: 220, objectFit: "contain", borderRadius: 8, marginBottom: m.text ? 7 : 0 }} />
+                    )}
+                    {m.text && <div>{m.text}</div>}
                     {m.side === "bot" && m.options?.length > 0 && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
                       {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
                     </div>}
