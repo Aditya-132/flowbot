@@ -675,7 +675,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             }
             out.push([
               `🛍️ ${i + 1}. ${interp(p.name || "Product", session.vars)}`,
-              `Price: ${interp(String(p.price ?? 0), session.vars)}${c.currency || "₹"}`,
+              `Price: ${c.currency || "₹"}${interp(String(p.price ?? 0), session.vars)}`,
               p.specifications ? `Specs: ${interp(p.specifications, session.vars)}` : "",
               p.description ? interp(p.description, session.vars) : "",
             ].filter(Boolean).join("\n"));
