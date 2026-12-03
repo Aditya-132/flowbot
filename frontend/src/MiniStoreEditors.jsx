@@ -48,8 +48,6 @@ export default function MiniStoreEditors({ type, config, onChange }) {
   return <>
     <Field label="Catalog heading"><input style={inputStyle} value={config.title || ""} onChange={(e) => onChange({ title: e.target.value })} /></Field>
     <Field label="Currency symbol"><input style={inputStyle} value={config.currency || "₹"} onChange={(e) => onChange({ currency: e.target.value })} /></Field>
-    <Field label="Twilio Quick Reply Content SID (optional)"><input style={inputStyle} value={config.twilioContentSid || ""} placeholder="HXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" onChange={(e) => onChange({ twilioContentSid: e.target.value.trim() })} /></Field>
-    <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Twilio only: add an approved WhatsApp Quick Reply template with buttons named Add to Cart 1, Add to Cart 2 and Add to Cart 3 in the same order. Other providers use their native reply buttons where supported.</p>
     {products.map((product, index) => <div key={index} style={{ border: "1px solid #cbd5e1", borderRadius: 9, padding: 10, marginBottom: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <strong style={{ fontSize: 12, flex: 1 }}>Product {index + 1}</strong>
