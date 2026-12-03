@@ -4,7 +4,7 @@ const catalog = require("../block-catalog");
 const assistant = require("../assistant");
 
 test("catalog covers every frontend built-in block and custom block", () => {
-  assert.equal(catalog.BLOCKS.length, 51);
+  assert.equal(catalog.BLOCKS.length, 53);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   for (const [type, label, description, fields] of catalog.BLOCKS) {
     assert.ok(label, type + " has a label");
@@ -27,6 +27,8 @@ test("output port counts follow configured branch options", () => {
   assert.equal(catalog.outputCount("interactive_list", { options: ["A", "B"] }), 2);
   assert.equal(catalog.outputCount("order_billing"), 1);
   assert.equal(catalog.outputCount("global_variables"), 1);
+  assert.equal(catalog.outputCount("store_catalog"), 1);
+  assert.equal(catalog.outputCount("cart"), 1);
   assert.equal(catalog.outputCount("math_operations"), 1);
   assert.equal(catalog.outputCount("business_hours"), 2);
   assert.equal(catalog.outputCount("csat"), 5);
