@@ -668,25 +668,26 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             cur = next(cur.id, 0);
             break;
           }
+          session.miniStoreLastCatalog = cur.id;
           for (let i = 0; i < products.length; i++) {
             const p = products[i] || {};
-            const imageUrl = String(p.image || "").trim();
-            if (/^https:\/\//i.test(imageUrl)) {
-              out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: interp(p.name || "Product", session.vars) })}`);
-            }
-            out.push([
-              `🛍️ ${i + 1}. ${interp(p.name || "Product", session.vars)}`,
+            const name = interp(p.name || "Product", session.vars);
+            const details = [
+              `🛍️ ${name}`,
               `Price: ${c.currency || "₹"}${interp(String(p.price ?? 0), session.vars)}`,
               p.specifications ? `Specs: ${interp(p.specifications, session.vars)}` : "",
               p.description ? interp(p.description, session.vars) : "",
-            ].filter(Boolean).join("\n"));
+            ].filter(Boolean).join("\n");
+            const imageUrl = String(p.image || "").trim();
+            if (/^https:\/\//i.test(imageUrl)) {
+              out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: details })}`);
+            }
+            out.push(`\u2063MENU:${JSON.stringify({
+              prompt: details,
+              options: [`Add to Cart ${i + 1}`],
+              twilioContentSid: String(c.twilioContentSid || "").trim(),
+            })}`);
           }
-          out.push(`\u2063MENU:${JSON.stringify({
-            prompt: interp(c.title || "Choose a product to add to your cart", session.vars),
-            options: products.map((_, i) => `Add to Cart ${i + 1}`),
-            twilioContentSid: String(c.twilioContentSid || "").trim(),
-          })}`);
-          session.miniStoreLastCatalog = cur.id;
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
