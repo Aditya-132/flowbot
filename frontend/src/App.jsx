@@ -16,13 +16,13 @@ const NODE_W = 220;
 // Latest models per provider — used by the AI Builder panel and the AI Reply
 // block. First entry = default when switching provider.
 const MODEL_OPTIONS = {
-  zai: ["glm-4.7-flash"],
+  groq: ["openai/gpt-oss-120b"],
   anthropic: ["claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-haiku-4-5"],
   openai: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4o-mini"],
   gemini: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-pro-preview", "gemini-2.5-flash", "gemini-2.5-pro"],
 };
 // cheap+fast defaults for the customer-facing AI Reply block (owner pays per message)
-const CHAT_MODEL_DEFAULTS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const CHAT_MODEL_DEFAULTS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 // Use the browser's complete IANA timezone database when available.
 const TIME_ZONE_OPTIONS = (() => {
@@ -292,13 +292,13 @@ const NODE_TYPES = {
   },
   ai_reply: {
     label: "AI Reply (built-in AI)", icon: "🤖", color: "#A855F7",
-    desc: "Optional AI chat powered by FlowBot's GLM API. No customer API key needed.",
+    desc: "Optional AI chat powered by Groq. No customer API key needed.",
     defaults: () => ({
       greeting: "🤖 You're chatting with our AI assistant now. Ask me anything — type 0 to go back.",
       context: "You are a helpful assistant for <your business name>. Be brief, friendly and accurate. If you are not sure, say a human teammate will follow up.",
-      provider: "zai",
+      provider: "groq",
       apiKey: "",
-      model: "glm-4.7-flash",
+      model: "openai/gpt-oss-120b",
       baseUrl: "",
       errorMessage: "Sorry, I'm having trouble thinking right now. Type 0 to continue.",
     }),
@@ -2665,18 +2665,18 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "ai_reply" && (<>
                   <Field label="AI provider">
-                    <select style={S.input} value={selNode.config.provider || "zai"}
+                    <select style={S.input} value={selNode.config.provider === "zai" || !selNode.config.provider ? "groq" : selNode.config.provider}
                       onChange={(e) => {
                         const provider = e.target.value;
-                        updateConfig(selNode.id, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "", apiKey: provider === "zai" ? "" : selNode.config.apiKey || "" });
+                        updateConfig(selNode.id, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "", apiKey: provider === "groq" ? "" : selNode.config.apiKey || "" });
                       }}>
-                      <option value="zai">FlowBot AI — GLM-4.7-Flash</option>
+                      <option value="groq">FlowBot AI — Groq (GPT-OSS 120B)</option>
                       <option value="anthropic">Anthropic (Claude)</option>
                       <option value="openai">OpenAI / compatible</option>
                       <option value="gemini">Google Gemini</option>
                     </select>
                   </Field>
-                  {(selNode.config.provider || "zai") !== "zai" && <Field label="Your API key">
+                  {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key">
                     <input style={S.input} type="password" placeholder="paste your provider API key"
                       value={selNode.config.apiKey || ""}
                       onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
