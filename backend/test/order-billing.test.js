@@ -111,7 +111,7 @@ test("Global Variables stores alphabet text by default and validates integer val
         { name: "customer_name", value: "Asha" },
         { name: "quantity", type: "integer", value: 4 },
         { name: "invalid_integer", type: "integer", value: "4.5" },
-      ] } },
+      ], message: "Saved {customer_name}" } },
       { id: "done", type: "text", config: { message: "{customer_name} ordered {quantity}" } },
     ],
     edges: [
@@ -121,6 +121,7 @@ test("Global Variables stores alphabet text by default and validates integer val
   };
   const session = { vars: {}, state: null };
   const reply = (await handleMessage(flow, "hello", session, [], true)).join("\n");
+  assert.match(reply, /Saved Asha/);
   assert.match(reply, /Asha ordered 4/);
   assert.equal(session.vars.customer_name, "Asha");
   assert.equal(session.vars.quantity, 4);
@@ -153,7 +154,7 @@ test("Math Operations supports addition, subtraction, multiplication and variabl
 });
 
 
-test("One Order & Billing block supports direct list routing, clickable switching and one combined bill", async () => {
+test("One Order & Billing block routes lists from Add items and allows repeated products", async () => {
   const flow = {
     nodes: [
       { id: "welcome", type: "welcome", config: { message: "Welcome" } },
@@ -185,22 +186,26 @@ test("One Order & Billing block supports direct list routing, clickable switchin
   assert.match((await send("1")).join("\n"), /How many Burger/);
   const actions = (await send("2")).join("\n");
   assert.ok(actions.startsWith("\u2063MENU:"));
-  assert.deepEqual(JSON.parse(actions.slice("\u2063MENU:".length)).options, ["Add more", "Switch list", "Generate bill"]);
-  const categories = (await send("Switch list")).join("\n");
+  assert.deepEqual(JSON.parse(actions.slice("\u2063MENU:".length)).options, ["Add items", "Generate bill"]);
+  const categories = (await send("Add items")).join("\n");
   assert.ok(categories.startsWith("\u2063MENU:"));
   assert.deepEqual(JSON.parse(categories.slice("\u2063MENU:".length)).options, ["Food", "Drinks"]);
   assert.match((await send("Drinks")).join("\n"), /Juice/);
   assert.match((await send("1")).join("\n"), /How many Juice/);
   assert.ok((await send("2")).join("\n").startsWith("\u2063MENU:"));
+  assert.ok((await send("Add items")).join("\n").startsWith("\u2063MENU:"));
+  assert.match((await send("Food")).join("\n"), /Burger/);
+  assert.match((await send("1")).join("\n"), /How many Burger/);
+  assert.ok((await send("1")).join("\n").startsWith("\u2063MENU:"));
   const bill = (await send("Generate bill")).join("\n");
-  assert.match(bill, /Food — Burger × 1/);
+  assert.match(bill, /Food — Burger × 2/);
   assert.match(bill, /Drinks — Juice × 2/);
-  assert.match(bill, /Total: ₹200/);
-  assert.equal(session.vars.total, 200);
+  assert.match(bill, /Total: ₹300/);
+  assert.equal(session.vars.total, 300);
   assert.equal(session.vars.items_count, 2);
   assert.equal(session.vars.order_list, undefined);
   assert.match(session.vars.item_list, /Drinks — Juice/);
-  assert.match(session.vars.bill, /Total: ₹200/);
+  assert.match(session.vars.bill, /Total: ₹300/);
 });
 
 test("Order & Billing shows clickable categories when no direct list is routed", async () => {
