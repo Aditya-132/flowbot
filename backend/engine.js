@@ -688,6 +688,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               options: [`Add to Cart ${i + 1}`],
             })}`);
           }
+          out.push(`\u2063MENU:${JSON.stringify({ prompt: "Finished browsing this category?", options: ["Go Back"] })}`);
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
