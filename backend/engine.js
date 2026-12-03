@@ -924,10 +924,20 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const c = node.config || {};
     const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
     if (stage === "select") {
+      if (/^(go back|back)$/i.test(t)) {
+        const lastMenu = byId[session.miniStoreLastMenu];
+        if (lastMenu && menuTypes.has(lastMenu.type)) {
+          session.state = null;
+          await runFrom(lastMenu);
+        } else {
+          out.push("There is no previous menu to go back to.");
+        }
+        return out;
+      }
       const match = /^(?:add(?:\s+to\s+cart)?\s*)?(\d+)$/i.exec(t);
       const index = match ? Number(match[1]) - 1 : -1;
       if (index < 0 || index >= products.length) {
-        out.push(`Please tap Add to Cart 1-${products.length} to choose a product.`);
+        out.push(`Please choose Add to Cart 1-${products.length}, or select Go Back.`);
         return out;
       }
       session.miniStorePending = { nodeId, index };
