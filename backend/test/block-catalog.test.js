@@ -7,7 +7,7 @@ test("catalog covers every frontend built-in block and custom block", () => {
   assert.equal(catalog.BLOCKS.length, 53);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items"], "the existing Catalog block stays unchanged");
-  assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "twilioContentSid", "products"]);
+  assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "products"]);
   for (const [type, label, description, fields] of catalog.BLOCKS) {
     assert.ok(label, type + " has a label");
     assert.ok(description, type + " has a description");
