@@ -123,7 +123,7 @@ async function sendEmailSmtp(c, vars) {
 const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
-async function aiReply(c, history, userText, vars) {
+async function aiReply(c, history, userText, vars, consumeQuota) {
   // Route legacy GLM configurations to Groq, including already-saved flows.
   const legacyDefault = !c.provider || c.provider === "zai" || c.provider === "cloudflare";
   const provider = legacyDefault || !AI_PROVIDERS.has(c.provider) ? "groq" : c.provider;
@@ -171,6 +171,18 @@ async function aiReply(c, history, userText, vars) {
     headers = { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" };
     body = { model, max_tokens: 500, messages: [{ role: "system", content: system }, ...msgs] };
     pick = (d) => d.choices?.[0]?.message?.content || "";
+  }
+  if (consumeQuota) {
+    try {
+      const quota = await consumeQuota();
+      if (!quota?.allowed) {
+        const used = Number.isFinite(Number(quota?.used)) ? Number(quota.used) : 20;
+        const limit = Number.isFinite(Number(quota?.limit)) ? Number(quota.limit) : 20;
+        return { ok: false, quotaExceeded: true, error: `Daily AI limit reached (${used}/${limit}). Need more usage? Contact +91-7385041646.` };
+      }
+    } catch {
+      return { ok: false, quotaError: true, error: "AI usage limit could not be verified. Please try again shortly." };
+    }
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
@@ -284,7 +296,7 @@ function missingVar(node, vars) {
    Steps run in order; ask/ai/choice pause for the user's reply (ai chats
    until the customer types 0, then the remaining steps continue). */
 
-async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun) {
+async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun, hooks) {
   const steps = (node.config && Array.isArray(node.config.steps) ? node.config.steps : []);
   for (let i = startIdx; i < steps.length; i++) {
     const s = steps[i] || {};
@@ -805,7 +817,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         }
 
         case "custom": {
-          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun);
+          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun, hooks);
           if (waiting) return;
           cur = next(cur.id, 0);
           break;
@@ -1002,7 +1014,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       session.state = null;
       session.vars[s.field || "value"] = result.value;
       if (s.ack) out.push(interp(s.ack, session.vars));
-      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun);
+      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
       if (!waiting) await continueOrEnd(node, 0);
       return out;
     }
@@ -1011,7 +1023,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
         delete (session.aiHist || {})[`${nodeId}:${idx}`];
         session.state = null;
-        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun);
+        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
         if (!waiting) await continueOrEnd(node, 0);
         return out;
       }
@@ -1020,11 +1032,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars);
+      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota);
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         if (hist.length > 12) hist.splice(0, hist.length - 12);
         out.push(r.text);
+      } else if (r.quotaExceeded || r.quotaError) {
+        out.push(r.error);
       } else {
         out.push(`${interp(s.errorMessage || "Sorry, I'm having trouble thinking right now. Type 0 to continue.", session.vars)} (${r.error})`);
       }
@@ -1212,11 +1226,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars);
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota);
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
       out.push(r.text);
+    } else if (r.quotaExceeded || r.quotaError) {
+      out.push(r.error);
     } else {
       out.push(`${interp(c.errorMessage || "Sorry, I'm having trouble thinking right now. Type 0 to continue.", session.vars)} (${r.error})`);
     }
