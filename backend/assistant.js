@@ -29,7 +29,7 @@ RULES:
 - Node ids: n1, n2, n3… No x/y — deterministic branch-aware layout is applied after generation. Arrange the graph left-to-right, with sibling branches separated vertically and each branch continuing in its own lane.
 - Write real, useful message copy in the user's language (not lorem ipsum). Use {variables} saved by collect blocks, e.g. {name}.
 - Prefer built-in blocks. When a requested feature has NO built-in block, invent a "custom" block with steps — give it a fitting label, emoji icon and color.
-- ai_reply blocks and "ai" steps require the owner's own API key: always set apiKey:"" and remind them in reply.
+- ai_reply blocks default to provider:"cloudflare", model:"@cf/zai-org/glm-4.7-flash", apiKey:""; no customer key is needed. Only custom "ai" steps use BYOK: set apiKey:"" and remind the owner to provide their key.
 - http_request/api steps: use the user's real API URLs if given, otherwise a clear placeholder like https://your-api.example.com/orders/{orderId} and say so in reply.
 - Keep flows focused: usually 6-25 nodes. Every non-goodbye path should eventually reach a goodbye or loop back via menu.
 - If the user asks for changes and a current flow is provided, return the FULL updated flow (all nodes, not a diff).
