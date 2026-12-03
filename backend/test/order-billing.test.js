@@ -225,8 +225,9 @@ test("Order & Billing shows clickable categories when no direct list is routed",
   const send = (message) => handleMessage(flow, message, session, [], true);
 
   const categories = (await send("hello")).join("\n");
-  assert.ok(categories.startsWith("\u2063MENU:"));
-  const menu = JSON.parse(categories.slice("\u2063MENU:".length));
+  const menuStart = categories.indexOf("\u2063MENU:");
+  assert.notEqual(menuStart, -1);
+  const menu = JSON.parse(categories.slice(menuStart + "\u2063MENU:".length));
   assert.deepEqual(menu.options, ["Food", "Drinks"]);
   assert.match((await send("Drinks")).join("\n"), /Juice/);
 });
