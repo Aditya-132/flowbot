@@ -15,7 +15,6 @@ const flow = {
     { from: "welcome", fromPort: 0, to: "watches" },
     { from: "watches", fromPort: 0, to: "shoes" },
     { from: "shoes", fromPort: 0, to: "cart" },
-    { from: "cart", fromPort: 0, to: "done" },
   ],
 };
 
