@@ -3,6 +3,7 @@ import PaymentSettings from "./PaymentSettings";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
+import MiniStoreEditors from "./MiniStoreEditors.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -126,6 +127,16 @@ const NODE_TYPES = {
         { name: "Travel Backpack", price: "₹1,499" },
       ],
     }),
+  },
+  store_catalog: {
+    label: "Store Catalog", icon: "🛍️", color: "#0D9488",
+    desc: "Mini Store product cards. Up to 3 products per block; shared cart across all Store Catalog blocks.",
+    defaults: () => ({ title: "Browse products", currency: "₹", cloudName: "", uploadPreset: "", products: [{ name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" }] }),
+  },
+  cart: {
+    label: "Cart", icon: "🛒", color: "#F59E0B",
+    desc: "Collects products from every Store Catalog block for this customer and handles checkout.",
+    defaults: () => ({ title: "Your cart", currency: "₹", checkoutMessage: "Thank you! Your order has been recorded." }),
   },
   product_search: {
     label: "Product Search", icon: "🔎", color: "#06B6D4",
@@ -2421,6 +2432,14 @@ function Builder({ user, onAuthed, onLogout }) {
                     </div>
                   </>)}
                 </>)}
+
+                {(selNode.type === "store_catalog" || selNode.type === "cart") && (
+                  <MiniStoreEditors
+                    type={selNode.type}
+                    config={selNode.config}
+                    onChange={(patch) => updateConfig(selNode.id, patch)}
+                  />
+                )}
 
                 {selNode.type === "global_variables" && (<>
                   <Field label="Variables">
