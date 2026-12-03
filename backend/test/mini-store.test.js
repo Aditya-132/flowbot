@@ -6,7 +6,7 @@ const flow = {
   id: "mini-store-test",
   nodes: [
     { id: "welcome", type: "welcome", config: { message: "Welcome" } },
-    { id: "watches", type: "store_catalog", config: { title: "Watches", currency: "₹", products: [{ name: "Classic Watch", price: 1000, specifications: "Steel", description: "Daily wear" }] } },
+    { id: "watches", type: "store_catalog", config: { title: "Watches", currency: "₹", products: [{ name: "Classic Watch", price: 1000, image: "https://res.cloudinary.com/demo/image/upload/watch.jpg", specifications: "Steel", description: "Daily wear" }] } },
     { id: "shoes", type: "store_catalog", config: { title: "Shoes", currency: "₹", products: [{ name: "Runner", price: 500, specifications: "Mesh", description: "Lightweight" }] } },
     { id: "cart", type: "cart", config: { title: "Your cart", currency: "₹", checkoutMessage: "Order received." } },
     { id: "done", type: "goodbye", config: { message: "Goodbye" } },
