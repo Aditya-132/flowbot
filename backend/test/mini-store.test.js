@@ -22,17 +22,17 @@ const flow = {
 test("Store Catalog adds quantities from multiple catalog blocks to one customer cart", async () => {
   const session = { state: null, vars: {} };
   let replies = await handleMessage(flow, "hi", session);
-  assert.match(replies.join("\n"), /Add 1/);
+  assert.match(replies.join("\n"), /Add to Cart 1/);
   assert.equal(session.state, "mini_store|watches|select");
 
-  replies = await handleMessage(flow, "Add 1", session);
+  replies = await handleMessage(flow, "Add to Cart 1", session);
   assert.match(replies.join("\n"), /How many Classic Watch/);
   replies = await handleMessage(flow, "2", session);
   assert.equal(session.miniStoreCart.length, 1);
   assert.equal(session.miniStoreCart[0].quantity, 2);
   assert.equal(session.state, "mini_store|shoes|select");
 
-  await handleMessage(flow, "Add 1", session);
+  await handleMessage(flow, "Add to Cart 1", session);
   await handleMessage(flow, "3", session);
   assert.equal(session.miniStoreCart.length, 2);
   assert.deepEqual(session.miniStoreCart.map((line) => line.quantity), [2, 3]);
