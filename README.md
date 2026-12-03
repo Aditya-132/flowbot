@@ -50,7 +50,7 @@ ecommerce, booking and support workflows:
 | Feedback | CSAT Rating, Feedback, Review Request |
 | Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
 | 🌐 Integrations | HTTP Request / API: GET/POST/PUT/PATCH/DELETE with headers, `{var}` templating in URL/body, JSON-path response extraction, success/error branches. Send Email: SMTP (app password) or POST to an email endpoint, success/error branches |
-| 🤖 AI (optional, BYOK) | AI Reply — customers chat with an LLM using **your own** Anthropic / OpenAI / Gemini key (or any OpenAI-compatible base URL); type 0 to return to the deterministic flow |
+| 🤖 AI (optional) | AI Reply — defaults to FlowBot-hosted Cloudflare GLM-4.7-Flash (no customer key required); optional Anthropic / OpenAI / Gemini BYOK; type 0 to return to the deterministic flow |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
 | Media/utilities | Send Link, Image / Media Link, Media (image/video/document/audio by URL; native on Meta, caption + link elsewhere) |
