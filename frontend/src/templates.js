@@ -501,7 +501,7 @@ const grocery = {
     N("support", "human_handoff", 5, 8, { message: "🙋 I'm connecting you to the FreshMart store team. A teammate will take over this chat and confirm your request." }),
     N("billing", "order_billing", 6, 0, { prompt: "🛒 Select products for your basket:", quantityPrompt: "How many {item_name} would you like?", continuePrompt: "Would you like to add more items or generate your bill?", billTitle: "🧾 FreshMart order summary", currency: "₹", entryListVariable: "order_list", lists: [
       { id: "produce", name: "Fruits & Vegetables", items: [{ name: "Tomatoes 1kg", price: 35 }, { name: "Onions 1kg", price: 40 }, { name: "Potatoes 1kg", price: 30 }, { name: "Apples 1kg", price: 180 }, { name: "Bananas 1 dozen", price: 60 }] },
-      { id: "dairy", name: "Dairy & Bakery", items: [{ name: "Milk 1L", price:  guillemet }, { name: "Curd 500g", price: 45 }, { name: "Bread loaf", price: 40 }, { name: "Eggs 6 pack", price: 48 }, { name: "Butter 100g", price: 58 }] },
+      { id: "dairy", name: "Dairy & Bakery", items: [{ name: "Milk 1L", price: 32 }, { name: "Curd 500g", price: 45 }, { name: "Bread loaf", price: 40 }, { name: "Eggs 6 pack", price: 48 }, { name: "Butter 100g", price: 58 }] },
       { id: "staples", name: "Rice, Atta & Staples", items: [{ name: "Basmati Rice 1kg", price: 149 }, { name: "Wheat Atta 5kg", price: 260 }, { name: "Toor Dal 1kg", price: 165 }, { name: "Sugar 1kg", price: 48 }, { name: "Cooking Oil 1L", price: 145 }] },
       { id: "home", name: "Home & Personal Care", items: [{ name: "Dishwash Liquid 500ml", price: 99 }, { name: "Bath Soap pack", price: 120 }, { name: "Detergent 1kg", price: 135 }, { name: "Toothpaste 150g", price: 95 }] },
     ] }),
