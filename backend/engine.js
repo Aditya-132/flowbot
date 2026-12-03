@@ -117,14 +117,14 @@ async function sendEmailSmtp(c, vars) {
 
 /* ---------- AI Reply block ----------
    Optional and off by default: the deterministic flow is untouched unless the
-   owner adds an AI Reply block. Cloudflare GLM is the built-in default; optional
+   owner adds an AI Reply block. Z.ai GLM API is the built-in default; optional
    BYOK providers remain available. Server credentials are read from env only. */
 
-const AI_PROVIDERS = new Set(["cloudflare", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { cloudflare: "@cf/zai-org/glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const AI_PROVIDERS = new Set(["zai", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { zai: "glm-4.7-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 async function aiReply(c, history, userText, vars) {
-  const provider = AI_PROVIDERS.has(c.provider) ? c.provider : "cloudflare";
+  const provider = AI_PROVIDERS.has(c.provider) ? c.provider : "zai";
   const model = String(c.model || "").trim() || AI_DEFAULT_MODELS[provider];
   const apiKey = String(c.apiKey || "").trim();
   if (provider !== "cloudflare" && !apiKey) return { ok: false, error: "no API key configured" };
@@ -134,14 +134,13 @@ async function aiReply(c, history, userText, vars) {
   );
   const msgs = [...history.slice(-10), { role: "user", content: String(userText).slice(0, 2000) }];
   let url, headers, body, pick;
-  if (provider === "cloudflare") {
-    const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
-    const token = String(process.env.CLOUDFLARE_API_TOKEN || "").trim();
-    if (!accountId || !token) return { ok: false, error: "Cloudflare AI is not configured on the server." };
-    url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
+  if (provider === "zai") {
+    const token = String(process.env.ZAI_API_KEY || "").trim();
+    if (!token) return { ok: false, error: "FlowBot AI is not configured on the server." };
+    url = "https://api.z.ai/api/paas/v4/chat/completions";
     headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-    body = { messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500 };
-    pick = (d) => d.result?.response || d.result?.output || "";
+    body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500, thinking: { type: "disabled" } };
+    pick = (d) => d.choices?.[0]?.message?.content || "";
   } else if (provider === "anthropic") {
     url = "https://api.anthropic.com/v1/messages";
     headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" };
