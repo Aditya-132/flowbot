@@ -52,6 +52,8 @@ export default function MiniStoreEditors({ type, config, onChange }) {
   return <>
     <Field label="Catalog heading"><input style={inputStyle} value={config.title || ""} onChange={(e) => onChange({ title: e.target.value })} /></Field>
     <Field label="Currency symbol"><input style={inputStyle} value={config.currency || "₹"} onChange={(e) => onChange({ currency: e.target.value })} /></Field>
+    <Field label="Twilio Quick Reply Content SID (optional)"><input style={inputStyle} value={config.twilioContentSid || ""} placeholder="HXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" onChange={(e) => onChange({ twilioContentSid: e.target.value.trim() })} /></Field>
+    <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Twilio only: add an approved WhatsApp Quick Reply template with buttons named Add to Cart 1, Add to Cart 2 and Add to Cart 3 in the same order. Other providers use their native reply buttons where supported.</p>
     <div style={{ border: "1px solid #e2e8f0", borderRadius: 9, padding: 10, marginBottom: 12 }}>
       <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 7 }}>Cloudinary image hosting</div>
       <Field label="Cloud name"><input style={inputStyle} value={config.cloudName || ""} placeholder="your-cloud-name" onChange={(e) => onChange({ cloudName: e.target.value.trim() })} /></Field>
