@@ -127,19 +127,19 @@ async function aiReply(c, history, userText, vars) {
   const provider = c.provider === "cloudflare" || !AI_PROVIDERS.has(c.provider) ? "zai" : c.provider;
   const model = String(c.model || "").trim() || AI_DEFAULT_MODELS[provider];
   const apiKey = String(c.apiKey || "").trim();
-  if (provider !== "zai" && !apiKey) return { ok: false, error: "no API key configured" };
+  if (provider !== "groq" && !apiKey) return { ok: false, error: "no API key configured" };
   const system = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
   const msgs = [...history.slice(-10), { role: "user", content: String(userText).slice(0, 2000) }];
   let url, headers, body, pick;
-  if (provider === "zai") {
-    const token = String(process.env.ZAI_API_KEY || "").trim();
-    if (!token) return { ok: false, error: "FlowBot AI is not configured on the server." };
-    url = "https://api.z.ai/api/paas/v4/chat/completions";
+  if (provider === "groq") {
+    const token = String(process.env.GROQ_API_KEY || "").trim();
+    if (!token) return { ok: false, error: "FlowBot AI is not configured on the server. Add GROQ_API_KEY in Vercel." };
+    url = "https://api.groq.com/openai/v1/chat/completions";
     headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-    body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500, thinking: { type: "disabled" } };
+    body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500 };
     pick = (d) => d.choices?.[0]?.message?.content || "";
   } else if (provider === "anthropic") {
     url = "https://api.anthropic.com/v1/messages";
