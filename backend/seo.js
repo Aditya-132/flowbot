@@ -76,7 +76,7 @@ const appJsonLd = {
     "Live chat simulator",
     "Meta Cloud API, Twilio, Green API and Whapi.cloud integrations",
     "HTTP Request block to call any external API",
-    "Optional AI Reply block with your own Anthropic / OpenAI / Gemini key",
+    "AI Reply block powered by Cloudflare GLM-4.7-Flash, with optional BYOK providers",
     "Embeddable website chat widget (same flow, no WhatsApp needed)",
     "Public share pages — let anyone try your bot live and clone it",
     "Per-bot analytics: conversations, messages, channels",
