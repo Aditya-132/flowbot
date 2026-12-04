@@ -1107,7 +1107,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     })}`;
     const showProducts = () => [
       interp(c.prompt || `🛍️ ${activeList().name} — choose an item:`, session.vars),
-      ...activeList().items.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+      ...activeList().items.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.priceShown ?? item.price}`),
       "Reply with the item number.",
     ].join("\n");
     const finishOrder = async () => {
