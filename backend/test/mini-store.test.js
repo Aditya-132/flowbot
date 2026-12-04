@@ -33,13 +33,19 @@ test("Store Catalog adds quantities from multiple catalog blocks to one customer
   replies = await handleMessage(flow, "2", session);
   assert.equal(session.miniStoreCart.length, 1);
   assert.equal(session.miniStoreCart[0].quantity, 2);
+  assert.equal(session.state, "mini_store|watches|after_add");
+  assert.ok(replies.some((reply) => reply.includes("Add more from this section")));
+  replies = await handleMessage(flow, "Next section", session);
   assert.equal(session.state, "mini_store|shoes|select");
 
   await handleMessage(flow, "Add to Cart 1", session);
   await handleMessage(flow, "3", session);
   assert.equal(session.miniStoreCart.length, 2);
   assert.deepEqual(session.miniStoreCart.map((line) => line.quantity), [2, 3]);
+  assert.equal(session.state, "mini_store|shoes|after_add");
+  replies = await handleMessage(flow, "View cart", session);
   assert.equal(session.state, "mini_cart|cart|action");
+  assert.match(replies.join("\n"), /Classic Watch/);
 });
 
 test("Cart supports quantity updates, removal and checkout summary", async () => {
@@ -57,4 +63,37 @@ test("Cart supports quantity updates, removal and checkout summary", async () =>
   assert.match(replies.join("\n"), /Total: ₹500/);
   assert.equal(session.miniStoreCart.length, 0);
   assert.equal(session.vars.total, 500);
+});
+
+test("Store Catalog lets customers add multiple products without re-rendering the section", async () => {
+  const multiFlow = {
+    ...flow,
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "catalog", type: "store_catalog", config: { title: "Accessories", products: [
+        { name: "Watch", price: 1000 },
+        { name: "Wallet", price: 500 },
+      ] } },
+      flow.nodes.find((node) => node.id === "cart"),
+    ],
+    edges: [
+      { from: "welcome", fromPort: 0, to: "catalog" },
+      { from: "catalog", fromPort: 0, to: "cart" },
+    ],
+  };
+  const session = { state: null, vars: {} };
+  let replies = await handleMessage(multiFlow, "hi", session);
+  assert.match(replies.join("\\n"), /Add to Cart 2/);
+  await handleMessage(multiFlow, "Add to Cart 1", session);
+  await handleMessage(multiFlow, "2", session);
+  replies = await handleMessage(multiFlow, "Add more from this section", session);
+  assert.equal(session.state, "mini_store|catalog|select");
+  assert.match(replies.join("\\n"), /Choose another product/);
+  await handleMessage(multiFlow, "Add to Cart 2", session);
+  await handleMessage(multiFlow, "1", session);
+  assert.deepEqual(session.miniStoreCart.map((item) => item.name), ["Watch", "Wallet"]);
+  assert.equal(session.state, "mini_store|catalog|after_add");
+  replies = await handleMessage(multiFlow, "View cart", session);
+  assert.equal(session.state, "mini_cart|cart|action");
+  assert.match(replies.join("\\n"), /Wallet/);
 });
