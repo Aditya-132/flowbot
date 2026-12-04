@@ -386,7 +386,8 @@ const NODE_TYPES = {
 const BLOCK_CATEGORIES = [
   { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
   { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
-  { id: "commerce", label: "Sales & Store", icon: "🛍️", blocks: ["product_card", "catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
+  { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
+  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "send_email", "ai_reply"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
