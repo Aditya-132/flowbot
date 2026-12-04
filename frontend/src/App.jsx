@@ -1485,6 +1485,12 @@ function Builder({ user, onAuthed, onLogout }) {
             ))}
           </div>
           <a
+            href="/docs"
+            title="Read FlowBot documentation"
+            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            📚 Docs
+          </a>
+          <a
             href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2"
             target="_blank"
             rel="noopener noreferrer"
