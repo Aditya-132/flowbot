@@ -965,7 +965,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       });
       delete session.miniStorePending;
       out.push(`✅ Added ${quantity} × ${interp(product.name || "Product", session.vars)} to your cart.`);
-      out.push(`\\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Add more from this section", "Next section", "View cart"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Add more from this section", "Next section", "View cart"] })}`);
       session.state = `mini_store|${nodeId}|after_add`;
       return out;
     }
