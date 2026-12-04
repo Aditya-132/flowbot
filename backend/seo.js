@@ -984,7 +984,7 @@ const sitemapXml = (extra = []) => {
       (p) =>
         `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
     ),
-    `  <url>\n    <loc>${CANONICAL}/app</loc>\n    <lastmod>${LASTMOD}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.6</priority>\n  </url>`,
+    `  <url>\n    <loc>${CANONICAL}/app</loc>\n    <lastmod>2026-12-04</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`,
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 };
@@ -1004,7 +1004,7 @@ Key facts:
 ## Pages
 
 ${pages.map((p) => `- [${p.title}](${CANONICAL}${p.path || "/"}): ${p.desc}`).join("\n")}
-- [FlowBot Studio (the builder app)](${CANONICAL}/app): The visual builder itself — canvas, simulator, provider activation.
+- [FlowBot Studio — free WhatsApp chatbot builder](${CANONICAL}/app): Build no-code WhatsApp conversation flows with 40+ blocks, templates, a live simulator, provider integrations and Node.js code export.
 ${extraDocs.length ? `\n## Docs\n\n${extraDocs.map((d) => `- [${d.title}](${CANONICAL}${d.path}): ${d.desc}`).join("\n")}\n` : ""}`;
 
 module.exports = { pages, renderPage, sitemapXml, llmsTxt, CANONICAL, LASTMOD, CSS, NAV, FOOTER, LOGO_SVG };
