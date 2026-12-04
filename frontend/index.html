@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- App workspace: keep out of search index so "/" and landing pages rank cleanly -->
-    <title>Free WhatsApp Chatbot Builder & Flow Designer | FlowBot Studio</title>
-    <meta name="description" content="Build WhatsApp chatbots visually with FlowBot Studio. Use 40+ blocks, ready-made templates, a live simulator, WhatsApp integrations and free Node.js code export." />
+    <!-- Search metadata for the public FlowBot Studio app page -->
+    <title>Free WhatsApp Chatbot Builder (No-Code) | FlowBot Studio</title>
+    <meta name="description" content="Create a WhatsApp chatbot free with FlowBot Studio. Build no-code conversation flows, use 40+ blocks and templates, test in a live simulator, connect WhatsApp providers and export Node.js code." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#25D366" />
     <meta name="application-name" content="FlowBot" />
@@ -20,8 +20,8 @@
     <!-- Open Graph (WhatsApp, Facebook, LinkedIn previews) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="FlowBot" />
-    <meta property="og:title" content="Free WhatsApp Chatbot Builder & Flow Designer | FlowBot Studio" />
-    <meta property="og:description" content="Build WhatsApp chatbots visually with 40+ blocks, ready templates, a live simulator, provider integrations and free Node.js code export." />
+    <meta property="og:title" content="Free WhatsApp Chatbot Builder (No-Code) | FlowBot Studio" />
+    <meta property="og:description" content="Create no-code WhatsApp chatbot flows with 40+ blocks, templates, a live simulator, provider integrations and free Node.js code export." />
     <meta property="og:url" content="https://flochatbot.com/app" />
     <meta property="og:image" content="https://flochatbot.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -30,19 +30,54 @@
 
     <!-- Twitter / X card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Free WhatsApp Chatbot Builder & Flow Designer | FlowBot Studio" />
-    <meta name="twitter:description" content="Build WhatsApp chatbots visually with 40+ blocks, ready templates, a live simulator, provider integrations and free Node.js code export." />
+    <meta name="twitter:title" content="Free WhatsApp Chatbot Builder (No-Code) | FlowBot Studio" />
+    <meta name="twitter:description" content="Create no-code WhatsApp chatbot flows with 40+ blocks, templates, a live simulator, provider integrations and free Node.js code export." />
     <meta name="twitter:image" content="https://flochatbot.com/og-image.png" />
 
-    <!-- Structured data: breadcrumb back to the marketing home, which carries
-         the canonical SoftwareApplication/Organization markup -->
+    <!-- Structured data for the public builder landing content -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "FlowBot Studio",
+      "applicationCategory": "BusinessApplication",
+      "applicationSubCategory": "WhatsApp Chatbot Builder",
+      "operatingSystem": "Web",
+      "url": "https://flochatbot.com/app",
+      "description": "A visual no-code WhatsApp chatbot builder with flow blocks, ready-made templates, a live simulator, provider integrations and Node.js code export.",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
+      "featureList": [
+        "Visual drag-and-drop chatbot flow builder",
+        "40+ WhatsApp automation blocks",
+        "Ready-made chatbot templates",
+        "Live conversation simulator",
+        "Meta WhatsApp Cloud API, Twilio, Green API and Whapi.cloud integrations",
+        "Node.js and Express source-code export",
+        "Website chat widget",
+        "Optional AI Builder and bring-your-own-key AI Reply"
+      ]
+    }
+    </script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       "itemListElement": [
         { "@type": "ListItem", "position": 1, "name": "FlowBot", "item": "https://flochatbot.com/" },
-        { "@type": "ListItem", "position": 2, "name": "FlowBot Studio (builder)", "item": "https://flochatbot.com/app" }
+        { "@type": "ListItem", "position": 2, "name": "FlowBot Studio", "item": "https://flochatbot.com/app" }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Can I build a WhatsApp chatbot without coding?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. FlowBot Studio lets you connect visual blocks on a canvas, configure them with forms and test the conversation in the live simulator." } },
+        { "@type": "Question", "name": "Is FlowBot Studio free to use?", "acceptedAnswer": { "@type": "Answer", "text": "The builder, templates, simulator and code export are free. You may still pay your WhatsApp provider for its own messaging or infrastructure charges." } },
+        { "@type": "Question", "name": "Which WhatsApp providers does FlowBot support?", "acceptedAnswer": { "@type": "Answer", "text": "FlowBot supports Meta WhatsApp Cloud API, Twilio, Green API and Whapi.cloud." } },
+        { "@type": "Question", "name": "Can I export the WhatsApp bot source code?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. FlowBot can export the bot as a Node.js and Express project so you can host and maintain it yourself." } }
       ]
     }
     </script>
@@ -64,6 +99,21 @@
       input, textarea, select{ transition: border-color .15s ease, box-shadow .15s ease; }
       input:focus, textarea:focus, select:focus{ border-color:#25D366 !important; box-shadow:0 0 0 3px rgba(37,211,102,.18); }
       ::selection{ background:#25D36633; }
+      #app-seo-content{background:#f4f8f5;color:#17301f;padding:56px 20px 64px;line-height:1.7}
+      #app-seo-content .seo-inner{max-width:960px;margin:0 auto}
+      #app-seo-content .seo-eyebrow{font-size:12px;font-weight:800;letter-spacing:.12em;color:#0e7a4b}
+      #app-seo-content h1{font-size:clamp(30px,4vw,44px);line-height:1.2;color:#0b2818;margin:8px 0 16px}
+      #app-seo-content h2{font-size:clamp(22px,3vw,29px);line-height:1.3;color:#0b2818;margin:38px 0 12px}
+      #app-seo-content h3{font-size:17px;color:#0b2818;margin:0 0 8px}
+      #app-seo-content p,#app-seo-content li{font-size:16px;color:#355441}
+      #app-seo-content .seo-lead{font-size:19px;max-width:820px}
+      #app-seo-content .seo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0}
+      #app-seo-content .seo-grid article{background:#fff;border:1px solid #dcebe1;border-radius:12px;padding:18px}
+      #app-seo-content li{margin:8px 0}
+      #app-seo-content details{background:#fff;border:1px solid #dcebe1;border-radius:10px;padding:14px 16px;margin:10px 0}
+      #app-seo-content summary{font-weight:700;cursor:pointer;color:#17301f}
+      #app-seo-content .seo-cta{display:inline-block;background:#25D366;color:#06130b;padding:11px 18px;border-radius:999px;text-decoration:none;font-weight:800}
+      #app-seo-content .seo-bottom-links{margin-top:28px}
       *{ scrollbar-width: thin; scrollbar-color: #c3cfe0 transparent; }
       *::-webkit-scrollbar{ width:8px; height:8px; }
       *::-webkit-scrollbar-thumb{ background:#c3cfe0; border-radius:99px; }
@@ -76,6 +126,50 @@
   </head>
   <body>
     <div id="root"></div>
+    <main id="app-seo-content" aria-labelledby="app-seo-title">
+      <div class="seo-inner">
+        <p class="seo-eyebrow">FLOWBOT STUDIO · FREE WHATSAPP AUTOMATION BUILDER</p>
+        <h1 id="app-seo-title">Build a WhatsApp Chatbot Without Coding</h1>
+        <p class="seo-lead">FlowBot Studio is a visual WhatsApp chatbot builder for businesses, creators and developers. Design conversations as connected blocks, test every path in a live simulator, connect your WhatsApp provider and export the bot's source code when you're ready.</p>
+        <p><a class="seo-cta" href="#root">Start building your WhatsApp chatbot</a></p>
+        <h2>A no-code WhatsApp bot builder with control over every conversation</h2>
+        <p>Instead of writing webhook code for every menu and reply, create a flow on the canvas. Add a welcome message, choices, FAQs, forms, conditions and handoff steps, then connect each block to define exactly what happens next. The visual flow makes it easier to understand, test and update your WhatsApp automation.</p>
+        <h2>What you can build with FlowBot</h2>
+        <div class="seo-grid">
+          <article><h3>Customer support bots</h3><p>Answer common questions, collect customer details, route requests and hand conversations to a human teammate.</p></article>
+          <article><h3>Lead generation and qualification</h3><p>Ask qualifying questions, capture names, email addresses and phone numbers, and route leads based on their answers.</p></article>
+          <article><h3>Bookings and appointments</h3><p>Collect preferred dates and times, confirm requests and connect external systems through HTTP Request blocks.</p></article>
+          <article><h3>Product catalogs and order flows</h3><p>Show products with prices and specifications, let customers add items to a shared cart, and collect checkout details.</p></article>
+          <article><h3>Store and order support</h3><p>Build product search, order-status, tracking-link, payment-link and returns FAQ conversations.</p></article>
+          <article><h3>Website chat automation</h3><p>Reuse your bot flow as an embeddable website chat widget, in addition to WhatsApp conversations.</p></article>
+        </div>
+        <h2>Tools included in the WhatsApp chatbot builder</h2>
+        <ul>
+          <li><strong>40+ flow blocks:</strong> menus, quick replies, FAQs, lead qualification, data collection, conditions, API requests, catalogs, cart and human handoff.</li>
+          <li><strong>Ready-made templates:</strong> start with a sample bot and customize its messages, branches and business details.</li>
+          <li><strong>Live simulator:</strong> test messages and branching logic before connecting a real WhatsApp number.</li>
+          <li><strong>WhatsApp provider options:</strong> connect Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud.</li>
+          <li><strong>Code export:</strong> export a Node.js + Express project instead of being locked into a hosted flow.</li>
+          <li><strong>Optional AI:</strong> use the AI Builder to draft a flow and configure AI Reply separately with your own provider key.</li>
+        </ul>
+        <h2>How to create a WhatsApp chatbot</h2>
+        <ol>
+          <li>Open FlowBot Studio and start a new flow or load a <a href="/whatsapp-bot-templates">ready-made WhatsApp bot template</a>.</li>
+          <li>Drag blocks onto the canvas and connect them to map the customer conversation.</li>
+          <li>Configure messages, menus, questions, conditions and integrations for your use case.</li>
+          <li>Run the flow in the live simulator and fix any branch that does not behave as expected.</li>
+          <li>Connect a supported WhatsApp provider to activate the bot, or <a href="/export-whatsapp-bot-code">export the source code</a> to host it yourself.</li>
+        </ol>
+        <p>Need a walkthrough? Read the <a href="/how-to-make-a-whatsapp-bot">step-by-step guide to making a WhatsApp bot</a> or browse the <a href="/docs">FlowBot documentation and block reference</a>.</p>
+        <h2>Frequently asked questions</h2>
+        <details><summary>Can I build a WhatsApp chatbot without coding?</summary><p>Yes. FlowBot Studio lets you connect visual blocks on a canvas, configure them with forms and test the conversation in the live simulator.</p></details>
+        <details><summary>Is FlowBot Studio free to use?</summary><p>The builder, templates, simulator and code export are free. You may still pay your WhatsApp provider for its own messaging or infrastructure charges.</p></details>
+        <details><summary>Which WhatsApp providers does FlowBot support?</summary><p>FlowBot supports Meta WhatsApp Cloud API, Twilio, Green API and Whapi.cloud.</p></details>
+        <details><summary>Can I export the WhatsApp bot source code?</summary><p>Yes. FlowBot can export the bot as a Node.js and Express project so you can host and maintain it yourself.</p></details>
+        <p class="seo-bottom-links">Explore more: <a href="/whatsapp-bot-for-restaurants">restaurant bots</a> · <a href="/whatsapp-bot-for-ecommerce">e-commerce bots</a> · <a href="/n8n-alternative">n8n alternative</a> · <a href="/whatsapp-bot-comparisons">platform comparisons</a>.</p>
+      </div>
+    </main>
+
     <noscript>
       <main style="font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;">
         <h1>FlowBot Studio — WhatsApp Bot Builder</h1>
