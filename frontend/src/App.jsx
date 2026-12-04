@@ -2598,7 +2598,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   ))}
                   <button style={S.addBtn} onClick={() => {
                     const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
-                    lists.push({ id: `list_${lists.length + 1}`, name: "New list", items: [{ name: "New product", price: 0 }] });
+                    lists.push({ id: `list_${lists.length + 1}`, name: "New list", items: [{ name: "New product", priceShown: 0, priceUsed: 0 }] });
                     updateConfig(selNode.id, { lists });
                   }}>+ Add list</button>
                   <Field label="Quantity question">
