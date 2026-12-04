@@ -963,10 +963,35 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         description: interp(product.description || "", session.vars),
         image: interp(product.image || "", session.vars),
       });
-      session.state = null;
       delete session.miniStorePending;
       out.push(`✅ Added ${quantity} × ${interp(product.name || "Product", session.vars)} to your cart.`);
-      await continueOrEnd(node, 0);
+      out.push(`\\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Add more from this section", "Next section", "View cart"] })}`);
+      session.state = `mini_store|${nodeId}|after_add`;
+      return out;
+    }
+    if (stage === "after_add") {
+      if (/^(add more from this section|add more|same section|1)$/i.test(t)) {
+        session.state = `mini_store|${nodeId}|select`;
+        out.push("Choose another product using its Add to Cart option above.");
+        return out;
+      }
+      if (/^(next section|next|2)$/i.test(t)) {
+        session.state = null;
+        await continueOrEnd(node, 0);
+        return out;
+      }
+      if (/^(view cart|cart|3)$/i.test(t)) {
+        const cartNode = flow.nodes.find((item) => item.type === "cart");
+        if (cartNode) {
+          session.state = null;
+          await runFrom(cartNode);
+        } else {
+          out.push(miniStoreCartText({}, session.miniStoreCart));
+          session.state = `mini_store|${nodeId}|after_add`;
+        }
+        return out;
+      }
+      out.push("Please choose Add more from this section, Next section or View cart.");
       return out;
     }
   }
