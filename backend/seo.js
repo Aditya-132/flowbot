@@ -324,13 +324,13 @@ const HOME = {
   crumb: "Home",
   priority: "1.0",
   changefreq: "weekly",
-  title: "FlowBot — Free WhatsApp Bot Builder | Drag & Drop, No Code",
-  desc: "Build a WhatsApp chatbot free with FlowBot's drag-and-drop flowchart builder. Use any provider's API — Meta, Twilio, Green API or Whapi — and the bot stays 100% yours: export the full code, no lock-in. 40+ blocks, templates, live simulator.",
-  h1: "The free WhatsApp bot builder that lets you keep the code",
+  title: "Free WhatsApp Chatbot Builder & Automation | FlowBot",
+  desc: "Build a free WhatsApp chatbot with a visual no-code flow builder. Test live, connect Meta, Twilio, Green API or Whapi, and export your Node.js bot code.",
+  h1: "The free WhatsApp chatbot builder that keeps you in control",
   body: `
 <div class="hero">
   <div>
-    <h1>Build a WhatsApp bot as a flowchart — free, no code</h1>
+    <h1>Build a WhatsApp chatbot visually — free, no code</h1>
     <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
     <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
     <a class="cta big" href="/app">Open the free builder</a>
@@ -368,6 +368,12 @@ const HOME = {
     <div class="card"><h3>🌐 Website chat widget</h3><p>Paste one script tag and the same bot runs as a chat bubble on your own website — no WhatsApp account needed to get value on day one.</p></div>
     <div class="card"><h3>📊 Built-in analytics</h3><p>See conversations, messages and channels for every bot over the last 30 days — right inside the builder.</p></div>
   </div>
+</section>
+
+<section>
+  <h2>Turn WhatsApp conversations into a simple online store</h2>
+  <p>FlowBot also works as a WhatsApp Mini Store builder. Add a product catalog to your conversation, let customers browse items and build a cart, then connect order details, payment links and post-purchase support in the same flow. It is useful for small shops that want customers to discover and order products inside a familiar WhatsApp chat.</p>
+  <p>Build a product enquiry or ordering journey with <a href="/app">the visual chatbot builder</a>, then test the catalog and checkout conversation in the simulator before you connect your provider.</p>
 </section>
 
 <section>
