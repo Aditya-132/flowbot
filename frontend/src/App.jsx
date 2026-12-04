@@ -3,6 +3,7 @@ import PaymentSettings from "./PaymentSettings";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
+import MiniStoreEditors from "./MiniStoreEditors.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -126,6 +127,16 @@ const NODE_TYPES = {
         { name: "Travel Backpack", price: "₹1,499" },
       ],
     }),
+  },
+  store_catalog: {
+    label: "Store Catalog", icon: "🛍️", color: "#0D9488",
+    desc: "Mini Store product cards. Up to 3 products per block; shared cart across all Store Catalog blocks.",
+    defaults: () => ({ title: "Browse products", currency: "₹", products: [{ name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" }] }),
+  },
+  cart: {
+    label: "Cart", icon: "🛒", color: "#F59E0B",
+    desc: "Collects products from every Store Catalog block for this customer and handles checkout.",
+    defaults: () => ({ title: "Your cart", currency: "₹", checkoutMessage: "Thank you! Your order summary is ready." }),
   },
   product_search: {
     label: "Product Search", icon: "🔎", color: "#06B6D4",
@@ -1295,6 +1306,14 @@ function Builder({ user, onAuthed, onLogout }) {
   // Convert backend's private clickable-menu marker into simulator UI data.
   // The invisible separator may be stripped by transport/logging, so accept both forms.
   function parseSimulatorReply(value) {
+    if (value && typeof value === "object" && value.type === "media") {
+      return {
+        side: "bot",
+        text: String(value.caption || ""),
+        mediaUrl: value.url,
+        mediaType: value.mediaType || "image",
+      };
+    }
     const raw = String(value ?? "");
     const marker = raw.match(/(?:\u2063)?MENU:\s*(\{[\s\S]*\})\s*$/);
     if (marker) {
@@ -2422,6 +2441,14 @@ function Builder({ user, onAuthed, onLogout }) {
                   </>)}
                 </>)}
 
+                {(selNode.type === "store_catalog" || selNode.type === "cart") && (
+                  <MiniStoreEditors
+                    type={selNode.type}
+                    config={selNode.config}
+                    onChange={(patch) => updateConfig(selNode.id, patch)}
+                  />
+                )}
+
                 {selNode.type === "global_variables" && (<>
                   <Field label="Variables">
                     {(selNode.config.variables || []).map((variable, i) => (
@@ -3064,7 +3091,11 @@ function Builder({ user, onAuthed, onLogout }) {
               {chat.map((m, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: m.side === "me" ? "flex-end" : "flex-start" }}>
                   <div style={{ ...S.bubble, ...(m.side === "me" ? S.bubbleMe : S.bubbleBot) }}>
-                    <div>{m.text}</div>
+                    {m.mediaUrl && m.mediaType === "image" && (
+                      <img src={m.mediaUrl} alt="Product" loading="lazy"
+                        style={{ display: "block", width: "100%", maxWidth: 220, maxHeight: 220, objectFit: "contain", borderRadius: 8, marginBottom: m.text ? 7 : 0 }} />
+                    )}
+                    {m.text && <div>{m.text}</div>}
                     {m.side === "bot" && m.options?.length > 0 && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
                       {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
                     </div>}

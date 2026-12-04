@@ -27,6 +27,15 @@ export const api = {
   login: (body) => send("/api/auth/login", "POST", body).then(j),
   logout: () => send("/api/auth/logout", "POST", {}).then(j),
   me: () => get("/api/auth/me").then(j),
+  uploadMiniStoreImage: (file) =>
+    fetch("/api/mini-store/upload", {
+      method: "POST",
+      headers: headers({
+        "Content-Type": "application/octet-stream",
+        "X-File-Type": file.type,
+      }),
+      body: file,
+    }).then(j),
 
   assistant: (body) => send("/api/assistant", "POST", body).then(j),
 
