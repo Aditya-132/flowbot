@@ -34,15 +34,8 @@ test("Store Catalog adds quantities from multiple catalog blocks to one customer
   assert.equal(session.miniStoreCart.length, 1);
   assert.equal(session.miniStoreCart[0].quantity, 2);
   assert.equal(session.state, "mini_store|watches|after_add");
-  assert.ok(replies.some((reply) => reply.includes("Add more from this section")));
-  replies = await handleMessage(flow, "Next section", session);
-  assert.equal(session.state, "mini_store|shoes|select");
-
-  await handleMessage(flow, "Add to Cart 1", session);
-  await handleMessage(flow, "3", session);
-  assert.equal(session.miniStoreCart.length, 2);
-  assert.deepEqual(session.miniStoreCart.map((line) => line.quantity), [2, 3]);
-  assert.equal(session.state, "mini_store|shoes|after_add");
+  const afterAddMenu = replies.find((reply) => reply.startsWith("\u2063MENU:"));
+  assert.deepEqual(JSON.parse(afterAddMenu.slice("\u2063MENU:".length)).options, ["Add more from this section", "View cart"]);
   replies = await handleMessage(flow, "View cart", session);
   assert.equal(session.state, "mini_cart|cart|action");
   assert.match(replies.join("\n"), /Classic Watch/);
