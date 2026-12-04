@@ -383,6 +383,17 @@ const NODE_TYPES = {
     defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
   },
 };
+const BLOCK_CATEGORIES = [
+  { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
+  { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
+  { id: "commerce", label: "Sales & Store", icon: "🛍️", blocks: ["product_card", "catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
+  { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "send_email", "ai_reply"] },
+  { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
+  { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
+  { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
+];
+
 
 const menuLikeTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 const branchLabels = {
@@ -646,6 +657,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [authOpen, setAuthOpen] = useState(false);
   const isMobile = useIsMobile();
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
+  const [activeBlockCategory, setActiveBlockCategory] = useState("conversation");
   // ---- AI Builder (BYOK): describe a bot in chat → flow lands on the canvas ----
   const [aiPanel, setAiPanel] = useState(false);
   const [aiMsgs, setAiMsgs] = useState([]);
@@ -1513,6 +1525,17 @@ function Builder({ user, onAuthed, onLogout }) {
         </div>
       </div>
 
+      {tab === 0 && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "9px 14px", overflowX: "auto", borderBottom: "1px solid #e2e8f0", background: "#ffffff", flexShrink: 0 }}>
+          {BLOCK_CATEGORIES.map((category) => (
+            <button key={category.id} onClick={() => { setActiveBlockCategory(category.id); if (isMobile) setShowPalette(true); }}
+              style={{ flexShrink: 0, padding: "8px 13px", borderRadius: 9, border: activeBlockCategory === category.id ? "1px solid #059669" : "1px solid #e2e8f0", background: activeBlockCategory === category.id ? "#ecfdf5" : "#ffffff", color: activeBlockCategory === category.id ? "#047857" : "#475569", fontSize: 12, fontWeight: 750, cursor: "pointer", fontFamily: "inherit" }}>
+              {category.icon} {category.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
 
       {/* ============ GUIDED TOUR: first visit + ❓ button ============ */}
@@ -2135,44 +2158,34 @@ function Builder({ user, onAuthed, onLogout }) {
             {isMobile && (
               <button style={{ ...S.ghostBtn, width: "100%", marginBottom: 10 }} onClick={() => setShowPalette(false)}>✕ Close blocks</button>
             )}
-            <div style={S.paneTitle}>🧪 Your custom blocks</div>
-            <button style={{ ...S.addBtn, marginBottom: 8 }} onClick={() => setBlockLab({ name: "My block", icon: "🧪", color: "#9BE8C0", descr: "", steps: [stepDefaults.say()] })}>
-              ＋ Create your own block
-            </button>
-            {customBlocks.map((b) => (
-              <div key={b.id} style={{ ...S.paletteItem, position: "relative", paddingRight: 30 }}>
-                <span style={{ fontSize: 18, cursor: "pointer" }} onClick={() => { addCustomNode(b); if (isMobile) setShowPalette(false); }}>{b.icon}</span>
-                <span style={{ cursor: "pointer", flex: 1 }} onClick={() => { addCustomNode(b); if (isMobile) setShowPalette(false); }}>
-                  <span style={{ display: "block", fontWeight: 700, fontSize: 13, color: shade(b.color) }}>{b.name}</span>
-                  <span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>
-                    {b.descr || `${(b.steps || []).length} step${(b.steps || []).length === 1 ? "" : "s"} · tap to add`}
-                  </span>
-                </span>
-                <button title="Edit block" style={{ ...S.miniBtn, position: "absolute", right: 4, top: 6, padding: "2px 5px" }}
-                  onClick={(e) => { e.stopPropagation(); setBlockLab({ ...b, steps: JSON.parse(JSON.stringify(b.steps || [])) }); }}>✎</button>
-                <button title="Delete block" style={{ ...S.miniBtn, position: "absolute", right: 4, top: 30, padding: "2px 5px", color: "#ef4444" }}
-                  onClick={async (e) => { e.stopPropagation(); await api.deleteBlock(b.id).catch(() => {}); refreshBlocks(); }}>✕</button>
-              </div>
-            ))}
-            {!customBlocks.length && (
-              <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 10 }}>
-                Dream up any feature — a quiz, an EMI enquiry, a visitor pass — and build it from simple steps. It runs everywhere: simulator, live bot, exported ZIP.
-              </div>
+            <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.icon} {BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
+            {activeBlockCategory === "custom" ? (
+              <>
+                <button style={{ ...S.addBtn, marginBottom: 8 }} onClick={() => setBlockLab({ name: "My block", icon: "🧪", color: "#9BE8C0", descr: "", steps: [stepDefaults.say()] })}>
+                  ＋ Create your own block
+                </button>
+                {customBlocks.map((b) => (
+                  <div key={b.id} style={{ ...S.paletteItem, position: "relative", paddingRight: 30 }}>
+                    <span style={{ fontSize: 18, cursor: "pointer" }} onClick={() => { addCustomNode(b); if (isMobile) setShowPalette(false); }}>{b.icon}</span>
+                    <span style={{ cursor: "pointer", flex: 1 }} onClick={() => { addCustomNode(b); if (isMobile) setShowPalette(false); }}>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: 13, color: shade(b.color) }}>{b.name}</span>
+                      <span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{b.descr || `${(b.steps || []).length} step${(b.steps || []).length === 1 ? "" : "s"} · tap to add`}</span>
+                    </span>
+                    <button title="Edit block" style={{ ...S.miniBtn, position: "absolute", right: 4, top: 6, padding: "2px 5px" }} onClick={(e) => { e.stopPropagation(); setBlockLab({ ...b, steps: JSON.parse(JSON.stringify(b.steps || [])) }); }}>✎</button>
+                    <button title="Delete block" style={{ ...S.miniBtn, position: "absolute", right: 4, top: 30, padding: "2px 5px", color: "#ef4444" }} onClick={async (e) => { e.stopPropagation(); await api.deleteBlock(b.id).catch(() => {}); refreshBlocks(); }}>✕</button>
+                  </div>
+                ))}
+                {!customBlocks.length && <div style={{ fontSize: 11, color: "#94a3b8" }}>Create reusable blocks from simple steps. Your custom blocks will appear here.</div>}
+              </>
+            ) : (
+              BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.blocks.filter((key) => NODE_TYPES[key]).map((key) => {
+                const t = NODE_TYPES[key];
+                return <button key={key} onClick={() => { addNode(key); if (isMobile) setShowPalette(false); }} style={S.paletteItem}>
+                  <span style={{ fontSize: 18 }}>{t.icon}</span>
+                  <span><span style={{ display: "block", fontWeight: 700, fontSize: 13, color: shade(t.color) }}>{t.label}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{t.desc}</span></span>
+                </button>;
+              })
             )}
-
-            <div style={{ ...S.paneTitle, marginTop: 14 }}>Feature blocks</div>
-            <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 10 }}>
-              40 ready-made WhatsApp blocks backed by pre-written server handlers — deterministic by default, AI only if you add your own key.
-            </div>
-            {Object.entries(NODE_TYPES).map(([k, t]) => (
-              <button key={k} onClick={() => { addNode(k); if (isMobile) setShowPalette(false); }} style={S.paletteItem}>
-                <span style={{ fontSize: 18 }}>{t.icon}</span>
-                <span>
-                  <span style={{ display: "block", fontWeight: 700, fontSize: 13, color: shade(t.color) }}>{t.label}</span>
-                  <span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{t.desc}</span>
-                </span>
-              </button>
-            ))}
             <div style={S.tipBox}>
               💡 Drag blocks by their header · to wire, <b>drag from a right dot onto any block</b> (or click the dot, then click the target) · click a wire to delete it · <b>Esc</b> cancels · <b>Delete</b> removes the selected block.
             </div>
