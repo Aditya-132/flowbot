@@ -33,8 +33,8 @@ const HUB = {
   crumb: "WhatsApp bot builder comparisons",
   priority: "0.8",
   changefreq: "monthly",
-  title: "FlowBot vs Wati, AiSensy, Tidio, Chatfuel, Twilio Studio & More",
-  desc: "Honest comparisons of FlowBot with 21 WhatsApp bot platforms — Wati, AiSensy, Interakt, ManyChat, Landbot, Gallabox, Twilio Studio, Chatfuel, Tidio, Botpress, Respond.io, SleekFlow, Zoko, DoubleTick, Yellow.ai, Zixflow, QuickReply, KwiqReply, WANotifier, Walytic and the WhatsApp Business App.",
+  title: "FlowBot Alternatives & Comparisons — Wati, AiSensy, n8n and More",
+  desc: "Compare FlowBot with WhatsApp platforms and automation tools including Wati, AiSensy, Interakt, ManyChat, n8n, Botpress and more. Find the right tool for WhatsApp bots or broader workflow automation.",
   h1: "How FlowBot compares to other WhatsApp bot platforms",
   body: `
 <p class="lead">Most WhatsApp bot tools are paid, managed platforms that keep your bot in their cloud. <a href="/">FlowBot</a> is different: the builder is free, you bring your own WhatsApp provider, and you can export your bot's full source code at any time. Here's how it stacks up against the tools people compare it with — with an honest note on when each competitor is the better pick.</p>
@@ -51,6 +51,7 @@ const HUB = {
   <div class="card"><h3><a href="/chatfuel-alternative">FlowBot vs Chatfuel</a></h3><p>WhatsApp free where Chatfuel charges — and the code is yours.</p></div>
   <div class="card"><h3><a href="/tidio-alternative">FlowBot vs Tidio</a></h3><p>The bot without the helpdesk subscription — WhatsApp-first, widget included.</p></div>
   <div class="card"><h3><a href="/botpress-alternative">FlowBot vs Botpress</a></h3><p>Deterministic and simple where Botpress is agentic and complex.</p></div>
+  <div class="card"><h3><a href="/n8n-alternative">FlowBot vs n8n</a></h3><p>A WhatsApp-first bot builder versus a general-purpose workflow automation platform.</p></div>
   <div class="card"><h3><a href="/respond-io-alternative">FlowBot vs Respond.io</a></h3><p>The automation without the per-seat inbox pricing.</p></div>
   <div class="card"><h3><a href="/sleekflow-alternative">FlowBot vs SleekFlow</a></h3><p>The conversational core of social commerce, free.</p></div>
   <div class="card"><h3><a href="/zoko-alternative">FlowBot vs Zoko</a></h3><p>Store conversations free; Zoko keeps the Shopify checkout crown.</p></div>
@@ -893,6 +894,39 @@ ${CTA_NOTE}`,
   };
 };
 
+const N8N = {
+  "path": "/n8n-alternative",
+  "crumb": "n8n alternative",
+  "priority": "0.8",
+  "changefreq": "monthly",
+  "title": "n8n Alternative for WhatsApp Bots — FlowBot",
+  "desc": "Looking for an n8n alternative for WhatsApp chatbots? Compare FlowBot's WhatsApp-first visual builder, interactive menus, catalogs, lead capture and code export with n8n's general-purpose automation platform.",
+  "h1": "A simpler n8n alternative for WhatsApp chatbots",
+  "body": "\n<p class=\"lead\">Need to automate WhatsApp conversations without assembling and maintaining a general-purpose workflow for every chatbot interaction? <a href=\"/\">FlowBot</a> is a WhatsApp-first visual bot builder for businesses that want interactive menus, lead capture, FAQs, order flows and human handoff — without starting from a blank automation canvas.</p>\n<p>n8n is a powerful general-purpose workflow automation platform. It connects a broad range of apps and APIs, supports JavaScript and Python in Code nodes, and can be self-hosted or used in the cloud. FlowBot is more focused: it gives you WhatsApp bot building blocks, a live conversation simulator, ready-made templates and complete Node.js code export. The better choice depends on what you're automating.</p>\n<div class=\"grid\">\n  <div class=\"card\"><h3>💬 Built around WhatsApp conversations</h3><p>Start with menus, quick replies, lead qualification, FAQs, product catalogs, cart and order flows, and human handoff — not a collection of generic integration nodes.</p></div>\n  <div class=\"card\"><h3>🧪 Test the conversation live</h3><p>Chat with your flow in the built-in simulator and check branches and responses before connecting a real WhatsApp number.</p></div>\n  <div class=\"card\"><h3>🤖 AI-assisted flow creation</h3><p>Describe the bot you need and use FlowBot's AI Builder / Sidekick to draft a flowchart you can inspect and edit. Add an AI Reply block when a conversation genuinely needs AI.</p></div>\n  <div class=\"card\"><h3>📦 Keep the source code</h3><p>Export the bot as runnable Node.js + Express code. You can take the generated bot with you instead of being locked into the builder.</p></div>\n</div>\n<h2>FlowBot vs n8n: feature comparison</h2>\n${table(\"n8n\", [\n  [\"Best suited for\", \"WhatsApp-first chatbots and customer conversations\", \"General-purpose app, API and business-process automation\"],\n  [\"Visual workflow builder\", \"Drag-and-drop chatbot canvas with WhatsApp-focused blocks\", \"Visual workflow editor built from integration and logic nodes\"],\n  [\"WhatsApp conversations\", \"Purpose-built menus, quick replies, lead capture, FAQs, catalog/cart, order flows and human handoff\", \"Can connect WhatsApp through supported nodes and APIs; conversation experiences are assembled in workflows\"],\n  [\"App integrations\", \"Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud and HTTP Request block\", \"Large integration library, plus HTTP requests and custom nodes\"],\n  [\"AI features\", \"AI-assisted flow drafting and an optional AI Reply block with bring-your-own provider key\", \"AI nodes and multi-step agent workflows with configurable models and tools\"],\n  [\"Testing and debugging\", \"Live chat simulator for testing the customer conversation\", \"Execution data, step-level runs and replay tools for debugging workflows\"],\n  [\"Custom code\", \"Export the complete bot as Node.js + Express source code\", \"Add JavaScript or Python in Code nodes; extend with custom nodes\"],\n  [\"Hosting\", \"Hosted builder; exported bot code can be run on infrastructure you control\", \"n8n Cloud or self-hosted deployments\"],\n  [\"Getting started\", \"Ready-made WhatsApp templates and focused chatbot blocks\", \"Flexible platform with a broader set of concepts, integrations and configuration options\"],\n])}\n<h2>Why choose FlowBot for WhatsApp automation?</h2>\n<ol class=\"steps\">\n  <li><strong>Start from a working chatbot structure.</strong> Choose a template or describe your use case — for example, restaurant reservations, appointment enquiries, product browsing or customer support.</li>\n  <li><strong>Build with conversation blocks.</strong> Add menus, collect customer details, route choices, show a catalog, collect an order or hand the conversation to a person.</li>\n  <li><strong>Test before going live.</strong> Use the simulator to walk through the conversation and check the paths customers will take.</li>\n  <li><strong>Connect your WhatsApp provider.</strong> Use Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud.</li>\n  <li><strong>Export the bot if you want control.</strong> Download the Node.js + Express project and host it yourself.</li>\n</ol>\n<h2>Where n8n is the better choice</h2>\n<p>Choose n8n when your automation spans many different apps and services, when you need complex data transformations, custom JavaScript or Python, custom nodes, advanced execution debugging, or multi-step AI agent workflows. n8n also offers cloud and self-hosted deployment options. Those are real strengths, and FlowBot does not try to replace n8n for every backend automation use case.</p>\n<p>If your main goal is to connect hundreds of business systems, orchestrate data pipelines or build complex cross-app workflows, start with <a href=\"https://n8n.io/\" target=\"_blank\" rel=\"noopener noreferrer\">n8n</a> and its <a href=\"https://docs.n8n.io/\" target=\"_blank\" rel=\"noopener noreferrer\">official documentation</a>.</p>\n<h2>Can FlowBot and n8n work together?</h2>\n<p>Yes. They solve different parts of the problem. Use FlowBot to design and run the WhatsApp conversation, then connect to your own backend or APIs using the HTTP Request block. If your wider process needs n8n, your services can exchange data through webhooks and APIs. Keep the customer-facing chat flow focused, and let your broader automation handle the systems behind it.</p>\n<h2>So, is FlowBot a good n8n alternative?</h2>\n<p><strong>For building WhatsApp chatbots, it can be a simpler and more focused alternative.</strong> FlowBot gives you WhatsApp-specific conversation blocks, templates, a live simulator and source-code export. For broad app integration and complex workflow orchestration, n8n remains the more capable general-purpose platform.</p>\n<p>Try FlowBot without signing up: <a href=\"/app\">open the free builder</a>, load a template, and test a WhatsApp conversation in the simulator.</p>",
+  "faqs": [
+    {
+      "q": "Is FlowBot a free alternative to n8n?",
+      "a": "The FlowBot visual builder, templates, simulator and code export are free to use. You still pay any applicable WhatsApp provider message charges and your own hosting costs if you run exported code. n8n also offers a self-hosted Community Edition and paid cloud plans; check its official pricing page for current plan details."
+    },
+    {
+      "q": "Is FlowBot better than n8n for WhatsApp chatbots?",
+      "a": "FlowBot is more focused on WhatsApp chatbot conversations, with built-in menus, quick replies, lead collection, FAQs, catalog and order flows, human handoff and a live simulator. n8n is more flexible for connecting many apps and building complex workflows. The right choice depends on whether your main job is a WhatsApp bot or broader automation."
+    },
+    {
+      "q": "Can I use n8n with FlowBot?",
+      "a": "Yes. FlowBot's HTTP Request block can call APIs and webhooks, so a FlowBot chatbot can pass information to services or workflows you operate with n8n. You can keep WhatsApp conversation logic in FlowBot and broader cross-app automation in n8n."
+    },
+    {
+      "q": "Can FlowBot replace all my n8n workflows?",
+      "a": "No. FlowBot is designed for WhatsApp-first chatbots, not as a complete replacement for n8n's broad integration ecosystem, custom code nodes, advanced execution tooling or general-purpose workflow orchestration."
+    },
+    {
+      "q": "Can I export my FlowBot chatbot code?",
+      "a": "Yes. FlowBot can export the bot as a Node.js + Express project so you can run and maintain the generated bot code on infrastructure you control."
+    }
+  ]
+};
+
 const VS_PAGES = [
   vsPage("wati", "aisensy", {
     lead: `Wati and AiSensy are the two names Indian businesses shortlist first for WhatsApp. The honest split: AiSensy is the value pick for campaign-led marketing — there's a free tier and Meta's conversation rates are passed through without markup — while Wati is the more support-oriented platform, with a mature team inbox and CRM integrations that its higher pricing pays for.`,
@@ -946,7 +980,7 @@ const PROMO = `<div class="promoband">
   <a class="cta" href="/app">Open the free builder</a>
 </div>`;
 
-const pages = [HUB, WATI, AISENSY, INTERAKT, MANYCHAT, LANDBOT, GALLABOX, TWILIO_STUDIO, WA_BUSINESS_APP, CHATFUEL, TIDIO, BOTPRESS, RESPOND_IO, SLEEKFLOW, ZOKO, DOUBLETICK, YELLOW_AI, ZIXFLOW, QUICKREPLY, KWIQREPLY, WANOTIFIER, WALYTIC, ...VS_PAGES]
+const pages = [HUB, WATI, AISENSY, INTERAKT, MANYCHAT, LANDBOT, GALLABOX, TWILIO_STUDIO, WA_BUSINESS_APP, CHATFUEL, TIDIO, BOTPRESS, RESPOND_IO, SLEEKFLOW, ZOKO, DOUBLETICK, YELLOW_AI, ZIXFLOW, QUICKREPLY, KWIQREPLY, WANOTIFIER, WALYTIC, N8N, ...VS_PAGES]
   .map((p) => ({ ...p, body: PROMO + p.body, exitIntent: true }));
 
 // sitemap/llms entries (same shape docs.entries uses)
