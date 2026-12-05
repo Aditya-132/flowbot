@@ -214,7 +214,7 @@ async function runAction(userId, config, vars = {}) {
     return data.product;
   }
   if (action === "create_draft_order") {
-    const rawItems = Array.isArray(config.lineItems) ? config.lineItems : [];
+    const rawItems = Array.isArray(config.lineItems) ? config.lineItems : (config.variantId ? [{ variantId: config.variantId, quantity: config.quantity }] : []);
     const lineItems = rawItems.map((item) => ({
       variantId: value(item.variantId || "").trim(),
       quantity: Math.max(1, Math.min(999, Number(item.quantity) || 1)),
