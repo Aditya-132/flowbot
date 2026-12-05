@@ -932,7 +932,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (!session.state) {
     const event = session.vars?.shopifyEvent;
     const start = event
-      ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event)
+      ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
       : flow.nodes.find((n) => n.type === "welcome");
     if (!start) {
       if (!event) out.push("This bot has no Welcome block configured yet.");
