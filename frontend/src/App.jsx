@@ -299,6 +299,17 @@ const NODE_TYPES = {
     defaults: () => ({ shop: "", action: "get_products", resourceId: "{productId}", title: "{productTitle}", description: "", status: "DRAFT", note: "", saveAs: "shopifyResult", successMessage: "Done.", errorMessage: "Sorry, the Shopify action failed." }),
     outputs: () => 2,
   },
+  shopify_list_products: { label: "Shopify · List Products", icon: "📦", color: "#0F766E", desc: "Fetch recent products from your connected Shopify store.", defaults: () => ({ shop: "", action: "get_products", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_search_products: { label: "Shopify · Search Products", icon: "🔎", color: "#0F766E", desc: "Search products by title, vendor, tag or Shopify search syntax.", defaults: () => ({ shop: "", action: "search_products", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_product: { label: "Shopify · Get Product", icon: "🛍️", color: "#0F766E", desc: "Fetch one product and its variants by Shopify product ID.", defaults: () => ({ shop: "", action: "get_product", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_inventory: { label: "Shopify · Get Inventory", icon: "📊", color: "#0F766E", desc: "Read inventory levels for every variant of a product.", defaults: () => ({ shop: "", action: "get_inventory_levels", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_create_product: { label: "Shopify · Create Product", icon: "➕", color: "#0F766E", desc: "Create a new draft or active product.", defaults: () => ({ shop: "", action: "create_product", title: "", description: "", status: "DRAFT", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_update_product: { label: "Shopify · Update Product", icon: "✏️", color: "#0F766E", desc: "Update product title, description and status.", defaults: () => ({ shop: "", action: "update_product", resourceId: "{productId}", title: "", description: "", status: "ACTIVE", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_list_orders: { label: "Shopify · List Orders", icon: "🧾", color: "#0F766E", desc: "Fetch recent orders with an optional Shopify search filter.", defaults: () => ({ shop: "", action: "list_orders", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_order: { label: "Shopify · Get Order", icon: "📄", color: "#0F766E", desc: "Fetch order details, payment and fulfillment status.", defaults: () => ({ shop: "", action: "get_order", resourceId: "{orderId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_update_order: { label: "Shopify · Update Order Note", icon: "📝", color: "#0F766E", desc: "Update the note attached to an order.", defaults: () => ({ shop: "", action: "update_order", resourceId: "{orderId}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_add_order_tags: { label: "Shopify · Add Order Tags", icon: "🏷️", color: "#0F766E", desc: "Add one or more tags to an order.", defaults: () => ({ shop: "", action: "add_order_tags", resourceId: "{orderId}", tags: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_create_draft_order: { label: "Shopify · Create Draft Order", icon: "🛒", color: "#0F766E", desc: "Create a draft order from a variant ID and quantity.", defaults: () => ({ shop: "", action: "create_draft_order", variantId: "", quantity: 1, email: "{customerEmail}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
   http_request: {
     label: "HTTP Request / API", icon: "🌐", color: "#6366F1",
     desc: "Calls any external API (GET/POST/PUT/PATCH/DELETE) mid-flow and saves the response into a variable. Branches on success/error.",
@@ -402,13 +413,14 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_action", "send_email", "ai_reply"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
   { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
 ];
 
 
+const shopifyActionTypes = new Set(["shopify_action","shopify_list_products","shopify_search_products","shopify_get_product","shopify_get_inventory","shopify_create_product","shopify_update_product","shopify_list_orders","shopify_get_order","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order"]);
 const menuLikeTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 const branchLabels = {
   condition: ["true", "false"],
@@ -416,6 +428,7 @@ const branchLabels = {
   product_search: ["found", "not found"],
   http_request: ["success", "error"],
   shopify_action: ["success", "error"],
+  shopify_list_products: ["success", "error"], shopify_search_products: ["success", "error"], shopify_get_product: ["success", "error"], shopify_get_inventory: ["success", "error"], shopify_create_product: ["success", "error"], shopify_update_product: ["success", "error"], shopify_list_orders: ["success", "error"], shopify_get_order: ["success", "error"], shopify_update_order: ["success", "error"], shopify_add_order_tags: ["success", "error"], shopify_create_draft_order: ["success", "error"],
   send_email: ["success", "error"],
   payment_gateway: ["paid", "failed"],
   csat: ["1", "2", "3", "4", "5"],
@@ -2719,7 +2732,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Connect this store in Integrations and register its webhooks. Event fields: {'{shopifyPayload}'}, {'{orderId}'}, {'{productId}'}, {'{orderName}'}, {'{customerEmail}'}.</div>
                 </>)}
 
-                {selNode.type === "shopify_action" && (<>
+                {shopifyActionTypes.has(selNode.type) && (<>
                   <Field label="Connected Shopify store domain">
                     <input style={S.input} value={selNode.config.shop || ""} placeholder="your-store.myshopify.com"
                       onChange={(e) => updateConfig(selNode.id, { shop: e.target.value.trim().toLowerCase() })} />
