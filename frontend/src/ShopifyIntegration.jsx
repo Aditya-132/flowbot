@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { getToken } from "./api";
 
 const card = { background: "#f8fafc", border: "1px solid #dbe3ee", borderRadius: 11, padding: 11, marginBottom: 10 };
 const button = { border: 0, borderRadius: 8, padding: "8px 11px", background: "#128C7E", color: "#fff", fontWeight: 750, cursor: "pointer", fontSize: 12 };
@@ -9,7 +10,7 @@ export default function ShopifyIntegration() {
   const [stores, setStores] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const token = () => localStorage.getItem("flowbot_token") || localStorage.getItem("token") || "";
+  const token = () => getToken() || "";
 
   const load = useCallback(async () => {
     try {
