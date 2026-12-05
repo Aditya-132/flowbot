@@ -7,6 +7,7 @@
 // ============================================================
 
 const CANONICAL = "https://flochatbot.com";
+const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const LASTMOD = "2026-07-17"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
@@ -193,6 +194,7 @@ const FOOTER = `
         <li><a href="/whatsapp-bot-for-restaurants">Restaurants</a></li>
         <li><a href="/whatsapp-bot-for-hotels">Hotels</a></li>
         <li><a href="/whatsapp-bot-for-ecommerce">Online stores</a></li>
+        <li><a href="/whatsapp-mini-store">WhatsApp Mini Store</a></li>
         <li><a href="/whatsapp-bots-for-clients">Freelancers &amp; agencies</a></li>
         <li><a href="/whatsapp-bot-for-developers">Developers</a></li>
       </ul>
@@ -618,6 +620,8 @@ const ECOMMERCE = {
 <h1>A WhatsApp sales bot for your online store — free</h1>
 <p class="lead">"Where is my order?" is half of every store's support inbox. A WhatsApp e-commerce bot answers it instantly, shows your catalog, recovers abandoned carts and sends payment links — inside the chat app your buyers check fifty times a day. <a href="/">FlowBot</a> gives you all of it free, with a working store template.</p>
 
+<p>Want to see what customers experience? Try the <a href="/whatsapp-mini-store">interactive WhatsApp Mini Store demo</a> — browse products, add items to a cart and walk through a sample checkout.</p>
+
 <h2>Blocks made for selling</h2>
 <div class="grid">
   <div class="card"><h3>🛍️ Product cards &amp; catalog</h3><p>Show products with price, description and link — as single deal-of-the-day cards or a browsable mini catalog.</p></div>
@@ -976,7 +980,7 @@ const DEVELOPERS = {
   ],
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
