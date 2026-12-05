@@ -22,10 +22,13 @@ export default function ShopifyIntegration() {
 
   useEffect(() => {
     load();
+    const onAuthChange = () => load();
+    window.addEventListener("flowbot-auth-change", onAuthChange);
     if (new URLSearchParams(window.location.search).get("shopify") === "connected") {
       setMessage("Shopify store connected successfully.");
       window.history.replaceState({}, "", window.location.pathname);
     }
+    return () => window.removeEventListener("flowbot-auth-change", onAuthChange);
   }, [load]);
 
   const connect = () => {
