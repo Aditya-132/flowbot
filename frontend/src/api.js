@@ -1,11 +1,26 @@
 // Thin client for the FlowBot backend REST API.
 const TOKEN_KEY = "flowbot_token";
+let volatileToken = null;
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+// Storage can be unavailable in privacy-restricted, embedded, or sandboxed
+// browser contexts. Keep the current session usable without crashing.
+const readStorage = (key) => {
+  try { return window.localStorage.getItem(key); }
+  catch { return null; }
+};
+
+export const getToken = () => readStorage(TOKEN_KEY) || readStorage("token") || volatileToken;
+
 export const setToken = (t) => {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
-  window.dispatchEvent(new Event("flowbot-auth-change"));
+  volatileToken = t || null;
+  try {
+    if (t) window.localStorage.setItem(TOKEN_KEY, t);
+    else {
+      window.localStorage.removeItem(TOKEN_KEY);
+      window.localStorage.removeItem("token");
+    }
+  } catch { /* Storage is optional; keep the token in memory for this page session. */ }
+  try { window.dispatchEvent(new Event("flowbot-auth-change")); } catch { /* non-browser test context */ }
 };
 
 const j = (r) => {
