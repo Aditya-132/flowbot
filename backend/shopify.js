@@ -184,6 +184,65 @@ async function runAction(userId, config, vars = {}) {
   const value = (v) => String(v ?? "").replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (_, key) => String(vars[key] ?? ""));
   const id = value(config.resourceId || config.orderId || config.productId).trim();
   const action = config.action || "get_products";
+  if (action === "search_products") {
+    const search = value(config.search || vars.productSearch || "").trim();
+    if (!search) throw new Error("Enter a product search term or map {productSearch}.");
+    const data = await graphql(shop, token, `query FlowBotSearchProducts($query: String!) {
+      products(first: 20, query: $query, sortKey: RELEVANCE) {
+        nodes { id title handle status descriptionHtml featuredImage { url } variants(first: 20) { nodes { id title sku price inventoryQuantity } } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`, { query: search });
+    return { products: data.products.nodes, hasMore: data.products.pageInfo.hasNextPage, endCursor: data.products.pageInfo.endCursor };
+  }
+  if (action === "list_orders") {
+    const search = value(config.search || "").trim();
+    const data = await graphql(shop, token, `query FlowBotListOrders($query: String) {
+      orders(first: 20, reverse: true, sortKey: CREATED_AT, query: $query) {
+        nodes { id name createdAt displayFinancialStatus displayFulfillmentStatus totalPriceSet { shopMoney { amount currencyCode } } customer { displayName email phone } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`, { query: search || null });
+    return { orders: data.orders.nodes, hasMore: data.orders.pageInfo.hasNextPage, endCursor: data.orders.pageInfo.endCursor };
+  }
+  if (action === "get_inventory_levels") {
+    if (!id) throw new Error("Enter a Shopify product ID or map {productId}.");
+    const data = await graphql(shop, token, `query FlowBotInventory($id: ID!) {
+      product(id: $id) { id title variants(first: 50) { nodes { id title sku inventoryItem { id inventoryLevels(first: 20) { nodes { location { id name } quantities(names: ["available", "on_hand"]) { name quantity } } } } } } }
+    }`, { id });
+    if (!data.product) throw new Error("Shopify product not found.");
+    return data.product;
+  }
+  if (action === "create_draft_order") {
+    const rawItems = Array.isArray(config.lineItems) ? config.lineItems : [];
+    const lineItems = rawItems.map((item) => ({
+      variantId: value(item.variantId || "").trim(),
+      quantity: Math.max(1, Math.min(999, Number(item.quantity) || 1)),
+    })).filter((item) => item.variantId);
+    if (!lineItems.length) throw new Error("Add at least one Shopify variant ID and quantity.");
+    const input = { lineItems };
+    const email = value(config.email || "").trim();
+    if (email) input.email = email;
+    const note = value(config.note || "").trim();
+    if (note) input.note = note;
+    const data = await graphql(shop, token, `mutation FlowBotCreateDraftOrder($input: DraftOrderInput!) {
+      draftOrderCreate(input: $input) { draftOrder { id name status invoiceUrl totalPriceSet { shopMoney { amount currencyCode } } } userErrors { field message } }
+    }`, { input });
+    const result = data.draftOrderCreate;
+    if (result.userErrors?.length) throw new Error(result.userErrors.map((e) => e.message).join("; "));
+    return result.draftOrder;
+  }
+  if (action === "add_order_tags") {
+    if (!id) throw new Error("Enter a Shopify order ID or map {orderId}.");
+    const tags = value(config.tags || "").split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20);
+    if (!tags.length) throw new Error("Enter at least one tag.");
+    const data = await graphql(shop, token, `mutation FlowBotAddOrderTags($id: ID!, $tags: [String!]!) {
+      tagsAdd(id: $id, tags: $tags) { node { id } userErrors { field message } }
+    }`, { id, tags });
+    const result = data.tagsAdd;
+    if (result.userErrors?.length) throw new Error(result.userErrors.map((e) => e.message).join("; "));
+    return { id, tags };
+  }
   if (action === "get_products") {
     const data = await graphql(shop, token, `query { products(first: 20, sortKey: UPDATED_AT, reverse: true) { nodes { id title handle status featuredImage { url } variants(first: 20) { nodes { id title sku price inventoryQuantity } } } } }`);
     return { products: data.products.nodes };
