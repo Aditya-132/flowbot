@@ -42,15 +42,15 @@ For a Preview deployment, both `APP_URL` and `SHOPIFY_REDIRECT_URI` must use tha
 
 Under the builder's Integrations category:
 
-- **Shopify Trigger**: New Order, Order Updated, or Product Updated. Connect the block to the next workflow block. The flow must be activated and the store's webhook subscriptions registered.
-- **Shopify Action**: Get Products, Get Product, Get Order, Create Product (draft by default), Update Product (title/description/status), and Update Order Note. The result is saved to the configured variable; the block has success/error output branches.
+- **Shopify Trigger**: Order Created, Updated, Paid, Cancelled, Fulfilled; Product Created, Updated, Deleted. Connect the block to the next workflow block. The flow must be activated and the store's webhook subscriptions registered.
+- **Shopify Action**: List Products, Search Products, Get Product, Get Inventory, Create/Update Product, List Orders, Get Order, Update Order Note, Add Order Tags, and Create Draft Order. The result is saved to the configured variable; the block has success/error output branches. List operations return up to 20 records plus a pagination cursor.
 
-Webhook event variables include `{shopifyEvent}`, `{shopifyShop}`, `{orderId}`, `{productId}`, `{orderName}`, and `{customerEmail}`. The full event JSON is stored in `shopifyPayload`.
+Webhook event variables include `{shopifyEvent}`, `{shopifyShop}`, `{orderId}`, `{productId}`, `{orderName}`, and `{customerEmail}`. The full event JSON is stored in `shopifyPayload`. `orderId` is populated only for order events and `productId` only for product events.
 
 ## Current limitations
 
 - Product sync is manual and capped at 1,000 products per request; it is not a background/incremental sync.
-- Product create/update currently supports title, description, and status; it does not manage variants, inventory quantities, or images.
+- Product create/update currently supports title, description, and status; it does not manage variants, inventory quantities, or images. Inventory is read-only.
 - Order update currently changes the order note only; it does not capture payment, fulfill, refund, or cancel orders.
 - Webhook-triggered workflow replies are logged server-side; they are not sent as outbound WhatsApp messages by this integration yet.
 - Shopify Storefront cart/checkout and Shopify-hosted checkout redirect are not implemented in this branch.
