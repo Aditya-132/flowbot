@@ -5,7 +5,7 @@ module.exports = {
   priority: "0.9",
   changefreq: "weekly",
   title: "WhatsApp Mini Store Builder — Catalog, Cart & Orders | FlowBot",
-  desc: "Build an online store inside WhatsApp with product catalogs, a shopping cart and checkout flows. Try FlowBot's interactive WhatsApp Mini Store demo, then create your own free.",
+  desc: "Create a WhatsApp Mini Store with product catalogs, multi-item carts, order collection and payment steps. Explore the interactive demo and build your store with FlowBot for free.",
   h1: "Turn WhatsApp into your online store",
   body: `
 <article class="doc">
