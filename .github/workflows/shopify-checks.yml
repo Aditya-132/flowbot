@@ -1,0 +1,28 @@
+name: Shopify integration checks
+
+on:
+  push:
+    branches: [sofipy-integration]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check backend JavaScript syntax
+        run: |
+          node --check backend/shopify.js
+          node --check backend/server.js
+          node --check backend/store.js
+          node --check backend/engine.js
+      - name: Install and build frontend
+        run: |
+          npm ci --prefix frontend
+          npm run build --prefix frontend
