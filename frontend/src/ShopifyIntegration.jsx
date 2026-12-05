@@ -34,7 +34,14 @@ export default function ShopifyIntegration() {
       setMessage("Enter your Shopify domain, e.g. your-store.myshopify.com.");
       return;
     }
-    window.location.href = "/api/shopify/connect?shop=" + encodeURIComponent(domain);
+    setBusy(true); setMessage("");
+    fetch("/api/shopify/connect?format=json&shop=" + encodeURIComponent(domain), {
+      headers: { Authorization: "Bearer " + token() },
+    }).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.error || "Could not start Shopify authorization.");
+      window.location.href = data.url;
+    }).catch((error) => { setMessage(error.message); setBusy(false); });
   };
 
   const sync = async (domain) => {
@@ -58,7 +65,7 @@ export default function ShopifyIntegration() {
           <div style={{ fontSize: 11, color: "#64748b" }}>Connect your store and bring commerce events into WhatsApp workflows.</div></div>
       </div>
       <input style={input} value={shop} onChange={(e) => setShop(e.target.value)} placeholder="your-store.myshopify.com" />
-      <button style={button} onClick={connect}>Connect Shopify store ↗</button>
+      <button style={{ ...button, opacity: busy ? .6 : 1 }} disabled={busy} onClick={connect}>{busy ? "Connecting…" : "Connect Shopify store ↗"}</button>
       {stores.map((store) => <div key={store.shop_domain} style={{ ...card, marginTop: 10, marginBottom: 0, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
           <div><div style={{ fontWeight: 800, fontSize: 12, color: "#0f172a" }}>{store.shop_domain}</div>
