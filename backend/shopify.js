@@ -1,0 +1,175 @@
+// Shopify OAuth + product sync foundation for FlowBot.
+const crypto = require("crypto");
+const store = require("./store");
+
+const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
+const SCOPES = ["read_products", "read_inventory", "read_orders"];
+
+function config() {
+  const key = String(process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY || "");
+  if (!process.env.SHOPIFY_API_KEY || !process.env.SHOPIFY_API_SECRET || !key)
+    throw new Error("Shopify integration is not configured. Set SHOPIFY_API_KEY, SHOPIFY_API_SECRET and SHOPIFY_TOKEN_ENCRYPTION_KEY.");
+  const encryptionKey = /^[a-f0-9]{64}$/i.test(key) ? Buffer.from(key, "hex") : Buffer.from(key, "base64");
+  if (encryptionKey.length !== 32) throw new Error("SHOPIFY_TOKEN_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64).");
+  return { apiKey: process.env.SHOPIFY_API_KEY, apiSecret: process.env.SHOPIFY_API_SECRET, encryptionKey };
+}
+function validShop(value) {
+  const shop = String(value || "").trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop) ? shop : "";
+}
+function encrypt(value, key) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+}
+function decrypt(value, key) {
+  const [iv, tag, data] = String(value || "").split(".");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function verifyQuery(query, secret) {
+  const supplied = String(query.hmac || "");
+  if (!/^[a-f0-9]{64}$/i.test(supplied)) return false;
+  const params = new URLSearchParams();
+  Object.keys(query).filter((k) => k !== "hmac" && k !== "signature").sort().forEach((k) => params.append(k, Array.isArray(query[k]) ? query[k].join(",") : String(query[k])));
+  const message = params.toString();
+  return safeEqual(crypto.createHmac("sha256", secret).update(message).digest("hex"), supplied);
+}
+function signedState(userId, secret) {
+  const payload = Buffer.from(JSON.stringify({ userId: String(userId), nonce: crypto.randomBytes(16).toString("hex"), exp: Date.now() + 10 * 60 * 1000 })).toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  return payload + "." + sig;
+}
+function readState(value, secret) {
+  const [payload, signature] = String(value || "").split(".");
+  if (!payload || !signature || !safeEqual(crypto.createHmac("sha256", secret).update(payload).digest("base64url"), signature)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return data.exp > Date.now() && data.userId ? data : null;
+  } catch { return null; }
+}
+async function graphql(shop, token, query, variables = {}) {
+  const response = await fetch(`https://${shop}/admin/api/${API_VERSION}/graphql.json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.errors?.length) throw new Error(body.errors?.[0]?.message || `Shopify API returned HTTP ${response.status}`);
+  return body.data;
+}
+async function begin(req, res) {
+  try {
+    const cfg = config();
+    const shop = validShop(req.query.shop);
+    if (!shop) return res.status(400).json({ error: "Enter a valid Shopify domain, e.g. your-store.myshopify.com." });
+    const state = signedState(req.user.id, cfg.apiSecret);
+    const redirect = new URL(`https://${shop}/admin/oauth/authorize`);
+    redirect.searchParams.set("client_id", cfg.apiKey);
+    redirect.searchParams.set("scope", SCOPES.join(","));
+    redirect.searchParams.set("redirect_uri", process.env.SHOPIFY_REDIRECT_URI || `${process.env.PUBLIC_BACKEND_URL || ""}/api/shopify/callback`);
+    redirect.searchParams.set("state", state);
+    redirect.searchParams.set("expiring", "1");
+    res.redirect(302, redirect.toString());
+  } catch (error) { res.status(503).json({ error: error.message }); }
+}
+async function callback(req, res) {
+  try {
+    const cfg = config();
+    const shop = validShop(req.query.shop);
+    const state = readState(req.query.state, cfg.apiSecret);
+    if (!shop || !state || !verifyQuery(req.query, cfg.apiSecret)) return res.status(400).send("Shopify authorization could not be verified. Please reconnect from FlowBot.");
+    const response = await fetch(`https://${shop}/admin/oauth/access_token`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: cfg.apiKey, client_secret: cfg.apiSecret, code: req.query.code, expiring: 1 }),
+    });
+    const token = await response.json().catch(() => ({}));
+    if (!response.ok || !token.access_token || !token.refresh_token) return res.status(502).send("Shopify token exchange failed. Please reconnect.");
+    await store.pool.query(
+      `INSERT INTO shopify_connections (user_id, shop_domain, access_token_enc, refresh_token_enc, access_expires_at, refresh_expires_at, scopes, updated_at)
+       VALUES ($1,$2,$3,$4,now() + ($5::int * interval '1 second'),now() + ($6::int * interval '1 second'),$7,now())
+       ON CONFLICT (user_id, shop_domain) DO UPDATE SET access_token_enc=$3, refresh_token_enc=$4,
+       access_expires_at=now() + ($5::int * interval '1 second'), refresh_expires_at=now() + ($6::int * interval '1 second'),
+       scopes=$7, updated_at=now()`,
+      [state.userId, shop, encrypt(token.access_token, cfg.encryptionKey), encrypt(token.refresh_token, cfg.encryptionKey),
+       Number(token.expires_in || 3600), Number(token.refresh_token_expires_in || 7776000), token.scope || SCOPES.join(",")]
+    );
+    res.redirect(302, `${process.env.APP_URL || process.env.PUBLIC_BACKEND_URL || ""}/app?shopify=connected`);
+  } catch (error) { console.error("Shopify OAuth callback failed:", error.message); res.status(500).send("Unable to finish Shopify connection. Please try again."); }
+}
+async function getConnection(userId, shopDomain) {
+  const { rows } = await store.pool.query(
+    "SELECT * FROM shopify_connections WHERE user_id=$1 AND shop_domain=$2",
+    [String(userId), shopDomain]
+  );
+  return rows[0] || null;
+}
+async function accessToken(connection) {
+  const cfg = config();
+  if (new Date(connection.access_expires_at).getTime() > Date.now() + 60000)
+    return decrypt(connection.access_token_enc, cfg.encryptionKey);
+  if (new Date(connection.refresh_expires_at).getTime() <= Date.now()) throw new Error("Shopify authorization expired. Reconnect your store.");
+  const refreshToken = decrypt(connection.refresh_token_enc, cfg.encryptionKey);
+  const response = await fetch(`https://${connection.shop_domain}/admin/oauth/access_token`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: cfg.apiKey, client_secret: cfg.apiSecret, grant_type: "refresh_token", refresh_token: refreshToken }),
+  });
+  const next = await response.json().catch(() => ({}));
+  if (!response.ok || !next.access_token || !next.refresh_token) throw new Error("Shopify token refresh failed. Reconnect your store.");
+  await store.pool.query(
+    `UPDATE shopify_connections SET access_token_enc=$2,refresh_token_enc=$3,
+     access_expires_at=now()+($4::int * interval '1 second'),refresh_expires_at=now()+($5::int * interval '1 second'),updated_at=now()
+     WHERE user_id=$1 AND shop_domain=$6`,
+    [connection.user_id, encrypt(next.access_token,cfg.encryptionKey), encrypt(next.refresh_token,cfg.encryptionKey),
+     Number(next.expires_in || 3600), Number(next.refresh_token_expires_in || 7776000), connection.shop_domain]
+  );
+  return next.access_token;
+}
+async function status(req, res) {
+  const { rows } = await store.pool.query(
+    "SELECT shop_domain,scopes,updated_at FROM shopify_connections WHERE user_id=$1 ORDER BY updated_at DESC",
+    [String(req.user.id)]
+  );
+  res.json({ connected: rows.length > 0, stores: rows });
+}
+async function syncProducts(req, res) {
+  const shop = validShop(req.params.shop);
+  if (!shop) return res.status(400).json({ error: "Invalid Shopify store." });
+  const connection = await getConnection(req.user.id, shop);
+  if (!connection) return res.status(404).json({ error: "This Shopify store is not connected to your FlowBot account." });
+  const token = await accessToken(connection);
+  const data = await graphql(shop, token, `query FlowBotProducts($after: String) {
+    products(first: 100, after: $after, sortKey: UPDATED_AT) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id title handle descriptionHtml status featuredImage { url altText }
+        variants(first: 100) { nodes { id title sku price inventoryQuantity } }
+      }
+    }
+  }`);
+  const products = data.products.nodes.map((p) => ({
+    id: p.id, title: p.title, handle: p.handle, description: p.descriptionHtml,
+    status: p.status, image: p.featuredImage?.url || "", imageAlt: p.featuredImage?.altText || "",
+    variants: p.variants.nodes,
+  }));
+  await store.pool.query(
+    `INSERT INTO shopify_product_cache (user_id,shop_domain,products,synced_at)
+     VALUES ($1,$2,$3::jsonb,now()) ON CONFLICT (user_id,shop_domain)
+     DO UPDATE SET products=$3::jsonb,synced_at=now()`,
+    [String(req.user.id), shop, JSON.stringify(products)]
+  );
+  res.json({ shop, count: products.length, hasMore: data.products.pageInfo.hasNextPage, products });
+}
+async function disconnect(req, res) {
+  const shop = validShop(req.params.shop);
+  if (!shop) return res.status(400).json({ error: "Invalid Shopify store." });
+  await store.pool.query("DELETE FROM shopify_connections WHERE user_id=$1 AND shop_domain=$2", [String(req.user.id), shop]);
+  await store.pool.query("DELETE FROM shopify_product_cache WHERE user_id=$1 AND shop_domain=$2", [String(req.user.id), shop]);
+  res.json({ ok: true });
+}
+module.exports = { begin, callback, status, syncProducts, disconnect };

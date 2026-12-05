@@ -364,6 +364,14 @@ const validateFlow = (body) => {
   return null;
 };
 
+/* ------------------- Shopify integration ------------------- */
+const shopify = require("./shopify");
+app.get("/api/shopify/connect", auth.requireAuth, wrap(shopify.begin));
+app.get("/api/shopify/callback", wrap(shopify.callback));
+app.get("/api/shopify/status", auth.requireAuth, wrap(shopify.status));
+app.post("/api/shopify/:shop/products/sync", auth.requireAuth, wrap(shopify.syncProducts));
+app.delete("/api/shopify/:shop", auth.requireAuth, wrap(shopify.disconnect));
+
 /* ------------------- Auth ------------------- */
 app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
