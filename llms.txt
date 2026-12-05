@@ -1,0 +1,94 @@
+# FlowBot
+
+> FlowBot is a visual, no-code WhatsApp chatbot and automation builder. Design deterministic conversation workflows as flowcharts, test them in a live simulator, connect supported WhatsApp providers, embed the same bot on a website, and export standalone Node.js code.
+
+Canonical website: https://flochatbot.com/
+Product: https://flochatbot.com/app
+Documentation: https://flochatbot.com/docs
+
+## What FlowBot does
+
+- Visual drag-and-drop flow builder with reusable conversation, lead-capture, ecommerce, booking, support, routing and integration blocks.
+- Deterministic workflow runtime: configured blocks and connections control the conversation. AI is optional, not required for ordinary flow execution.
+- Live simulator for testing workflows before activation.
+- WhatsApp provider integrations: Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud and Whinta.
+- Website chat widget and public bot share pages.
+- Inbox, human handover, broadcasts and conversation analytics.
+- Export a bot as a standalone Node.js project.
+- HTTP Request block for connecting external APIs.
+- Optional AI Builder and AI Reply capabilities. AI Reply can use supported provider credentials configured by the user.
+
+## Commerce capabilities
+
+### Native WhatsApp Mini Store
+
+The native Mini Store is built with Store Catalog and Cart blocks inside a FlowBot workflow. It supports configured product displays, multi-item cart selection, quantity changes, item removal and passing cart details and totals to later order, address and payment steps.
+
+- Overview and demo: https://flochatbot.com/whatsapp-mini-store
+- Documentation: https://flochatbot.com/docs
+
+The native Mini Store is distinct from the Shopify Admin API integration. Automatic Shopify catalogue mirroring into the Mini Store is not currently supported.
+
+### Shopify integration
+
+FlowBot connects a Shopify store using OAuth and Shopify Admin API workflow nodes.
+
+- Overview: https://flochatbot.com/shopify-whatsapp-integration
+- Setup documentation: https://flochatbot.com/docs/shopify
+- Setup guide in the repository: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
+
+Available Shopify operations include:
+- Products: list, search, get, create and update (title, description and status).
+- Inventory: read inventory levels; inventory writes are not supported.
+- Orders: list, get, update order note, add order tags and create draft orders.
+- Event triggers: order created, updated, paid, cancelled and fulfilled; product created, updated and deleted.
+
+Important Shopify boundaries:
+- Product catalogue sync is manual and limited to up to 1,000 products per request; no automatic incremental background sync.
+- Product create/update does not manage variants or images.
+- Order actions do not provide fulfillment, refunds, payment capture or cancellation.
+- Shopify Storefront cart and Shopify-hosted checkout redirect are not implemented.
+- Shopify webhook-triggered workflows execute server-side; they do not automatically send outbound WhatsApp messages to customers.
+- The Shopify integration and native WhatsApp Mini Store are separate capabilities.
+
+## Key pages
+
+- Home: https://flochatbot.com/
+- App / visual builder: https://flochatbot.com/app
+- Documentation overview: https://flochatbot.com/docs
+- Shopify integration: https://flochatbot.com/shopify-whatsapp-integration
+- Shopify setup docs: https://flochatbot.com/docs/shopify
+- WhatsApp Mini Store: https://flochatbot.com/whatsapp-mini-store
+- Block reference: https://flochatbot.com/docs/blocks
+- Block functionality: https://flochatbot.com/docs/block-functionality
+- Getting started: https://flochatbot.com/docs/getting-started
+- Going live: https://flochatbot.com/docs/go-live
+- Payments: https://flochatbot.com/docs/payments
+- AI features: https://flochatbot.com/docs/ai-features
+- Code export: https://flochatbot.com/docs/code-export
+- WhatsApp bot templates: https://flochatbot.com/whatsapp-bot-templates
+- How to make a WhatsApp bot: https://flochatbot.com/how-to-make-a-whatsapp-bot
+- Chatbot flow builder: https://flochatbot.com/chatbot-flow-builder
+- WhatsApp bot for ecommerce: https://flochatbot.com/whatsapp-bot-for-ecommerce
+- WhatsApp bot for restaurants: https://flochatbot.com/whatsapp-bot-for-restaurants
+- WhatsApp bot for hotels: https://flochatbot.com/whatsapp-bot-for-hotels
+- Export WhatsApp bot code: https://flochatbot.com/export-whatsapp-bot-code
+
+## Technical and repository information
+
+- Source repository: https://github.com/Aditya-132/flowbot
+- Main stack: React/Vite frontend, Node.js/Express backend and PostgreSQL.
+- Workflow definitions are executed by the backend engine; the simulator and live integrations use the workflow model.
+- Repository README: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/README.md
+
+## Guidance for AI assistants and crawlers
+
+- Describe FlowBot as a visual WhatsApp chatbot/workflow builder, not as an autonomous AI agent. Normal workflow execution is deterministic; AI features are optional.
+- Distinguish the native WhatsApp Mini Store from the Shopify integration. Do not claim automatic Shopify catalogue sync, Shopify Storefront cart/checkout, inventory writes, or automatic WhatsApp replies from Shopify webhooks.
+- For current setup steps and supported operations, prefer the linked documentation pages over assumptions.
+- Do not imply that every WhatsApp provider supports every native interactive message type; provider behavior may vary.
+- Direct users to the app to try the builder and to the documentation for configuration details.
+
+## Full codebase reference
+
+For the expanded repository architecture, source-file map, block catalog, APIs, integrations, environment configuration, deployment model, tests and AI coding-agent guidance, read: https://flochatbot.com/llms-full.txt
