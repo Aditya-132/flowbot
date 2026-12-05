@@ -294,7 +294,7 @@ async function registerWebhooks(userId, shop) {
   const token = await accessToken(connection);
   const callbackUrl = `${String(process.env.APP_URL || "").replace(/\/$/, "")}/api/shopify/webhook/${shop}`;
   if (!/^https:\/\//i.test(callbackUrl)) throw new Error("Set APP_URL to the public HTTPS FlowBot URL before enabling Shopify webhooks.");
-  const topics = ["ORDERS_CREATE", "ORDERS_UPDATED", "PRODUCTS_UPDATE"];
+  const topics = ["ORDERS_CREATE", "ORDERS_UPDATED", "ORDERS_PAID", "ORDERS_CANCELLED", "ORDERS_FULFILLED", "PRODUCTS_CREATE", "PRODUCTS_UPDATE", "PRODUCTS_DELETE"];
   const results = [];
   for (const topic of topics) {
     const data = await graphql(shop, token, `mutation FlowBotWebhook($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!) {
@@ -331,7 +331,7 @@ async function webhook(req, res) {
     if (!seen.rows.length) return res.status(200).json({ ok: true, duplicate: true });
   }
   const payload = req.body && typeof req.body === "object" ? req.body : JSON.parse(raw.toString("utf8"));
-  const eventName = ({ ORDERS_CREATE: "order_created", ORDERS_UPDATED: "order_updated", PRODUCTS_UPDATE: "product_updated" })[topic];
+  const eventName = ({ ORDERS_CREATE: "order_created", ORDERS_UPDATED: "order_updated", ORDERS_PAID: "order_paid", ORDERS_CANCELLED: "order_cancelled", ORDERS_FULFILLED: "order_fulfilled", PRODUCTS_CREATE: "product_created", PRODUCTS_UPDATE: "product_updated", PRODUCTS_DELETE: "product_deleted" })[topic];
   if (!eventName) return res.status(200).json({ ok: true, ignored: true });
   const { rows } = await store.pool.query("SELECT user_id FROM shopify_connections WHERE shop_domain=$1", [shop]);
   const userIds = rows.map((r) => String(r.user_id));
@@ -343,7 +343,7 @@ async function webhook(req, res) {
       const flow = { ...row, userId: String(row.user_id), nodes: Array.isArray(row.nodes) ? row.nodes : JSON.parse(row.nodes || "[]"), edges: Array.isArray(row.edges) ? row.edges : JSON.parse(row.edges || "[]") };
       const matching = flow.nodes.filter((n) => n.type === "shopify_trigger" && n.config?.shop === shop && n.config?.event === eventName);
       for (const node of matching) {
-        const session = { state: null, vars: { shopifyEvent: eventName, shopifyTriggerNodeId: node.id, shopifyShop: shop, shopifyPayload: payload, orderId: payload.admin_graphql_api_id || "", productId: payload.admin_graphql_api_id || "", orderName: payload.name || "", customerEmail: payload.email || payload.customer?.email || "" }, aiHist: {} };
+        const session = { state: null, vars: { shopifyEvent: eventName, shopifyTriggerNodeId: node.id, shopifyShop: shop, shopifyPayload: payload, orderId: topic.startsWith("ORDERS_") ? (payload.admin_graphql_api_id || "") : "", productId: topic.startsWith("PRODUCTS_") ? (payload.admin_graphql_api_id || "") : "", orderName: payload.name || "", customerEmail: payload.email || payload.customer?.email || "" }, aiHist: {} };
         const replies = await handleMessage(flow, "", session, null, false, { shopifyAction: (config, vars) => runAction(userId, config, vars) });
         triggered++;
         if (replies.length) console.log("Shopify workflow triggered", flow.id, node.id, replies.length);
