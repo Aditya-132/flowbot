@@ -447,10 +447,10 @@ const HOME = {
       a: "Yes. Guest mode lets you build and simulate bots without signing up. You only need an account when you want to save bots to the cloud or activate a live WhatsApp connection.",
     },
     {
-    {
       q: "Does FlowBot integrate with Shopify?",
       a: "Yes. Connect a Shopify store and use workflow nodes to list/search products, get product and order details, read inventory, create/update products, add order tags, update order notes and create draft orders. Shopify order and product events can also trigger workflows. Shopify Storefront checkout and automatic outbound WhatsApp replies from webhooks are not currently supported.",
     },
+    {
       q: "Can I put the same bot on my website?",
       a: "Yes — every bot can be embedded as a website chat widget with a single script tag. The bubble runs the exact same flow as your WhatsApp bot, so you can serve web visitors before you even connect a WhatsApp provider. You can also publish a share page where anyone can try your bot live and clone it.",
     },
