@@ -299,6 +299,17 @@ const NODE_TYPES = {
     defaults: () => ({ shop: "", action: "get_products", resourceId: "{productId}", title: "{productTitle}", description: "", status: "DRAFT", note: "", saveAs: "shopifyResult", successMessage: "Done.", errorMessage: "Sorry, the Shopify action failed." }),
     outputs: () => 2,
   },
+  shopify_list_products: { label: "Shopify · List Products", icon: "📦", color: "#0F766E", desc: "Fetch recent products from your connected Shopify store.", defaults: () => ({ shop: "", action: "get_products", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_search_products: { label: "Shopify · Search Products", icon: "🔎", color: "#0F766E", desc: "Search products by title, vendor, tag or Shopify search syntax.", defaults: () => ({ shop: "", action: "search_products", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_product: { label: "Shopify · Get Product", icon: "🛍️", color: "#0F766E", desc: "Fetch one product and its variants by Shopify product ID.", defaults: () => ({ shop: "", action: "get_product", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_inventory: { label: "Shopify · Get Inventory", icon: "📊", color: "#0F766E", desc: "Read inventory levels for every variant of a product.", defaults: () => ({ shop: "", action: "get_inventory_levels", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_create_product: { label: "Shopify · Create Product", icon: "➕", color: "#0F766E", desc: "Create a new draft or active product.", defaults: () => ({ shop: "", action: "create_product", title: "", description: "", status: "DRAFT", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_update_product: { label: "Shopify · Update Product", icon: "✏️", color: "#0F766E", desc: "Update product title, description and status.", defaults: () => ({ shop: "", action: "update_product", resourceId: "{productId}", title: "", description: "", status: "ACTIVE", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_list_orders: { label: "Shopify · List Orders", icon: "🧾", color: "#0F766E", desc: "Fetch recent orders with an optional Shopify search filter.", defaults: () => ({ shop: "", action: "list_orders", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_get_order: { label: "Shopify · Get Order", icon: "📄", color: "#0F766E", desc: "Fetch order details, payment and fulfillment status.", defaults: () => ({ shop: "", action: "get_order", resourceId: "{orderId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_update_order: { label: "Shopify · Update Order Note", icon: "📝", color: "#0F766E", desc: "Update the note attached to an order.", defaults: () => ({ shop: "", action: "update_order", resourceId: "{orderId}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_add_order_tags: { label: "Shopify · Add Order Tags", icon: "🏷️", color: "#0F766E", desc: "Add one or more tags to an order.", defaults: () => ({ shop: "", action: "add_order_tags", resourceId: "{orderId}", tags: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
+  shopify_create_draft_order: { label: "Shopify · Create Draft Order", icon: "🛒", color: "#0F766E", desc: "Create a draft order from a variant ID and quantity.", defaults: () => ({ shop: "", action: "create_draft_order", variantId: "", quantity: 1, email: "{customerEmail}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
   http_request: {
     label: "HTTP Request / API", icon: "🌐", color: "#6366F1",
     desc: "Calls any external API (GET/POST/PUT/PATCH/DELETE) mid-flow and saves the response into a variable. Branches on success/error.",
@@ -402,13 +413,14 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_action", "send_email", "ai_reply"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
   { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
 ];
 
 
+const shopifyActionTypes = new Set(["shopify_action","shopify_list_products","shopify_search_products","shopify_get_product","shopify_get_inventory","shopify_create_product","shopify_update_product","shopify_list_orders","shopify_get_order","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order"]);
 const menuLikeTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 const branchLabels = {
   condition: ["true", "false"],
@@ -416,6 +428,7 @@ const branchLabels = {
   product_search: ["found", "not found"],
   http_request: ["success", "error"],
   shopify_action: ["success", "error"],
+  shopify_list_products: ["success", "error"], shopify_search_products: ["success", "error"], shopify_get_product: ["success", "error"], shopify_get_inventory: ["success", "error"], shopify_create_product: ["success", "error"], shopify_update_product: ["success", "error"], shopify_list_orders: ["success", "error"], shopify_get_order: ["success", "error"], shopify_update_order: ["success", "error"], shopify_add_order_tags: ["success", "error"], shopify_create_draft_order: ["success", "error"],
   send_email: ["success", "error"],
   payment_gateway: ["paid", "failed"],
   csat: ["1", "2", "3", "4", "5"],
@@ -2702,32 +2715,54 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="When should this workflow start?">
                     <select style={S.input} value={selNode.config.event || "order_created"}
                       onChange={(e) => updateConfig(selNode.id, { event: e.target.value })}>
-                      <option value="order_created">New Order</option>
-                      <option value="order_updated">Order Updated</option>
-                      <option value="product_updated">Product Updated</option>
+                      <optgroup label="Orders">
+                        <option value="order_created">Order Created</option>
+                        <option value="order_updated">Order Updated</option>
+                        <option value="order_paid">Order Paid</option>
+                        <option value="order_cancelled">Order Cancelled</option>
+                        <option value="order_fulfilled">Order Fulfilled</option>
+                      </optgroup>
+                      <optgroup label="Products">
+                        <option value="product_created">Product Created</option>
+                        <option value="product_updated">Product Updated</option>
+                        <option value="product_deleted">Product Deleted</option>
+                      </optgroup>
                     </select>
                   </Field>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Connect this store in Integrations and register its webhooks. Event fields: {'{shopifyPayload}'}, {'{orderId}'}, {'{productId}'}, {'{orderName}'}, {'{customerEmail}'}.</div>
                 </>)}
 
-                {selNode.type === "shopify_action" && (<>
+                {shopifyActionTypes.has(selNode.type) && (<>
                   <Field label="Connected Shopify store domain">
                     <input style={S.input} value={selNode.config.shop || ""} placeholder="your-store.myshopify.com"
                       onChange={(e) => updateConfig(selNode.id, { shop: e.target.value.trim().toLowerCase() })} />
                   </Field>
-                  <Field label="Action">
+                  {selNode.type === "shopify_action" ? <Field label="Action">
                     <select style={S.input} value={selNode.config.action || "get_products"}
                       onChange={(e) => updateConfig(selNode.id, { action: e.target.value })}>
-                      <option value="get_products">Get Products</option>
-                      <option value="get_product">Get Product</option>
-                      <option value="get_order">Get Order</option>
-                      <option value="create_product">Create Product (draft)</option>
-                      <option value="update_product">Update Product (title/description/status)</option>
-                      <option value="update_order">Update Order Note</option>
+                      <optgroup label="Products">
+                        <option value="get_products">List recent products</option>
+                        <option value="search_products">Search products</option>
+                        <option value="get_product">Get product by ID</option>
+                        <option value="get_inventory_levels">Get product inventory</option>
+                        <option value="create_product">Create product (draft)</option>
+                        <option value="update_product">Update product</option>
+                      </optgroup>
+                      <optgroup label="Orders">
+                        <option value="list_orders">List recent orders</option>
+                        <option value="get_order">Get order by ID</option>
+                        <option value="update_order">Update order note</option>
+                        <option value="add_order_tags">Add order tags</option>
+                        <option value="create_draft_order">Create draft order</option>
+                      </optgroup>
                     </select>
-                  </Field>
-                  {["get_product", "get_order", "update_product", "update_order"].includes(selNode.config.action) && <Field label="Shopify resource ID ({productId}/{orderId} allowed)">
-                    <input style={S.input} value={selNode.config.resourceId || ""} placeholder="{productId} or {orderId}"
+                  </Field> : <div style={{ fontSize: 12, fontWeight: 750, color: "#0f766e", padding: "7px 0" }}>{NODE_TYPES[selNode.type]?.label}</div>}
+                  {["search_products", "list_orders"].includes(selNode.config.action) && <Field label={selNode.config.action === "search_products" ? "Product search query" : "Order filter (optional)"}>
+                    <input style={S.input} value={selNode.config.search || ""} placeholder={selNode.config.action === "search_products" ? "shoes, title:sneaker, vendor:Nike" : "financial_status:paid"}
+                      onChange={(e) => updateConfig(selNode.id, { search: e.target.value })} />
+                  </Field>}
+                  {["get_product", "get_inventory_levels", "get_order", "update_product", "update_order", "add_order_tags"].includes(selNode.config.action) && <Field label={selNode.config.action.includes("order") ? "Shopify order ID ({orderId} supported)" : "Shopify product ID ({productId} supported)"}>
+                    <input style={S.input} value={selNode.config.resourceId || ""} placeholder={selNode.config.action.includes("order") ? "{orderId}" : "{productId}"}
                       onChange={(e) => updateConfig(selNode.id, { resourceId: e.target.value })} />
                   </Field>}
                   {["create_product", "update_product"].includes(selNode.config.action) && <>
@@ -2746,9 +2781,31 @@ function Builder({ user, onAuthed, onLogout }) {
                   {selNode.config.action === "update_order" && <Field label="New order note">
                     <textarea style={S.textarea} rows={2} value={selNode.config.note || ""} onChange={(e) => updateConfig(selNode.id, { note: e.target.value })} />
                   </Field>}
+                  {selNode.config.action === "add_order_tags" && <Field label="Tags (comma separated)">
+                    <input style={S.input} value={selNode.config.tags || ""} placeholder="priority, whatsapp, vip"
+                      onChange={(e) => updateConfig(selNode.id, { tags: e.target.value })} />
+                  </Field>}
+                  {selNode.config.action === "create_draft_order" && <>
+                    <Field label="Variant ID (Shopify GraphQL ID)">
+                      <input style={S.input} value={selNode.config.variantId || ""} placeholder="gid://shopify/ProductVariant/..."
+                        onChange={(e) => updateConfig(selNode.id, { variantId: e.target.value })} />
+                    </Field>
+                    <Field label="Quantity">
+                      <input style={S.input} type="number" min="1" max="999" value={selNode.config.quantity || 1}
+                        onChange={(e) => updateConfig(selNode.id, { quantity: Number(e.target.value) })} />
+                    </Field>
+                    <Field label="Customer email (optional)">
+                      <input style={S.input} value={selNode.config.email || ""} placeholder="{customerEmail}"
+                        onChange={(e) => updateConfig(selNode.id, { email: e.target.value })} />
+                    </Field>
+                    <Field label="Draft order note (optional)">
+                      <textarea style={S.textarea} rows={2} value={selNode.config.note || ""} onChange={(e) => updateConfig(selNode.id, { note: e.target.value })} />
+                    </Field>
+                  </>}
                   <Field label="Save response as variable">
                     <input style={S.input} value={selNode.config.saveAs || "shopifyResult"} onChange={(e) => updateConfig(selNode.id, { saveAs: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") })} />
                   </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Result is available as an object in {'{shopifyResult}'}. List actions return up to 20 records and a pagination cursor. Use the success/error output branches for routing.</div>
                   <Field label="Success message (optional)">
                     <textarea style={S.textarea} rows={2} value={selNode.config.successMessage || ""} onChange={(e) => updateConfig(selNode.id, { successMessage: e.target.value })} />
                   </Field>

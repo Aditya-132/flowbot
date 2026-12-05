@@ -832,7 +832,18 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
-        case "shopify_action": {
+        case "shopify_action":
+        case "shopify_list_products":
+        case "shopify_search_products":
+        case "shopify_get_product":
+        case "shopify_get_inventory":
+        case "shopify_create_product":
+        case "shopify_update_product":
+        case "shopify_list_orders":
+        case "shopify_get_order":
+        case "shopify_update_order":
+        case "shopify_add_order_tags":
+        case "shopify_create_draft_order": {
           let result;
           try {
             result = dryRun ? DRY_STUB : await hooks?.shopifyAction?.(c, session.vars);
