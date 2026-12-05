@@ -282,7 +282,7 @@ async function webhook(req, res) {
       const flow = { ...row, userId: String(row.user_id), nodes: Array.isArray(row.nodes) ? row.nodes : JSON.parse(row.nodes || "[]"), edges: Array.isArray(row.edges) ? row.edges : JSON.parse(row.edges || "[]") };
       const matching = flow.nodes.filter((n) => n.type === "shopify_trigger" && n.config?.shop === shop && n.config?.event === eventName);
       for (const node of matching) {
-        const session = { state: null, vars: { shopifyEvent: eventName, shopifyShop: shop, shopifyPayload: payload, orderId: payload.admin_graphql_api_id || "", productId: payload.admin_graphql_api_id || "", orderName: payload.name || "", customerEmail: payload.email || payload.customer?.email || "" }, aiHist: {} };
+        const session = { state: null, vars: { shopifyEvent: eventName, shopifyTriggerNodeId: node.id, shopifyShop: shop, shopifyPayload: payload, orderId: payload.admin_graphql_api_id || "", productId: payload.admin_graphql_api_id || "", orderName: payload.name || "", customerEmail: payload.email || payload.customer?.email || "" }, aiHist: {} };
         const replies = await handleMessage(flow, "", session, null, false, { shopifyAction: (config, vars) => runAction(userId, config, vars) });
         triggered++;
         if (replies.length) console.log("Shopify workflow triggered", flow.id, node.id, replies.length);
