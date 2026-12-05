@@ -383,12 +383,12 @@ const HOME = {
 </section>
 
 <section>
-  <section>
   <h2>Connect Shopify to your WhatsApp workflows</h2>
   <p>Already selling on Shopify? Connect your store to FlowBot and use dedicated workflow nodes to search products, look up orders, read inventory, create products or draft orders, and react to order and product events. Use the returned data in your existing WhatsApp conversation flows. See the <a href="/shopify-whatsapp-integration">Shopify WhatsApp integration guide</a> for supported operations and setup.</p>
 </section>
 
-<h2>Start from a real template, not a blank canvas</h2>
+<section>
+  <h2>Start from a real template, not a blank canvas</h2>
   <p>FlowBot includes complete, working bots you can load with one click and make your own: a <a href="/whatsapp-bot-for-restaurants">restaurant ordering bot</a>, a <a href="/whatsapp-bot-for-hotels">77-block hotel concierge</a>, an <a href="/whatsapp-bot-for-ecommerce">online store bot</a> with catalog and order tracking, a bank assistant, a chess academy bot with class bookings, and a gym bot with free-trial booking. <a href="/whatsapp-bot-templates">Browse all templates →</a></p>
 </section>
 
