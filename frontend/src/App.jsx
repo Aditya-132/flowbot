@@ -2718,16 +2718,29 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="Action">
                     <select style={S.input} value={selNode.config.action || "get_products"}
                       onChange={(e) => updateConfig(selNode.id, { action: e.target.value })}>
-                      <option value="get_products">Get Products</option>
-                      <option value="get_product">Get Product</option>
-                      <option value="get_order">Get Order</option>
-                      <option value="create_product">Create Product (draft)</option>
-                      <option value="update_product">Update Product (title/description/status)</option>
-                      <option value="update_order">Update Order Note</option>
+                      <optgroup label="Products">
+                        <option value="get_products">List recent products</option>
+                        <option value="search_products">Search products</option>
+                        <option value="get_product">Get product by ID</option>
+                        <option value="get_inventory_levels">Get product inventory</option>
+                        <option value="create_product">Create product (draft)</option>
+                        <option value="update_product">Update product</option>
+                      </optgroup>
+                      <optgroup label="Orders">
+                        <option value="list_orders">List recent orders</option>
+                        <option value="get_order">Get order by ID</option>
+                        <option value="update_order">Update order note</option>
+                        <option value="add_order_tags">Add order tags</option>
+                        <option value="create_draft_order">Create draft order</option>
+                      </optgroup>
                     </select>
                   </Field>
-                  {["get_product", "get_order", "update_product", "update_order"].includes(selNode.config.action) && <Field label="Shopify resource ID ({productId}/{orderId} allowed)">
-                    <input style={S.input} value={selNode.config.resourceId || ""} placeholder="{productId} or {orderId}"
+                  {["search_products", "list_orders"].includes(selNode.config.action) && <Field label={selNode.config.action === "search_products" ? "Product search query" : "Order filter (optional)"}>
+                    <input style={S.input} value={selNode.config.search || ""} placeholder={selNode.config.action === "search_products" ? "shoes, title:sneaker, vendor:Nike" : "financial_status:paid"}
+                      onChange={(e) => updateConfig(selNode.id, { search: e.target.value })} />
+                  </Field>}
+                  {["get_product", "get_inventory_levels", "get_order", "update_product", "update_order", "add_order_tags"].includes(selNode.config.action) && <Field label={selNode.config.action.includes("order") ? "Shopify order ID ({orderId} supported)" : "Shopify product ID ({productId} supported)"}>
+                    <input style={S.input} value={selNode.config.resourceId || ""} placeholder={selNode.config.action.includes("order") ? "{orderId}" : "{productId}"}
                       onChange={(e) => updateConfig(selNode.id, { resourceId: e.target.value })} />
                   </Field>}
                   {["create_product", "update_product"].includes(selNode.config.action) && <>
@@ -2746,9 +2759,31 @@ function Builder({ user, onAuthed, onLogout }) {
                   {selNode.config.action === "update_order" && <Field label="New order note">
                     <textarea style={S.textarea} rows={2} value={selNode.config.note || ""} onChange={(e) => updateConfig(selNode.id, { note: e.target.value })} />
                   </Field>}
+                  {selNode.config.action === "add_order_tags" && <Field label="Tags (comma separated)">
+                    <input style={S.input} value={selNode.config.tags || ""} placeholder="priority, whatsapp, vip"
+                      onChange={(e) => updateConfig(selNode.id, { tags: e.target.value })} />
+                  </Field>}
+                  {selNode.config.action === "create_draft_order" && <>
+                    <Field label="Variant ID (Shopify GraphQL ID)">
+                      <input style={S.input} value={selNode.config.variantId || ""} placeholder="gid://shopify/ProductVariant/..."
+                        onChange={(e) => updateConfig(selNode.id, { variantId: e.target.value })} />
+                    </Field>
+                    <Field label="Quantity">
+                      <input style={S.input} type="number" min="1" max="999" value={selNode.config.quantity || 1}
+                        onChange={(e) => updateConfig(selNode.id, { quantity: Number(e.target.value) })} />
+                    </Field>
+                    <Field label="Customer email (optional)">
+                      <input style={S.input} value={selNode.config.email || ""} placeholder="{customerEmail}"
+                        onChange={(e) => updateConfig(selNode.id, { email: e.target.value })} />
+                    </Field>
+                    <Field label="Draft order note (optional)">
+                      <textarea style={S.textarea} rows={2} value={selNode.config.note || ""} onChange={(e) => updateConfig(selNode.id, { note: e.target.value })} />
+                    </Field>
+                  </>}
                   <Field label="Save response as variable">
                     <input style={S.input} value={selNode.config.saveAs || "shopifyResult"} onChange={(e) => updateConfig(selNode.id, { saveAs: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") })} />
                   </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Result is available as an object in {'{shopifyResult}'}. List actions return up to 20 records and a pagination cursor. Use the success/error output branches for routing.</div>
                   <Field label="Success message (optional)">
                     <textarea style={S.textarea} rows={2} value={selNode.config.successMessage || ""} onChange={(e) => updateConfig(selNode.id, { successMessage: e.target.value })} />
                   </Field>
