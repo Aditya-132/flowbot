@@ -827,6 +827,32 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
+        case "shopify_trigger":
+          if (session.vars?.shopifyEvent !== c.event) { session.state = null; return; }
+          cur = next(cur.id, 0);
+          break;
+
+        case "shopify_action": {
+          let result;
+          try {
+            result = dryRun ? DRY_STUB : await hooks?.shopifyAction?.(c, session.vars);
+            if (!result && !dryRun) throw new Error("Shopify action is not configured for this flow.");
+          } catch (error) {
+            result = { ok: false, error: error.message || "Shopify action failed." };
+          }
+          const field = c.saveAs || "shopifyResult";
+          if (result && result.ok !== false) {
+            session.vars[field] = result?.value ?? result;
+            if (c.successMessage) out.push(interp(c.successMessage, session.vars));
+            cur = next(cur.id, 0);
+          } else {
+            session.vars[field + "_error"] = result?.error || "Shopify action failed.";
+            out.push(interp(c.errorMessage || "Sorry, the Shopify request failed.", session.vars));
+            cur = next(cur.id, 1);
+          }
+          break;
+        }
+
         case "http_request": {
           const r = dryRun ? DRY_STUB : await httpRequest(c, session.vars);
           const field = c.saveAs || "apiResult";
@@ -904,9 +930,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   const t = String(text || "").trim();
 
   if (!session.state) {
-    const start = flow.nodes.find((n) => n.type === "welcome");
+    const event = session.vars?.shopifyEvent;
+    const start = event
+      ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
+      : flow.nodes.find((n) => n.type === "welcome");
     if (!start) {
-      out.push("This bot has no Welcome block configured yet.");
+      if (!event) out.push("This bot has no Welcome block configured yet.");
       return out;
     }
     await runFrom(start);

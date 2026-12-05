@@ -69,7 +69,7 @@ app.post("/api/mini-store/upload", auth.requireAuth,
 // Payment-gateway webhooks need the untouched raw body to verify the signature, so this route is
 // registered BEFORE express.json() consumes the stream. See paymentWebhook() below.
 app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false })); // Twilio posts urlencoded
 
 // async route wrapper → any thrown/rejected error hits the error middleware
@@ -124,6 +124,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
+  hooks.shopifyAction = (config, vars) => shopify.runAction(flow.userId, config, vars);
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = () => store.consumeAiRequest(
     flow.userId || `legacy-bot:${flow.id}`,
@@ -370,6 +371,8 @@ app.get("/api/shopify/connect", auth.requireAuth, wrap(shopify.begin));
 app.get("/api/shopify/callback", wrap(shopify.callback));
 app.get("/api/shopify/status", auth.requireAuth, wrap(shopify.status));
 app.post("/api/shopify/:shop/products/sync", auth.requireAuth, wrap(shopify.syncProducts));
+app.post("/api/shopify/:shop/webhooks/register", auth.requireAuth, wrap(async (req, res) => res.json({ webhooks: await shopify.registerWebhooks(req.user.id, req.params.shop) })));
+app.post("/api/shopify/webhook/:shop", wrap(shopify.webhook));
 app.delete("/api/shopify/:shop", auth.requireAuth, wrap(shopify.disconnect));
 
 /* ------------------- Auth ------------------- */

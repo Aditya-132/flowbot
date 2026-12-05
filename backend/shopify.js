@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const store = require("./store");
 
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
-const SCOPES = ["read_products", "read_inventory", "read_orders"];
+const SCOPES = ["read_products", "write_products", "read_inventory", "read_orders", "write_orders", "write_webhooks"];
 
 function config() {
   const key = String(process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY || "");
@@ -145,26 +145,153 @@ async function syncProducts(req, res) {
   const connection = await getConnection(req.user.id, shop);
   if (!connection) return res.status(404).json({ error: "This Shopify store is not connected to your FlowBot account." });
   const token = await accessToken(connection);
-  const data = await graphql(shop, token, `query FlowBotProducts($after: String) {
-    products(first: 100, after: $after, sortKey: UPDATED_AT) {
-      pageInfo { hasNextPage endCursor }
-      nodes { id title handle descriptionHtml status featuredImage { url altText }
-        variants(first: 100) { nodes { id title sku price inventoryQuantity } }
+  const products = [];
+  let after = null;
+  let hasMore = false;
+  for (let page = 0; page < 10; page++) {
+    const data = await graphql(shop, token, `query FlowBotProducts($after: String) {
+      products(first: 100, after: $after, sortKey: UPDATED_AT) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id title handle descriptionHtml status featuredImage { url altText }
+          variants(first: 100) { nodes { id title sku price inventoryQuantity } }
+        }
       }
-    }
-  }`);
-  const products = data.products.nodes.map((p) => ({
-    id: p.id, title: p.title, handle: p.handle, description: p.descriptionHtml,
-    status: p.status, image: p.featuredImage?.url || "", imageAlt: p.featuredImage?.altText || "",
-    variants: p.variants.nodes,
-  }));
+    }`, { after });
+    products.push(...data.products.nodes.map((p) => ({
+      id: p.id, title: p.title, handle: p.handle, description: p.descriptionHtml,
+      status: p.status, image: p.featuredImage?.url || "", imageAlt: p.featuredImage?.altText || "",
+      variants: p.variants.nodes,
+    })));
+    if (!data.products.pageInfo.hasNextPage) { hasMore = false; break; }
+    hasMore = true;
+    after = data.products.pageInfo.endCursor;
+  }
   await store.pool.query(
     `INSERT INTO shopify_product_cache (user_id,shop_domain,products,synced_at)
      VALUES ($1,$2,$3::jsonb,now()) ON CONFLICT (user_id,shop_domain)
      DO UPDATE SET products=$3::jsonb,synced_at=now()`,
     [String(req.user.id), shop, JSON.stringify(products)]
   );
-  res.json({ shop, count: products.length, hasMore: data.products.pageInfo.hasNextPage, products });
+  res.json({ shop, count: products.length, hasMore, products });
+}
+
+async function runAction(userId, config, vars = {}) {
+  const shop = validShop(config.shop);
+  if (!shop) throw new Error("Choose a connected Shopify store in this block.");
+  const connection = await getConnection(userId, shop);
+  if (!connection) throw new Error("The Shopify store configured in this block is not connected.");
+  const token = await accessToken(connection);
+  const value = (v) => String(v ?? "").replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (_, key) => String(vars[key] ?? ""));
+  const id = value(config.resourceId || config.orderId || config.productId).trim();
+  const action = config.action || "get_products";
+  if (action === "get_products") {
+    const data = await graphql(shop, token, `query { products(first: 20, sortKey: UPDATED_AT, reverse: true) { nodes { id title handle status featuredImage { url } variants(first: 20) { nodes { id title sku price inventoryQuantity } } } } }`);
+    return { products: data.products.nodes };
+  }
+  if (action === "get_product") {
+    if (!id) throw new Error("Enter a Shopify product ID or map {productId}.");
+    const data = await graphql(shop, token, `query FlowBotGetProduct($id: ID!) { product(id: $id) { id title handle status descriptionHtml featuredImage { url } variants(first: 50) { nodes { id title sku price inventoryQuantity } } } }`, { id });
+    if (!data.product) throw new Error("Shopify product not found.");
+    return data.product;
+  }
+  if (action === "get_order") {
+    if (!id) throw new Error("Enter a Shopify order ID or map {orderId}.");
+    const data = await graphql(shop, token, `query FlowBotGetOrder($id: ID!) { order(id: $id) { id name displayFinancialStatus displayFulfillmentStatus totalPriceSet { shopMoney { amount currencyCode } } customer { displayName email phone } lineItems(first: 50) { nodes { title quantity } } } }`, { id });
+    if (!data.order) throw new Error("Shopify order not found. Check the order ID and app permissions.");
+    return data.order;
+  }
+  if (action === "create_product" || action === "update_product") {
+    const input = {
+      title: value(config.title || vars.productTitle || "New product").slice(0, 255),
+      descriptionHtml: value(config.description || ""),
+      status: config.status || "DRAFT",
+    };
+    if (action === "update_product") {
+      if (!id) throw new Error("Enter a Shopify product ID or map {productId}.");
+      input.id = id;
+    }
+    const mutation = action === "create_product"
+      ? `mutation FlowBotCreate($input: ProductCreateInput!) { productCreate(product: $input) { product { id title handle status } userErrors { field message } } }`
+      : `mutation FlowBotUpdate($input: ProductUpdateInput!) { productUpdate(product: $input) { product { id title handle status } userErrors { field message } } }`;
+    const data = await graphql(shop, token, mutation, { input });
+    const result = data[action === "create_product" ? "productCreate" : "productUpdate"];
+    if (result.userErrors?.length) throw new Error(result.userErrors.map((e) => e.message).join("; "));
+    return result.product;
+  }
+  if (action === "update_order") {
+    if (!id) throw new Error("Enter a Shopify order ID or map {orderId}.");
+    const note = value(config.note || "");
+    const data = await graphql(shop, token, `mutation FlowBotUpdateOrder($input: OrderInput!) { orderUpdate(input: $input) { order { id name note } userErrors { field message } } }`, { input: { id, note } });
+    const result = data.orderUpdate;
+    if (result.userErrors?.length) throw new Error(result.userErrors.map((e) => e.message).join("; "));
+    return result.order;
+  }
+  throw new Error("Unsupported Shopify action: " + action);
+}
+
+async function registerWebhooks(userId, shop) {
+  const connection = await getConnection(userId, shop);
+  if (!connection) throw new Error("Shopify store is not connected.");
+  const token = await accessToken(connection);
+  const callbackUrl = `${String(process.env.APP_URL || "").replace(/\/$/, "")}/api/shopify/webhook/${shop}`;
+  if (!/^https:\/\//i.test(callbackUrl)) throw new Error("Set APP_URL to the public HTTPS FlowBot URL before enabling Shopify webhooks.");
+  const topics = ["ORDERS_CREATE", "ORDERS_UPDATED", "PRODUCTS_UPDATE"];
+  const results = [];
+  for (const topic of topics) {
+    const data = await graphql(shop, token, `mutation FlowBotWebhook($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!) {
+      webhookSubscriptionCreate(topic: $topic, webhookSubscription: {callbackUrl: $callbackUrl, format: JSON}) {
+        webhookSubscription { id topic }
+        userErrors { field message }
+      }
+    }`, { topic, callbackUrl });
+    const result = data.webhookSubscriptionCreate;
+    if (result.userErrors?.length) {
+      const message = result.userErrors.map((e) => e.message).join("; ");
+      if (!/already exists|taken|duplicate/i.test(message)) throw new Error(topic + ": " + message);
+    }
+    results.push({ topic, id: result.webhookSubscription?.id || null });
+  }
+  return results;
+}
+
+async function webhook(req, res) {
+  const shop = validShop(req.params.shop);
+  const cfg = config();
+  const raw = req.rawBody;
+  const supplied = String(req.headers["x-shopify-hmac-sha256"] || "");
+  if (!shop || !Buffer.isBuffer(raw) || !supplied) return res.status(400).send("Invalid webhook.");
+  const expected = crypto.createHmac("sha256", cfg.apiSecret).update(raw).digest("base64");
+  if (!safeEqual(expected, supplied)) return res.status(401).send("Invalid webhook signature.");
+  const topic = String(req.headers["x-shopify-topic"] || "").toUpperCase();
+  const webhookId = String(req.headers["x-shopify-webhook-id"] || "");
+  if (webhookId) {
+    const seen = await store.pool.query(
+      "INSERT INTO shopify_webhook_events (webhook_id,shop_domain,topic) VALUES ($1,$2,$3) ON CONFLICT (webhook_id) DO NOTHING RETURNING webhook_id",
+      [webhookId, shop, topic]
+    );
+    if (!seen.rows.length) return res.status(200).json({ ok: true, duplicate: true });
+  }
+  const payload = req.body && typeof req.body === "object" ? req.body : JSON.parse(raw.toString("utf8"));
+  const eventName = ({ ORDERS_CREATE: "order_created", ORDERS_UPDATED: "order_updated", PRODUCTS_UPDATE: "product_updated" })[topic];
+  if (!eventName) return res.status(200).json({ ok: true, ignored: true });
+  const { rows } = await store.pool.query("SELECT user_id FROM shopify_connections WHERE shop_domain=$1", [shop]);
+  const userIds = rows.map((r) => String(r.user_id));
+  const { handleMessage } = require("./engine");
+  let triggered = 0;
+  for (const userId of userIds) {
+    const { rows: flows } = await store.pool.query("SELECT * FROM flows WHERE user_id=$1 AND active=true", [userId]);
+    for (const row of flows) {
+      const flow = { ...row, userId: String(row.user_id), nodes: Array.isArray(row.nodes) ? row.nodes : JSON.parse(row.nodes || "[]"), edges: Array.isArray(row.edges) ? row.edges : JSON.parse(row.edges || "[]") };
+      const matching = flow.nodes.filter((n) => n.type === "shopify_trigger" && n.config?.shop === shop && n.config?.event === eventName);
+      for (const node of matching) {
+        const session = { state: null, vars: { shopifyEvent: eventName, shopifyTriggerNodeId: node.id, shopifyShop: shop, shopifyPayload: payload, orderId: payload.admin_graphql_api_id || "", productId: payload.admin_graphql_api_id || "", orderName: payload.name || "", customerEmail: payload.email || payload.customer?.email || "" }, aiHist: {} };
+        const replies = await handleMessage(flow, "", session, null, false, { shopifyAction: (config, vars) => runAction(userId, config, vars) });
+        triggered++;
+        if (replies.length) console.log("Shopify workflow triggered", flow.id, node.id, replies.length);
+      }
+    }
+  }
+  res.status(200).json({ ok: true, triggered });
 }
 async function disconnect(req, res) {
   const shop = validShop(req.params.shop);
@@ -173,4 +300,4 @@ async function disconnect(req, res) {
   await store.pool.query("DELETE FROM shopify_product_cache WHERE user_id=$1 AND shop_domain=$2", [String(req.user.id), shop]);
   res.json({ ok: true });
 }
-module.exports = { begin, callback, status, syncProducts, disconnect };
+module.exports = { begin, callback, status, syncProducts, runAction, registerWebhooks, webhook, disconnect };
