@@ -34,7 +34,7 @@ For a Preview deployment, both `APP_URL` and `SHOPIFY_REDIRECT_URI` must use tha
 - `GET /api/shopify/callback` — validates Shopify HMAC and signed state, then stores encrypted expiring tokens.
 - `GET /api/shopify/status` — authenticated; lists connected stores.
 - `POST /api/shopify/:shop/products/sync` — authenticated; fetches and caches up to 1,000 products per request (10 pages of 100).
-- `POST /api/shopify/:shop/webhooks/register` — authenticated; registers Orders Create, Orders Updated, and Products Update webhook subscriptions.
+- `POST /api/shopify/:shop/webhooks/register` — authenticated; registers order created/updated/paid/cancelled/fulfilled and product created/updated/deleted webhook subscriptions.
 - `POST /api/shopify/webhook/:shop` — public Shopify webhook receiver; validates the raw-body HMAC and deduplicates webhook delivery IDs.
 - `DELETE /api/shopify/:shop` — authenticated; disconnects the store and removes its cached products.
 
@@ -43,7 +43,7 @@ For a Preview deployment, both `APP_URL` and `SHOPIFY_REDIRECT_URI` must use tha
 Under the builder's Integrations category:
 
 - **Shopify Trigger**: Order Created, Updated, Paid, Cancelled, Fulfilled; Product Created, Updated, Deleted. Connect the block to the next workflow block. The flow must be activated and the store's webhook subscriptions registered.
-- **Shopify Action**: List Products, Search Products, Get Product, Get Inventory, Create/Update Product, List Orders, Get Order, Update Order Note, Add Order Tags, and Create Draft Order. The result is saved to the configured variable; the block has success/error output branches. List operations return up to 20 records plus a pagination cursor.
+- **Shopify Action**: List Products, Search Products, Get Product, Get Inventory, Create/Update Product, List Orders, Get Order, Update Order Note, Add Order Tags, and Create Draft Order. The result is saved to the configured variable; the block has success/error output branches. List operations return up to 20 records plus a pagination cursor. Dedicated nodes are available in the Integrations palette, while the generic Shopify Action block remains for existing flows.
 
 Webhook event variables include `{shopifyEvent}`, `{shopifyShop}`, `{orderId}`, `{productId}`, `{orderName}`, and `{customerEmail}`. The full event JSON is stored in `shopifyPayload`. `orderId` is populated only for order events and `productId` only for product events.
 
