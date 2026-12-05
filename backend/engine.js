@@ -833,14 +833,20 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           break;
 
         case "shopify_action": {
-          const r = dryRun ? DRY_STUB : await hooks?.shopifyAction?.(c, session.vars);
+          let result;
+          try {
+            result = dryRun ? DRY_STUB : await hooks?.shopifyAction?.(c, session.vars);
+            if (!result && !dryRun) throw new Error("Shopify action is not configured for this flow.");
+          } catch (error) {
+            result = { ok: false, error: error.message || "Shopify action failed." };
+          }
           const field = c.saveAs || "shopifyResult";
-          if (r && r.ok !== false) {
-            session.vars[field] = r?.value ?? r;
+          if (result && result.ok !== false) {
+            session.vars[field] = result?.value ?? result;
             if (c.successMessage) out.push(interp(c.successMessage, session.vars));
             cur = next(cur.id, 0);
           } else {
-            session.vars[field + "_error"] = r?.error || "Shopify action failed.";
+            session.vars[field + "_error"] = result?.error || "Shopify action failed.";
             out.push(interp(c.errorMessage || "Sorry, the Shopify request failed.", session.vars));
             cur = next(cur.id, 1);
           }
