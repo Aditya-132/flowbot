@@ -261,6 +261,14 @@ async function webhook(req, res) {
   const expected = crypto.createHmac("sha256", cfg.apiSecret).update(raw).digest("base64");
   if (!safeEqual(expected, supplied)) return res.status(401).send("Invalid webhook signature.");
   const topic = String(req.headers["x-shopify-topic"] || "").toUpperCase();
+  const webhookId = String(req.headers["x-shopify-webhook-id"] || "");
+  if (webhookId) {
+    const seen = await store.pool.query(
+      "INSERT INTO shopify_webhook_events (webhook_id,shop_domain,topic) VALUES ($1,$2,$3) ON CONFLICT (webhook_id) DO NOTHING RETURNING webhook_id",
+      [webhookId, shop, topic]
+    );
+    if (!seen.rows.length) return res.status(200).json({ ok: true, duplicate: true });
+  }
   const payload = req.body && typeof req.body === "object" ? req.body : JSON.parse(raw.toString("utf8"));
   const eventName = ({ ORDERS_CREATE: "order_created", ORDERS_UPDATED: "order_updated", PRODUCTS_UPDATE: "product_updated" })[topic];
   if (!eventName) return res.status(200).json({ ok: true, ignored: true });
