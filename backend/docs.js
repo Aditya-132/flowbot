@@ -173,8 +173,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 51 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 51 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "FlowBot Block Reference — WhatsApp, Shopify & Automation Nodes",
+    desc: "Reference for FlowBot's WhatsApp conversation, Mini Store, Shopify integration and automation nodes, including configuration, outputs and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -264,6 +264,8 @@ const DOCS = [
 <div class="tablewrap"><table>
 <tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
 <tr><td><b>HTTP Request / API</b></td><td>Calls any external API mid-flow (GET/POST/PUT/PATCH/DELETE) with <code>{vars}</code> interpolated into the URL, headers and body. Optionally narrows a JSON response with a dot-path (e.g. <code>data.status</code>) and saves it. 10-second timeout; private/localhost addresses are blocked on the hosted service.</td><td>port 0 success · port 1 error · sets <code>{apiResult}</code> (your name) and <code>{apiResult_error}</code> on failure</td></tr>
+<tr><td><b>Shopify nodes</b></td><td>Dedicated Integrations nodes: List Products, Search Products, Get Product, Get Inventory, Create Product, Update Product, List Orders, Get Order, Update Order Note, Add Order Tags and Create Draft Order. Connect a Shopify store using OAuth; map Shopify GraphQL IDs from workflow variables. See <a href="/docs/shopify">Shopify integration docs</a> for permissions, setup, outputs and limitations.</td><td>success / error branches · saves result to configured variable</td></tr>
+<tr><td><b>Shopify Trigger</b></td><td>Starts a workflow for order created/updated/paid/cancelled/fulfilled and product created/updated/deleted events after webhook registration. Webhook-triggered replies are not automatically sent as outbound WhatsApp messages.</td><td>1 outgoing port · sets <code>{shopifyEvent}</code>, <code>{shopifyShop}</code>, event IDs and <code>{shopifyPayload}</code></td></tr>
 <tr><td><b>Send Email</b></td><td>Emails a notification, for example a new booking. Either direct SMTP with an app password, or a POST of <code>{to, subject, body}</code> to an email endpoint. <code>{vars}</code> work in the subject and body. On failure the error text is saved to <code>{email_error}</code>.</td><td>port 0 success · port 1 error</td></tr>
 <tr><td><b>AI Reply</b></td><td>Open-ended AI chat using <em>your own</em> Anthropic, OpenAI-compatible or Gemini key. The customer chats freely until they type <code>0</code> (or "exit"/"menu"/"back"), then the flow continues. See <a href="/docs/ai-features">AI features</a>.</td><td>1 port (after exit)</td></tr>
 <tr><td><b>Custom blocks</b></td><td>Anything you build in the <a href="/docs/block-lab">Block Lab</a> — chains of say/ask/set/API/AI/choice steps.</td><td>1 port, or 1 per option if it ends in a choice step</td></tr>
@@ -303,6 +305,8 @@ const DOCS = [
 <tr><td>Tag Customer</td><td>appends to <code>{tags}</code> (comma-separated)</td></tr>
 <tr><td>Human Handoff</td><td><code>{handoff}</code> = "true"</td></tr>
 <tr><td>HTTP Request / API step</td><td>the field you choose (default <code>{apiResult}</code>); on failure <code>{apiResult_error}</code></td></tr>
+<tr><td>Shopify Action nodes</td><td>The configured result variable (default <code>{shopifyResult}</code>) contains the returned product/order/inventory/draft-order object; on error the configured error branch is followed.</td></tr>
+<tr><td>Shopify Trigger</td><td><code>{shopifyEvent}</code>, <code>{shopifyShop}</code>, <code>{orderId}</code> or <code>{productId}</code>, <code>{orderName}</code>, <code>{customerEmail}</code> and <code>{shopifyPayload}</code>.</td></tr>
 <tr><td>Order &amp; Billing</td><td><code>{total}</code> combined amount across all connected Order &amp; Billing lists, <code>{item_list}</code> combined itemised lines, <code>{bill}</code> complete final bill, and <code>{items_count}</code> number of line items</td></tr>
 </table></div>
 
