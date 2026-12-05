@@ -2737,7 +2737,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     <input style={S.input} value={selNode.config.shop || ""} placeholder="your-store.myshopify.com"
                       onChange={(e) => updateConfig(selNode.id, { shop: e.target.value.trim().toLowerCase() })} />
                   </Field>
-                  <Field label="Action">
+                  {selNode.type === "shopify_action" ? <Field label="Action">
                     <select style={S.input} value={selNode.config.action || "get_products"}
                       onChange={(e) => updateConfig(selNode.id, { action: e.target.value })}>
                       <optgroup label="Products">
@@ -2756,7 +2756,7 @@ function Builder({ user, onAuthed, onLogout }) {
                         <option value="create_draft_order">Create draft order</option>
                       </optgroup>
                     </select>
-                  </Field>
+                  </Field> : <div style={{ fontSize: 12, fontWeight: 750, color: "#0f766e", padding: "7px 0" }}>{NODE_TYPES[selNode.type]?.label}</div>}
                   {["search_products", "list_orders"].includes(selNode.config.action) && <Field label={selNode.config.action === "search_products" ? "Product search query" : "Order filter (optional)"}>
                     <input style={S.input} value={selNode.config.search || ""} placeholder={selNode.config.action === "search_products" ? "shoes, title:sneaker, vendor:Nike" : "financial_status:paid"}
                       onChange={(e) => updateConfig(selNode.id, { search: e.target.value })} />
