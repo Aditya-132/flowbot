@@ -11,6 +11,7 @@ module.exports = {
 <article class="doc">
 <style>
 .store-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:24px;align-items:start;margin:24px 0 34px}
+.hero{align-items:flex-start}
 .hero .ownbanner p{color:#fff}
 .hero-store-preview{flex:1 1 420px;min-width:0}
 .hero>.ownbanner{flex:1 1 100%}
