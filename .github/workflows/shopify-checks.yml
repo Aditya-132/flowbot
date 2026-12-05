@@ -22,7 +22,13 @@ jobs:
           node --check backend/server.js
           node --check backend/store.js
           node --check backend/engine.js
+          node --check backend/seo.js
+          node --check backend/seo-mini-store.js
+          node --check backend/seo-shopify.js
+          node --check backend/docs.js
       - name: Install and build frontend
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
+      - name: Run backend tests
+        run: node --test backend/test/*.test.js
