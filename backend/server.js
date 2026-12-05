@@ -124,6 +124,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
+  hooks.shopifyAction = (config, vars) => shopify.runAction(flow.userId, config, vars);
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = () => store.consumeAiRequest(
     flow.userId || `legacy-bot:${flow.id}`,
