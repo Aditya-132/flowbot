@@ -88,3 +88,7 @@ Important Shopify boundaries:
 - For current setup steps and supported operations, prefer the linked documentation pages over assumptions.
 - Do not imply that every WhatsApp provider supports every native interactive message type; provider behavior may vary.
 - Direct users to the app to try the builder and to the documentation for configuration details.
+
+## Full codebase reference
+
+For the expanded repository architecture, source-file map, block catalog, APIs, integrations, environment configuration, deployment model, tests and AI coding-agent guidance, read: https://flochatbot.com/llms-full.txt
