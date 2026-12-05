@@ -11,6 +11,7 @@ module.exports = {
 <article class="doc">
 <style>
 .store-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:24px;align-items:start;margin:24px 0 34px}
+.hero .ownbanner p{color:#fff}
 .store-phone{background:#e9f1ec;border:1px solid #cbd9cf;border-radius:24px;padding:12px;max-width:560px;width:100%;margin:0 auto;box-shadow:0 18px 48px rgba(11,40,24,.13)}
 .store-chat{background:#efeae2;border-radius:16px;overflow:hidden}
 .store-wa-head{display:flex;align-items:center;gap:10px;background:#075e54;color:#fff;padding:13px 15px}
