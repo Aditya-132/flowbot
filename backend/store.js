@@ -129,6 +129,15 @@ async function init() {
       PRIMARY KEY (user_id, shop_domain)
     );
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shopify_webhook_events (
+      webhook_id TEXT PRIMARY KEY,
+      shop_domain TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS shopify_webhook_events_received ON shopify_webhook_events (received_at);`);
 
   // user-designed custom feature blocks (Block Lab)
   await pool.query(`
