@@ -102,13 +102,13 @@ const DOCS = [
     slug: "",
     navLabel: "Overview",
     title: "FlowBot Docs — Build, Test & Launch WhatsApp Bots",
-    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on five providers, website widget, code export.",
+    desc: "Documentation for FlowBot: WhatsApp bot building, Shopify integration, product and order workflow nodes, Mini Store, variables, payments, providers, website widget and code export.",
     h1: "FlowBot documentation",
     body: `
 <p class="lead">Everything you need to go from a blank canvas to a live bot. FlowBot bots are <strong>deterministic flowcharts</strong>: blocks are steps in the conversation, wires decide what happens next, and the same engine runs your bot everywhere — in the simulator, on WhatsApp, in the website widget, and inside exported code.</p>
 
 <div class="grid">
-  <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot in about ten minutes — no account needed.</p></div>
+  <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot, connect Shopify, or create a WhatsApp Mini Store.</p></div>
   <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All built-in blocks: what each one does, how it branches, and which variables it sets.</p></div>
   <div class="card"><h3><a href="/docs/block-functionality">⚙️ How every block works</a></h3><p>Configuration fields, runtime behavior and output connections for every built-in block.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
