@@ -106,6 +106,30 @@ async function init() {
   `);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE;`);
 
+  // Shopify merchant connections use expiring offline tokens encrypted at rest.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shopify_connections (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shop_domain TEXT NOT NULL,
+      access_token_enc TEXT NOT NULL,
+      refresh_token_enc TEXT NOT NULL,
+      access_expires_at TIMESTAMPTZ NOT NULL,
+      refresh_expires_at TIMESTAMPTZ NOT NULL,
+      scopes TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, shop_domain)
+    );
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shopify_product_cache (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shop_domain TEXT NOT NULL,
+      products JSONB NOT NULL DEFAULT '[]',
+      synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, shop_domain)
+    );
+  `);
+
   // user-designed custom feature blocks (Block Lab)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS custom_blocks (
