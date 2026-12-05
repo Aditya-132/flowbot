@@ -4,7 +4,7 @@ module.exports = {
   crumb: "WhatsApp Mini Store",
   priority: "0.9",
   changefreq: "weekly",
-  title: "WhatsApp Mini Store Builder — Create a Store Inside WhatsApp | FlowBot",
+  title: "WhatsApp Mini Store Builder — Catalog, Cart & Orders | FlowBot",
   desc: "Build an online store inside WhatsApp with product catalogs, a shopping cart and checkout flows. Try FlowBot's interactive WhatsApp Mini Store demo, then create your own free.",
   h1: "Turn WhatsApp into your online store",
   body: `
@@ -128,6 +128,17 @@ module.exports = {
 </section>
 
 <section>
+  <h2>Connect your WhatsApp store workflows with Shopify</h2>
+  <p>Already manage products and orders in Shopify? FlowBot also offers a separate <a href="/shopify-whatsapp-integration">Shopify integration</a> with workflow nodes for product search, product details, inventory lookup, order lookup, order tags, draft orders and store-event triggers. Use these actions alongside your WhatsApp conversation blocks to build support and commerce workflows.</p>
+  <div class="grid">
+    <div class="card"><h3>🔎 Find products in Shopify</h3><p>Search the Shopify catalogue from a workflow and use the returned product information in later steps.</p></div>
+    <div class="card"><h3>🧾 Look up orders</h3><p>Fetch an order payment and fulfillment status, then format a customer-facing reply in your conversation flow.</p></div>
+    <div class="card"><h3>⚡ React to store events</h3><p>Use order and product webhooks to start workflows for supported Shopify events.</p></div>
+  </div>
+  <p><strong>Know the difference:</strong> Store Catalog and Cart are FlowBot native WhatsApp Mini Store blocks. Shopify Admin API actions and triggers are a separate integration. Automatic Shopify catalogue sync into the Mini Store, Shopify-hosted checkout and automatic WhatsApp replies from webhook-triggered workflows are not currently supported.</p>
+  <a class="cta" href="/shopify-whatsapp-integration">Explore Shopify integration →</a>
+</section>
+<section>
   <h2>WhatsApp store builder for small businesses and growing brands</h2>
   <p>Whether you sell fashion, accessories, home products, gifts, food or handmade goods, a WhatsApp storefront gives customers a familiar place to ask questions and shop. FlowBot combines the Mini Store with a visual chatbot builder, so the same conversation can answer FAQs, recommend products, collect details and route customers to your team.</p>
   <p>Unlike a static catalog link, your store can be part of a complete automated customer journey. You choose the messages, branches, checkout steps and integrations — and can test the flow before connecting a live number.</p>
@@ -178,6 +189,9 @@ module.exports = {
     { q: "Can customers add multiple products to one cart?", a: "Yes. A Cart block collects products from connected Store Catalog blocks for the current customer. Customers can review items, change quantities and remove products." },
     { q: "How many products can I add to a Store Catalog block?", a: "Each Store Catalog block supports up to three products, with one optional image per product. You can add more Store Catalog blocks for other product categories." },
     { q: "Can I collect payments through my WhatsApp store?", a: "You can connect a Payment Link or Payment Gateway block after the cart. Payment setup depends on the gateway and credentials you configure." },
+    { q: "Can I connect Shopify to FlowBot?", a: "Yes. FlowBot has a separate Shopify integration with product and order lookup actions, inventory reads, product create/update, order tags, draft orders and store-event triggers. See the Shopify integration guide for current capabilities and limitations." },
+    { q: "Does the Mini Store automatically sync products from Shopify?", a: "Not currently. Mini Store products are configured in Store Catalog blocks. Shopify product search and lookup are available as workflow actions, but automatic catalogue mirroring is not implemented." },
+    { q: "Does the Mini Store use Shopify checkout?", a: "Not currently. You can connect your own order collection and payment steps after the cart. Shopify Storefront cart and hosted checkout redirect are not yet implemented." },
     { q: "Do I need a separate e-commerce website?", a: "No separate storefront website is required for the WhatsApp conversation flow. You can build the catalog, cart and checkout journey in FlowBot and connect your WhatsApp provider." }
   ]
 };
