@@ -13,6 +13,7 @@ module.exports = {
 .store-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:24px;align-items:start;margin:24px 0 34px}
 .hero .ownbanner p{color:#fff}
 .hero-store-preview{flex:1 1 420px;min-width:0}
+.hero>.ownbanner{flex:1 1 100%}
 .hero .store-phone{max-width:520px}
 #try-store .store-demo{display:block}
 .store-phone{background:#e9f1ec;border:1px solid #cbd9cf;border-radius:24px;padding:12px;max-width:560px;width:100%;margin:0 auto;box-shadow:0 18px 48px rgba(11,40,24,.13)}
