@@ -147,6 +147,7 @@ async function syncProducts(req, res) {
   const token = await accessToken(connection);
   const products = [];
   let after = null;
+  let hasMore = false;
   for (let page = 0; page < 10; page++) {
     const data = await graphql(shop, token, `query FlowBotProducts($after: String) {
       products(first: 100, after: $after, sortKey: UPDATED_AT) {
@@ -161,7 +162,8 @@ async function syncProducts(req, res) {
       status: p.status, image: p.featuredImage?.url || "", imageAlt: p.featuredImage?.altText || "",
       variants: p.variants.nodes,
     })));
-    if (!data.products.pageInfo.hasNextPage) break;
+    if (!data.products.pageInfo.hasNextPage) { hasMore = false; break; }
+    hasMore = true;
     after = data.products.pageInfo.endCursor;
   }
   await store.pool.query(
@@ -170,7 +172,7 @@ async function syncProducts(req, res) {
      DO UPDATE SET products=$3::jsonb,synced_at=now()`,
     [String(req.user.id), shop, JSON.stringify(products)]
   );
-  res.json({ shop, count: products.length, hasMore: products.length >= 1000, products });
+  res.json({ shop, count: products.length, hasMore, products });
 }
 
 async function runAction(userId, config, vars = {}) {
