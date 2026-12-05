@@ -9,7 +9,7 @@
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
-const LASTMOD = "2026-07-17"; // bump when page copy changes
+const LASTMOD = "2026-12-05"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
 
