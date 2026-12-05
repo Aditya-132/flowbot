@@ -12,6 +12,9 @@ module.exports = {
 <style>
 .store-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:24px;align-items:start;margin:24px 0 34px}
 .hero .ownbanner p{color:#fff}
+.hero-store-preview{flex:1 1 420px;min-width:0}
+.hero .store-phone{max-width:520px}
+#try-store .store-demo{display:block}
 .store-phone{background:#e9f1ec;border:1px solid #cbd9cf;border-radius:24px;padding:12px;max-width:560px;width:100%;margin:0 auto;box-shadow:0 18px 48px rgba(11,40,24,.13)}
 .store-chat{background:#efeae2;border-radius:16px;overflow:hidden}
 .store-wa-head{display:flex;align-items:center;gap:10px;background:#075e54;color:#fff;padding:13px 15px}
@@ -49,15 +52,19 @@ module.exports = {
     <a class="cta big" href="/app">Build your WhatsApp store free</a>
     <p class="sub">Try the interactive demo below · No signup needed to explore the builder</p>
   </div>
+  <div class="hero-store-preview">
+
+  </div>
+</section>
+
   <div class="ownbanner">
     <div class="ownbig">A shop that lives in the chat your customers already open.</div>
     <p>Show products, guide shoppers through a catalog, collect cart items and connect the next step of your order journey — all in one WhatsApp conversation.</p>
   </div>
-</section>
 
 <section id="try-store">
-  <h2>Try a WhatsApp Mini Store right here</h2>
-  <p>This is an interactive sample storefront. Add products, open the cart and try the sample checkout. It does not charge a payment method or send a real order.</p>
+  <h2>How this WhatsApp Mini Store works</h2>
+  <p>Explore the live demo in the preview above. Add products, open the cart and try the sample checkout. It does not charge a payment method or send a real order.</p>
   <div class="store-demo">
     <div class="store-phone">
       <div class="store-chat">
