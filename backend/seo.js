@@ -8,7 +8,8 @@
 
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
-const LASTMOD = "2026-07-17"; // bump when page copy changes
+const SHOPIFY_PAGE = require("./seo-shopify");
+const LASTMOD = "2026-12-05"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -195,6 +196,7 @@ const FOOTER = `
         <li><a href="/whatsapp-bot-for-hotels">Hotels</a></li>
         <li><a href="/whatsapp-bot-for-ecommerce">Online stores</a></li>
         <li><a href="/whatsapp-mini-store">WhatsApp Mini Store</a></li>
+        <li><a href="/shopify-whatsapp-integration">Shopify WhatsApp integration</a></li>
         <li><a href="/whatsapp-bots-for-clients">Freelancers &amp; agencies</a></li>
         <li><a href="/whatsapp-bot-for-developers">Developers</a></li>
       </ul>
@@ -203,6 +205,7 @@ const FOOTER = `
       <h4>Resources</h4>
       <ul>
         <li><a href="/docs">Documentation</a></li>
+        <li><a href="/docs/shopify">Shopify integration guide</a></li>
         <li><a href="/how-to-make-a-whatsapp-bot">How to make a WhatsApp bot</a></li>
         <li><a href="/chatbot-flow-builder">Chatbot flow builder</a></li>
         <li><a href="/whatsapp-bot-templates">Free templates</a></li>
@@ -215,6 +218,7 @@ const FOOTER = `
       <ul>
         <li><a href="/app">Open the builder (free)</a></li>
         <li><a href="/docs/blocks">Block reference</a></li>
+        <li><a href="/shopify-whatsapp-integration">Shopify integration</a></li>
         <li><a href="/#faq">FAQ</a></li>
       </ul>
     </div>
@@ -379,6 +383,11 @@ const HOME = {
 </section>
 
 <section>
+  <h2>Connect Shopify to your WhatsApp workflows</h2>
+  <p>Already selling on Shopify? Connect your store to FlowBot and use dedicated workflow nodes to search products, look up orders, read inventory, create products or draft orders, and react to order and product events. Use the returned data in your existing WhatsApp conversation flows. See the <a href="/shopify-whatsapp-integration">Shopify WhatsApp integration guide</a> for supported operations and setup.</p>
+</section>
+
+<section>
   <h2>Start from a real template, not a blank canvas</h2>
   <p>FlowBot includes complete, working bots you can load with one click and make your own: a <a href="/whatsapp-bot-for-restaurants">restaurant ordering bot</a>, a <a href="/whatsapp-bot-for-hotels">77-block hotel concierge</a>, an <a href="/whatsapp-bot-for-ecommerce">online store bot</a> with catalog and order tracking, a bank assistant, a chess academy bot with class bookings, and a gym bot with free-trial booking. <a href="/whatsapp-bot-templates">Browse all templates →</a></p>
 </section>
@@ -436,6 +445,10 @@ const HOME = {
     {
       q: "Can I try it without creating an account?",
       a: "Yes. Guest mode lets you build and simulate bots without signing up. You only need an account when you want to save bots to the cloud or activate a live WhatsApp connection.",
+    },
+    {
+      q: "Does FlowBot integrate with Shopify?",
+      a: "Yes. Connect a Shopify store and use workflow nodes to list/search products, get product and order details, read inventory, create/update products, add order tags, update order notes and create draft orders. Shopify order and product events can also trigger workflows. Shopify Storefront checkout and automatic outbound WhatsApp replies from webhooks are not currently supported.",
     },
     {
       q: "Can I put the same bot on my website?",
@@ -631,6 +644,9 @@ const ECOMMERCE = {
   <div class="card"><h3>💳 Payment links</h3><p>Send UPI, Razorpay, Stripe or any payment URL at the right step of the conversation.</p></div>
   <div class="card"><h3>↩️ Returns &amp; shipping FAQs</h3><p>Return Policy and Shipping Info blocks answer the questions that flood your inbox after every sale.</p></div>
 </div>
+
+<h2>Connect Shopify to your WhatsApp automation</h2>
+<p>If your catalogue and orders already live in Shopify, FlowBot's <a href="/shopify-whatsapp-integration">Shopify integration</a> adds dedicated nodes for product search, product details, inventory lookup, order lookup, order tags and draft orders. You can map the result into a customer conversation or branch on success and error. The integration does not currently mirror the Shopify catalogue into Mini Store or create a Shopify-hosted checkout.</p>
 
 <h2>Start from the TrendKart template</h2>
 <p>The built-in <em>TrendKart Online Store</em> template comes with a product catalog, keyword product search, a deal-of-the-day product card, order tracking, return policy answers and a review request. Load it in the <a href="/app">builder</a>, plug in your products and links, test in the simulator, and connect your WhatsApp number — the <a href="/how-to-make-a-whatsapp-bot">step-by-step guide</a> covers going live on Meta, Twilio, Green API or Whapi.</p>
@@ -980,7 +996,7 @@ const DEVELOPERS = {
   ],
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 

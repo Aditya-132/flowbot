@@ -102,13 +102,13 @@ const DOCS = [
     slug: "",
     navLabel: "Overview",
     title: "FlowBot Docs — Build, Test & Launch WhatsApp Bots",
-    desc: "Documentation for FlowBot, the free drag-and-drop WhatsApp bot builder: getting started, block reference, variables, going live on five providers, website widget, code export.",
+    desc: "Documentation for FlowBot: WhatsApp bot building, Shopify integration, product and order workflow nodes, Mini Store, variables, payments, providers, website widget and code export.",
     h1: "FlowBot documentation",
     body: `
 <p class="lead">Everything you need to go from a blank canvas to a live bot. FlowBot bots are <strong>deterministic flowcharts</strong>: blocks are steps in the conversation, wires decide what happens next, and the same engine runs your bot everywhere — in the simulator, on WhatsApp, in the website widget, and inside exported code.</p>
 
 <div class="grid">
-  <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot in about ten minutes — no account needed.</p></div>
+  <div class="card"><h3><a href="/docs/getting-started">🚀 Getting started</a></h3><p>Build and test your first bot, connect Shopify, or create a WhatsApp Mini Store.</p></div>
   <div class="card"><h3><a href="/docs/blocks">🧱 Block reference</a></h3><p>All built-in blocks: what each one does, how it branches, and which variables it sets.</p></div>
   <div class="card"><h3><a href="/docs/block-functionality">⚙️ How every block works</a></h3><p>Configuration fields, runtime behavior and output connections for every built-in block.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
@@ -118,6 +118,7 @@ const DOCS = [
   <div class="card"><h3><a href="/docs/widget-and-sharing">🌐 Widget & sharing</a></h3><p>Put the bot on your website with one script tag; share pages and cloning.</p></div>
   <div class="card"><h3><a href="/docs/inbox-and-testing">📥 Inbox &amp; testing</a></h3><p>Take over chats, send broadcasts, read the funnel, and test edits with Time Machine and Chaos Test.</p></div>
   <div class="card"><h3><a href="/docs/ai-features">✨ AI features</a></h3><p>AI Builder and the AI Reply block — optional, with your own API key.</p></div>
+  <div class="card"><h3><a href="/docs/shopify">🛍️ Shopify integration</a></h3><p>Connect a Shopify store, configure permissions, use product and order nodes, register event triggers and understand current limitations.</p></div>
   <div class="card"><h3><a href="/docs/code-export">📦 Code export</a></h3><p>Download your bot as a standalone Node.js project and host it anywhere.</p></div>
 </div>
 
@@ -172,8 +173,8 @@ const DOCS = [
   {
     slug: "blocks",
     navLabel: "Block reference",
-    title: "Block Reference (All 51 Blocks) — FlowBot Docs",
-    desc: "Complete reference for FlowBot's 51 WhatsApp bot blocks: messages, menus, data collection, e-commerce, bookings, routing logic, HTTP requests and AI — with branching and variables.",
+    title: "FlowBot Block Reference — WhatsApp, Shopify & Automation Nodes",
+    desc: "Reference for FlowBot's WhatsApp conversation, Mini Store, Shopify integration and automation nodes, including configuration, outputs and variables.",
     h1: "Block reference",
     body: `
 <p class="lead">Every built-in block, grouped by what it's for. <em>Ports</em> are the outputs you wire to the next block — most blocks have one; branching blocks have several. <em>Sets</em> lists the <a href="/docs/variables">variables</a> a block saves.</p>
@@ -263,6 +264,8 @@ const DOCS = [
 <div class="tablewrap"><table>
 <tr><th>Block</th><th>What it does</th><th>Ports / sets</th></tr>
 <tr><td><b>HTTP Request / API</b></td><td>Calls any external API mid-flow (GET/POST/PUT/PATCH/DELETE) with <code>{vars}</code> interpolated into the URL, headers and body. Optionally narrows a JSON response with a dot-path (e.g. <code>data.status</code>) and saves it. 10-second timeout; private/localhost addresses are blocked on the hosted service.</td><td>port 0 success · port 1 error · sets <code>{apiResult}</code> (your name) and <code>{apiResult_error}</code> on failure</td></tr>
+<tr><td><b>Shopify nodes</b></td><td>Dedicated Integrations nodes: List Products, Search Products, Get Product, Get Inventory, Create Product, Update Product, List Orders, Get Order, Update Order Note, Add Order Tags and Create Draft Order. Connect a Shopify store using OAuth; map Shopify GraphQL IDs from workflow variables. See <a href="/docs/shopify">Shopify integration docs</a> for permissions, setup, outputs and limitations.</td><td>success / error branches · saves result to configured variable</td></tr>
+<tr><td><b>Shopify Trigger</b></td><td>Starts a workflow for order created/updated/paid/cancelled/fulfilled and product created/updated/deleted events after webhook registration. Webhook-triggered replies are not automatically sent as outbound WhatsApp messages.</td><td>1 outgoing port · sets <code>{shopifyEvent}</code>, <code>{shopifyShop}</code>, event IDs and <code>{shopifyPayload}</code></td></tr>
 <tr><td><b>Send Email</b></td><td>Emails a notification, for example a new booking. Either direct SMTP with an app password, or a POST of <code>{to, subject, body}</code> to an email endpoint. <code>{vars}</code> work in the subject and body. On failure the error text is saved to <code>{email_error}</code>.</td><td>port 0 success · port 1 error</td></tr>
 <tr><td><b>AI Reply</b></td><td>Open-ended AI chat using <em>your own</em> Anthropic, OpenAI-compatible or Gemini key. The customer chats freely until they type <code>0</code> (or "exit"/"menu"/"back"), then the flow continues. See <a href="/docs/ai-features">AI features</a>.</td><td>1 port (after exit)</td></tr>
 <tr><td><b>Custom blocks</b></td><td>Anything you build in the <a href="/docs/block-lab">Block Lab</a> — chains of say/ask/set/API/AI/choice steps.</td><td>1 port, or 1 per option if it ends in a choice step</td></tr>
@@ -302,6 +305,8 @@ const DOCS = [
 <tr><td>Tag Customer</td><td>appends to <code>{tags}</code> (comma-separated)</td></tr>
 <tr><td>Human Handoff</td><td><code>{handoff}</code> = "true"</td></tr>
 <tr><td>HTTP Request / API step</td><td>the field you choose (default <code>{apiResult}</code>); on failure <code>{apiResult_error}</code></td></tr>
+<tr><td>Shopify Action nodes</td><td>The configured result variable (default <code>{shopifyResult}</code>) contains the returned product/order/inventory/draft-order object; on error the configured error branch is followed.</td></tr>
+<tr><td>Shopify Trigger</td><td><code>{shopifyEvent}</code>, <code>{shopifyShop}</code>, <code>{orderId}</code> or <code>{productId}</code>, <code>{orderName}</code>, <code>{customerEmail}</code> and <code>{shopifyPayload}</code>.</td></tr>
 <tr><td>Order &amp; Billing</td><td><code>{total}</code> combined amount across all connected Order &amp; Billing lists, <code>{item_list}</code> combined itemised lines, <code>{bill}</code> complete final bill, and <code>{items_count}</code> number of line items</td></tr>
 </table></div>
 
@@ -728,6 +733,130 @@ const DOCS = [
   <li>FlowBot AI usage is billed to FlowBot's Cloudflare account. BYOK usage is billed directly by the provider you choose.</li>
   <li>Deterministic parts of your flow (orders, prices, bookings) are untouched by AI — the LLM only sees the conversation inside its own block.</li>
 </ul>`,
+  },
+
+  {
+    slug: "shopify",
+    navLabel: "Shopify integration",
+    title: "Shopify Integration — Setup, Workflow Nodes & Webhooks | FlowBot Docs",
+    desc: "Connect Shopify to FlowBot: configure OAuth, Admin API scopes and environment variables; use product, inventory and order workflow nodes; register store event webhooks and troubleshoot.",
+    h1: "Shopify integration: setup and workflow guide",
+    body: `
+<p class="lead">Connect a Shopify store to FlowBot using OAuth, then use dedicated Shopify nodes inside your visual workflows. This guide covers app setup, permissions, connection, supported actions, event triggers, variables, testing and the current feature boundaries.</p>
+
+<h2>What the integration provides</h2>
+<ul>
+<li>OAuth connection with encrypted, expiring offline access tokens.</li>
+<li>Product list/search/details, product create/update and read-only inventory lookup.</li>
+<li>Order list/details, order note update, order tags and draft order creation.</li>
+<li>Webhook triggers for supported order and product events.</li>
+<li>Success/error output branches and configurable response variables on action nodes.</li>
+</ul>
+<p>See the <a href="/shopify-whatsapp-integration">Shopify integration overview</a> for a customer-facing feature summary. Shopify Admin API actions are separate from the native <a href="/whatsapp-mini-store">WhatsApp Mini Store</a> catalog/cart blocks.</p>
+
+<h2>1. Create and configure your Shopify app</h2>
+<ol class="steps">
+<li>Open the <a href="https://dev.shopify.com/dashboard" target="_blank" rel="noopener noreferrer">Shopify Dev Dashboard</a> and create or select your app.</li>
+<li>Set the app URL to the public FlowBot deployment you are testing.</li>
+<li>Add the exact allowed redirection URL: <code>https://YOUR-FLOWBOT-DOMAIN/api/shopify/callback</code>.</li>
+<li>Enable these Admin API scopes: <code>read_products</code>, <code>write_products</code>, <code>read_inventory</code>, <code>read_orders</code>, <code>write_orders</code>, <code>write_webhooks</code>.</li>
+<li>Create/release an app version with those permissions. If you change scopes later, reconnect the store to approve the updated permissions.</li>
+</ol>
+
+<h2>2. Configure FlowBot environment variables</h2>
+<p>Set these on the backend deployment. For initial testing, use the Preview environment and the Preview deployment domain consistently.</p>
+<div class="tablewrap"><table>
+<tr><th>Variable</th><th>Purpose</th></tr>
+<tr><td><code>SHOPIFY_API_KEY</code></td><td>Shopify app client ID.</td></tr>
+<tr><td><code>SHOPIFY_API_SECRET</code></td><td>Shopify app client secret. Keep it in the deployment secret store; never commit or paste it into chat.</td></tr>
+<tr><td><code>SHOPIFY_TOKEN_ENCRYPTION_KEY</code></td><td>Dedicated 32-byte encryption key, supplied as 64 hexadecimal characters or base64.</td></tr>
+<tr><td><code>SHOPIFY_REDIRECT_URI</code></td><td>Exact public callback URL ending in <code>/api/shopify/callback</code>.</td></tr>
+<tr><td><code>APP_URL</code></td><td>Public HTTPS FlowBot URL used to construct Shopify webhook callback URLs.</td></tr>
+<tr><td><code>SHOPIFY_API_VERSION</code></td><td>Optional Admin API version; code default is <code>2026-10</code>.</td></tr>
+</table></div>
+<p>Generate a dedicated encryption key locally with <code>openssl rand -hex 32</code>. Keep it stable: changing it makes existing encrypted store tokens unreadable. Never reuse the Shopify client secret as the encryption key.</p>
+<p>For a Preview deployment, <code>APP_URL</code> and <code>SHOPIFY_REDIRECT_URI</code> must both point to that Preview deployment. Do not configure production credentials or callback URLs for a Preview test unless that is intentional.</p>
+
+<h2>3. Connect a store</h2>
+<ol class="steps">
+<li>Open FlowBot and go to the Shopify integration panel.</li>
+<li>Enter the store's permanent <code>your-store.myshopify.com</code> domain, not its admin URL or password page.</li>
+<li>Choose Connect and approve the requested Shopify permissions.</li>
+<li>Confirm the store appears as connected. If you changed scopes, disconnect/reconnect or reconnect through the OAuth flow so the new grants are issued.</li>
+</ol>
+
+<h2>4. Add Shopify nodes to a workflow</h2>
+<p>Open the visual builder and choose <strong>Integrations</strong>. Dedicated nodes are available for each operation; the generic Shopify Action node remains available for compatibility with older flows.</p>
+<div class="tablewrap"><table>
+<tr><th>Group</th><th>Node</th><th>What it does</th></tr>
+<tr><td>Products</td><td>List Products</td><td>Returns recent products and variant details.</td></tr>
+<tr><td>Products</td><td>Search Products</td><td>Searches by Shopify query syntax, such as a product title or vendor.</td></tr>
+<tr><td>Products</td><td>Get Product</td><td>Fetches one product by Shopify GraphQL ID.</td></tr>
+<tr><td>Products</td><td>Get Inventory</td><td>Reads inventory levels for a product's variants and locations.</td></tr>
+<tr><td>Products</td><td>Create Product</td><td>Creates a product; draft is the safe default.</td></tr>
+<tr><td>Products</td><td>Update Product</td><td>Updates title, description and status.</td></tr>
+<tr><td>Orders</td><td>List Orders</td><td>Returns recent orders; an optional Shopify query filter can narrow results.</td></tr>
+<tr><td>Orders</td><td>Get Order</td><td>Fetches order, customer, financial and fulfillment details.</td></tr>
+<tr><td>Orders</td><td>Update Order Note</td><td>Changes the note attached to an order.</td></tr>
+<tr><td>Orders</td><td>Add Order Tags</td><td>Adds comma-separated tags to an order.</td></tr>
+<tr><td>Orders</td><td>Create Draft Order</td><td>Creates a draft order from a Shopify variant GraphQL ID and quantity.</td></tr>
+</table></div>
+<p>Action nodes save the returned object under the configured variable (default <code>shopifyResult</code>) and expose <strong>success</strong> and <strong>error</strong> branches. Map IDs from earlier steps with placeholders such as <code>{productId}</code> and <code>{orderId}</code>. For product search, use Shopify search syntax in the search field; for order listing, an optional filter such as <code>financial_status:paid</code> can be used.</p>
+<p>List and search operations currently return up to 20 records with a pagination cursor in the result. They do not automatically loop through every page.</p>
+
+<h2>5. Shopify event triggers</h2>
+<p>The Shopify Trigger node can start a workflow for these events:</p>
+<ul>
+<li><strong>Orders:</strong> Order Created, Order Updated, Order Paid, Order Cancelled and Order Fulfilled.</li>
+<li><strong>Products:</strong> Product Created, Product Updated and Product Deleted.</li>
+</ul>
+<p>Connect the trigger node to the next workflow step, save and activate the flow, then enable workflow triggers for the connected store. The app must have a public HTTPS <code>APP_URL</code> before webhook registration can succeed.</p>
+<p>Webhook variables include <code>{shopifyEvent}</code>, <code>{shopifyShop}</code>, <code>{orderId}</code>, <code>{productId}</code>, <code>{orderName}</code>, <code>{customerEmail}</code> and the full <code>{shopifyPayload}</code>. Order IDs are populated for order events; product IDs are populated for product events.</p>
+
+<h2>6. API endpoints</h2>
+<div class="tablewrap"><table>
+<tr><th>Endpoint</th><th>Purpose</th></tr>
+<tr><td><code>GET /api/shopify/connect?shop=your-store.myshopify.com</code></td><td>Authenticated OAuth start.</td></tr>
+<tr><td><code>GET /api/shopify/callback</code></td><td>OAuth callback; validates Shopify HMAC and signed state.</td></tr>
+<tr><td><code>GET /api/shopify/status</code></td><td>Lists the authenticated user's connected stores.</td></tr>
+<tr><td><code>POST /api/shopify/:shop/products/sync</code></td><td>Manual product sync; capped at 1,000 products per request.</td></tr>
+<tr><td><code>POST /api/shopify/:shop/webhooks/register</code></td><td>Registers the supported webhook subscriptions.</td></tr>
+<tr><td><code>POST /api/shopify/webhook/:shop</code></td><td>Public webhook receiver; validates raw-body HMAC and deduplicates delivery IDs.</td></tr>
+<tr><td><code>DELETE /api/shopify/:shop</code></td><td>Disconnects the store and removes its cached products.</td></tr>
+</table></div>
+
+<h2>7. Test safely with a development store</h2>
+<ol class="steps">
+<li>Create a Shopify development store and add a few test products with variants.</li>
+<li>Connect it to the FlowBot Preview deployment and test List Products, Search Products and Get Product.</li>
+<li>Test Get Inventory with a product that has tracked inventory and location data.</li>
+<li>Create a draft product and draft order first; verify them in Shopify Admin before trying any live customer journey.</li>
+<li>Create test orders and update their status to exercise the order webhook triggers. Confirm the webhook registration and server logs.</li>
+<li>Test both success and error branches, including invalid IDs and missing permissions.</li>
+</ol>
+
+<h2>8. Troubleshooting</h2>
+<ul>
+<li><strong>Redirect URI mismatch:</strong> the URL in Shopify's allowed redirects must exactly match <code>SHOPIFY_REDIRECT_URI</code>, including scheme, host and path.</li>
+<li><strong>OAuth or invalid HMAC:</strong> verify the app client ID/secret pair and make sure the deployment has the correct current secret.</li>
+<li><strong>Store not connected:</strong> use the <code>.myshopify.com</code> domain and confirm OAuth completed for the same FlowBot account.</li>
+<li><strong>Access denied / missing scope:</strong> add the required Admin API scope to the Shopify app version, release it and reconnect the store to grant it.</li>
+<li><strong>Webhook registration fails:</strong> set <code>APP_URL</code> to a reachable public HTTPS URL, deploy the webhook route and check the app's <code>write_webhooks</code> permission.</li>
+<li><strong>Product or order not found:</strong> pass the Shopify GraphQL GID, for example <code>gid://shopify/Product/...</code> or <code>gid://shopify/Order/...</code>, not a display name or SKU.</li>
+</ul>
+
+<h2>Current limitations — read before production</h2>
+<ul>
+<li>Product sync is manual and capped at 1,000 products per request; no automatic or incremental background sync.</li>
+<li>Product create/update covers title, description and status only. Variant editing, images and inventory writes are not supported; inventory is read-only.</li>
+<li>Order writes are limited to notes, tags and draft-order creation. Fulfillment, refunds, payment capture and order cancellation actions are not exposed.</li>
+<li>Shopify webhook-triggered workflows execute server-side, but their replies are not automatically delivered to customers as outbound WhatsApp messages.</li>
+<li>Shopify Storefront cart and Shopify-hosted checkout redirect are not implemented. Draft Order creation is not a completed checkout.</li>
+<li>Webhook handling currently runs synchronously; a durable queue and production-scale retry architecture are not included.</li>
+<li>Complete real-store OAuth, permissions, webhook delivery and end-to-end tests before production rollout.</li>
+</ul>
+<p>For the customer-facing overview and examples, see <a href="/shopify-whatsapp-integration">Shopify + WhatsApp integration</a>. For a chat-first product browsing experience built with FlowBot's native blocks, see the <a href="/whatsapp-mini-store">WhatsApp Mini Store</a>.</p>
+`,
   },
 
   {

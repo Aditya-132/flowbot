@@ -8,9 +8,9 @@ Anthropic/OpenAI/Gemini API key.
 
 🌐 **Live: [flochatbot.com](https://flochatbot.com)**
 
-✨ Highlights: 47 ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
+✨ Highlights: 50+ ready feature blocks · ✨ **AI Builder** — describe your bot in chat and the
 flowchart lands on your canvas, inventing custom blocks for anything not built-in (BYOK,
-builder-side only) · 🌐 **HTTP Request block** (full CRUD against any API) ·
+builder-side only) · 🌐 **HTTP Request block** (full CRUD against any API) · 🛍️ **Shopify integration** (product/order actions, inventory reads, store-event triggers) ·
 🧪 **Block Lab** to invent your own blocks from steps ·
 🏨 rich templates (Hotel Paradise Hyderabad — 77 blocks, restaurant, bank, chess academy, online
 store) · 💬 live chat simulator · 🔐 multi-user accounts with per-user bots · 🚀 one-click
@@ -49,7 +49,7 @@ ecommerce, booking and support workflows:
 | Booking/support | Appointment, Booking Confirm, Business Hours, Human Handoff, Human Handover (Resolver) |
 | Feedback | CSAT Rating, Feedback, Review Request |
 | Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
-| 🌐 Integrations | HTTP Request / API: GET/POST/PUT/PATCH/DELETE with headers, `{var}` templating in URL/body, JSON-path response extraction, success/error branches. Send Email: SMTP (app password) or POST to an email endpoint, success/error branches |
+| 🌐 Integrations | HTTP Request / API; Shopify nodes for product search/details/create/update, inventory reads, order list/details/notes/tags/draft orders and order/product event triggers; Send Email. Shopify checkout, inventory writes and automatic WhatsApp webhook replies are not yet supported. |
 | 🤖 AI (optional) | AI Reply — defaults to FlowBot's Z.ai GLM-4.7-Flash API (no customer key required); optional Anthropic / OpenAI / Gemini BYOK; type 0 to return to the deterministic flow |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
@@ -187,6 +187,29 @@ Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies thro
 
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
+
+## WhatsApp Mini Store — catalog, cart and order journeys
+
+FlowBot's native WhatsApp Mini Store is built from Store Catalog and Cart blocks in the visual builder. Configure product names, prices, descriptions, specifications and optional images; connect multiple catalog sections to a customer cart; let customers add products, change quantities or remove items; then continue into address collection, order confirmation and a payment step.
+
+- Each Store Catalog block supports up to three products; add more catalog blocks for additional sections.
+- The Cart block combines selected products for the current customer and exposes the order total and item details to later flow steps.
+- Connect Payment Link or Payment Gateway blocks after the cart, or call your own order API with HTTP Request.
+- The interactive [WhatsApp Mini Store demo](https://flochatbot.com/whatsapp-mini-store) shows a sample browse/cart journey.
+
+The native Mini Store and Shopify Admin API integration are related but separate: automatic Shopify catalogue mirroring, Shopify Storefront cart and hosted checkout redirect are not yet implemented. See the [Shopify setup guide](backend/SHOPIFY_SETUP.md).
+
+## Shopify integration — connect your store to workflow nodes
+
+FlowBot can connect a Shopify store through OAuth and use Shopify Admin API operations inside visual workflows. The Integrations palette includes dedicated nodes:
+
+- **Products:** List Products, Search Products, Get Product, Get Inventory (read-only), Create Product and Update Product (title, description, status).
+- **Orders:** List Orders, Get Order, Update Order Note, Add Order Tags and Create Draft Order.
+- **Triggers:** Order Created, Order Updated, Order Paid, Order Cancelled, Order Fulfilled, Product Created, Product Updated and Product Deleted.
+
+Action nodes save their response to a workflow variable and expose success/error branches. Product and order IDs can be mapped from previous blocks. See the complete [Shopify setup guide](backend/SHOPIFY_SETUP.md), the [Shopify SEO overview](https://flochatbot.com/shopify-whatsapp-integration), and the [WhatsApp Mini Store page](https://flochatbot.com/whatsapp-mini-store).
+
+**Important current boundaries:** Shopify catalogue sync is manual (up to 1,000 products per request); there is no automatic/incremental catalogue mirroring into Mini Store. Inventory is read-only. Product updates do not manage variants/images. Order write operations do not cover fulfillment, refunds, payment capture or cancellation. Shopify Storefront cart/hosted checkout are not implemented. Webhook-triggered workflows run server-side but do not automatically send outbound WhatsApp messages. Test with a Shopify development store before production use.
 
 ## Payments — bring your own Razorpay / Stripe
 
