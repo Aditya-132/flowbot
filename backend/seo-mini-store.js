@@ -53,7 +53,45 @@ module.exports = {
     <p class="sub">Try the interactive demo below · No signup needed to explore the builder</p>
   </div>
   <div class="hero-store-preview">
+    <div class="store-phone">
+      <div class="store-chat">
+        <div class="store-wa-head">
+          <div class="store-wa-avatar">S</div>
+          <div><strong>Studio Store</strong><small>Business account · Demo store</small></div>
+        </div>
+        <div class="store-chat-body">
+          <div class="store-bubble"><strong>Hey there! 👋 Welcome to Studio Store.</strong><p>Take a look at our bestsellers. Tap Add to cart to pick your favourites.</p></div>
+          <div class="store-bubble">
+            <strong>Featured products</strong><p>Handpicked essentials, ready to add to your bag.</p>
+            <div class="store-products">
+              <article class="store-product"><img src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&amp;fit=crop&amp;w=500&amp;q=80" alt="Red running sneaker" loading="lazy" width="500" height="360"><div class="store-product-info"><h3>Everyday Sneakers</h3><div class="store-price">₹1,499</div><button type="button" data-add="sneakers">Add to cart</button></div></article>
+              <article class="store-product"><img src="https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&amp;fit=crop&amp;w=500&amp;q=80" alt="Minimal wrist watch" loading="lazy" width="500" height="360"><div class="store-product-info"><h3>Classic Watch</h3><div class="store-price">₹2,199</div><button type="button" data-add="watch">Add to cart</button></div></article>
+              <article class="store-product"><img src="https://images.unsplash.com/photo-1503602642458-232111445657?auto=format&amp;fit=crop&amp;w=500&amp;q=80" alt="Modern home chair" loading="lazy" width="500" height="360"><div class="store-product-info"><h3>Studio Chair</h3><div class="store-price">₹3,499</div><button type="button" data-add="chair">Add to cart</button></div></article>
+              <article class="store-product"><img src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&amp;fit=crop&amp;w=500&amp;q=80" alt="Wireless headphones" loading="lazy" width="500" height="360"><div class="store-product-info"><h3>Wireless Headphones</h3><div class="store-price">₹1,899</div><button type="button" data-add="headphones">Add to cart</button></div></article>
+            </div>
+          </div>
+          <div class="store-bubble" id="store-feedback" aria-live="polite">Choose a product to start your cart.</div>
+        </div>
+        <div class="store-cartbar"><div><strong id="store-cart-count">Your cart · 0 items</strong><br><span id="store-cart-total">Total ₹0</span></div><button type="button" class="store-cart-button" id="store-toggle-cart">View cart</button></div>
+      </div>
+      <div class="store-cart-panel" id="store-cart-panel" aria-live="polite">
+        <strong>Your shopping cart</strong><div id="store-cart-items"><p class="store-demo-note">Your cart is empty.</p></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;padding-top:12px"><strong>Subtotal</strong><strong id="store-cart-subtotal">₹0</strong></div>
+        <button type="button" class="store-cart-button" id="store-checkout" style="width:100%;margin-top:12px">Continue to checkout</button>
+        <p class="store-demo-note">Demo only — no payment or real order is created.</p>
+      </div>
+    </div>
+  </div>
+  <div class="ownbanner">
+    <div class="ownbig">A shop that lives in the chat your customers already open.</div>
+    <p>Show products, guide shoppers through a catalog, collect cart items and connect the next step of your order journey — all in one WhatsApp conversation.</p>
+  </div>
+</section>
 
+<section id="try-store">
+  <h2>How this WhatsApp Mini Store works</h2>
+  <p>Explore the interactive store preview above. Add products, open the cart and try the sample checkout. It does not charge a payment method or send a real order.</p>
+  <div class="store-demo">
     <div class="store-side">
       <h2>A shopping flow, not just a product gallery</h2>
       <div class="card"><h3>1. Browse the catalog</h3><p>Customers see product names, photos, descriptions and prices in a familiar chat-led experience.</p></div>
