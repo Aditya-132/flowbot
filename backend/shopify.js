@@ -36,8 +36,9 @@ function safeEqual(a, b) {
 function verifyQuery(query, secret) {
   const supplied = String(query.hmac || "");
   if (!/^[a-f0-9]{64}$/i.test(supplied)) return false;
-  const message = Object.keys(query).filter((k) => k !== "hmac" && k !== "signature").sort()
-    .map((k) => `${k}=${Array.isArray(query[k]) ? query[k].join(",") : query[k]}`).join("&");
+  const params = new URLSearchParams();
+  Object.keys(query).filter((k) => k !== "hmac" && k !== "signature").sort().forEach((k) => params.append(k, Array.isArray(query[k]) ? query[k].join(",") : String(query[k])));
+  const message = params.toString();
   return safeEqual(crypto.createHmac("sha256", secret).update(message).digest("hex"), supplied);
 }
 function signedState(userId, secret) {
@@ -72,7 +73,7 @@ async function begin(req, res) {
     const redirect = new URL(`https://${shop}/admin/oauth/authorize`);
     redirect.searchParams.set("client_id", cfg.apiKey);
     redirect.searchParams.set("scope", SCOPES.join(","));
-    redirect.searchParams.set("redirect_uri", `${process.env.PUBLIC_BACKEND_URL || process.env.APP_URL || ""}/api/shopify/callback`);
+    redirect.searchParams.set("redirect_uri", process.env.SHOPIFY_REDIRECT_URI || `${process.env.PUBLIC_BACKEND_URL || ""}/api/shopify/callback`);
     redirect.searchParams.set("state", state);
     redirect.searchParams.set("expiring", "1");
     res.redirect(302, redirect.toString());
@@ -92,9 +93,9 @@ async function callback(req, res) {
     if (!response.ok || !token.access_token || !token.refresh_token) return res.status(502).send("Shopify token exchange failed. Please reconnect.");
     await store.pool.query(
       `INSERT INTO shopify_connections (user_id, shop_domain, access_token_enc, refresh_token_enc, access_expires_at, refresh_expires_at, scopes, updated_at)
-       VALUES ($1,$2,$3,$4,now() + ($5 || ' seconds')::interval,now() + ($6 || ' seconds')::interval,$7,now())
+       VALUES ($1,$2,$3,$4,now() + ($5::int * interval '1 second'),now() + ($6::int * interval '1 second'),$7,now())
        ON CONFLICT (user_id, shop_domain) DO UPDATE SET access_token_enc=$3, refresh_token_enc=$4,
-       access_expires_at=now() + ($5 || ' seconds')::interval, refresh_expires_at=now() + ($6 || ' seconds')::interval,
+       access_expires_at=now() + ($5::int * interval '1 second'), refresh_expires_at=now() + ($6::int * interval '1 second'),
        scopes=$7, updated_at=now()`,
       [state.userId, shop, encrypt(token.access_token, cfg.encryptionKey), encrypt(token.refresh_token, cfg.encryptionKey),
        Number(token.expires_in || 3600), Number(token.refresh_token_expires_in || 7776000), token.scope || SCOPES.join(",")]
@@ -123,7 +124,7 @@ async function accessToken(connection) {
   if (!response.ok || !next.access_token || !next.refresh_token) throw new Error("Shopify token refresh failed. Reconnect your store.");
   await store.pool.query(
     `UPDATE shopify_connections SET access_token_enc=$2,refresh_token_enc=$3,
-     access_expires_at=now()+($4 || ' seconds')::interval,refresh_expires_at=now()+($5 || ' seconds')::interval,updated_at=now()
+     access_expires_at=now()+($4::int * interval '1 second'),refresh_expires_at=now()+($5::int * interval '1 second'),updated_at=now()
      WHERE user_id=$1 AND shop_domain=$6`,
     [connection.user_id, encrypt(next.access_token,cfg.encryptionKey), encrypt(next.refresh_token,cfg.encryptionKey),
      Number(next.expires_in || 3600), Number(next.refresh_token_expires_in || 7776000), connection.shop_domain]
