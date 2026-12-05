@@ -287,6 +287,18 @@ const NODE_TYPES = {
     }),
     outputs: () => 2,
   },
+  shopify_trigger: {
+    label: "Shopify Trigger", icon: "🛍️", color: "#16A34A",
+    desc: "Starts this workflow when a connected Shopify store creates or updates an order or product.",
+    defaults: () => ({ shop: "", event: "order_created" }),
+    outputs: () => 1,
+  },
+  shopify_action: {
+    label: "Shopify Action", icon: "🛒", color: "#0F766E",
+    desc: "Read or update Shopify products and orders using your connected store.",
+    defaults: () => ({ shop: "", action: "get_products", resourceId: "{productId}", title: "{productTitle}", description: "", status: "DRAFT", note: "", saveAs: "shopifyResult", successMessage: "Done.", errorMessage: "Sorry, the Shopify action failed." }),
+    outputs: () => 2,
+  },
   http_request: {
     label: "HTTP Request / API", icon: "🌐", color: "#6366F1",
     desc: "Calls any external API (GET/POST/PUT/PATCH/DELETE) mid-flow and saves the response into a variable. Branches on success/error.",
@@ -390,7 +402,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "send_email", "ai_reply"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_action", "send_email", "ai_reply"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
   { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
@@ -403,6 +415,7 @@ const branchLabels = {
   business_hours: ["open", "closed"],
   product_search: ["found", "not found"],
   http_request: ["success", "error"],
+  shopify_action: ["success", "error"],
   send_email: ["success", "error"],
   payment_gateway: ["paid", "failed"],
   csat: ["1", "2", "3", "4", "5"],
@@ -2680,6 +2693,69 @@ function Builder({ user, onAuthed, onLogout }) {
                     <button style={S.addBtn} onClick={() => updateConfig(selNode.id, { pairs: [...selNode.config.pairs, { k: "keyword", a: "Answer text" }] })}>+ Add pair</button>
                   </Field>
                 )}
+
+                {selNode.type === "shopify_trigger" && (<>
+                  <Field label="Connected Shopify store domain">
+                    <input style={S.input} value={selNode.config.shop || ""} placeholder="your-store.myshopify.com"
+                      onChange={(e) => updateConfig(selNode.id, { shop: e.target.value.trim().toLowerCase() })} />
+                  </Field>
+                  <Field label="When should this workflow start?">
+                    <select style={S.input} value={selNode.config.event || "order_created"}
+                      onChange={(e) => updateConfig(selNode.id, { event: e.target.value })}>
+                      <option value="order_created">New Order</option>
+                      <option value="order_updated">Order Updated</option>
+                      <option value="product_updated">Product Updated</option>
+                    </select>
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Connect this store in Integrations and register its webhooks. Event fields: {'{shopifyPayload}'}, {'{orderId}'}, {'{productId}'}, {'{orderName}'}, {'{customerEmail}'}.</div>
+                </>)}
+
+                {selNode.type === "shopify_action" && (<>
+                  <Field label="Connected Shopify store domain">
+                    <input style={S.input} value={selNode.config.shop || ""} placeholder="your-store.myshopify.com"
+                      onChange={(e) => updateConfig(selNode.id, { shop: e.target.value.trim().toLowerCase() })} />
+                  </Field>
+                  <Field label="Action">
+                    <select style={S.input} value={selNode.config.action || "get_products"}
+                      onChange={(e) => updateConfig(selNode.id, { action: e.target.value })}>
+                      <option value="get_products">Get Products</option>
+                      <option value="get_product">Get Product</option>
+                      <option value="get_order">Get Order</option>
+                      <option value="create_product">Create Product (draft)</option>
+                      <option value="update_product">Update Product (title/description/status)</option>
+                      <option value="update_order">Update Order Note</option>
+                    </select>
+                  </Field>
+                  {["get_product", "get_order", "update_product", "update_order"].includes(selNode.config.action) && <Field label="Shopify resource ID ({productId}/{orderId} allowed)">
+                    <input style={S.input} value={selNode.config.resourceId || ""} placeholder="{productId} or {orderId}"
+                      onChange={(e) => updateConfig(selNode.id, { resourceId: e.target.value })} />
+                  </Field>}
+                  {["create_product", "update_product"].includes(selNode.config.action) && <>
+                    <Field label="Product title">
+                      <input style={S.input} value={selNode.config.title || ""} onChange={(e) => updateConfig(selNode.id, { title: e.target.value })} />
+                    </Field>
+                    <Field label="Description (HTML)">
+                      <textarea style={S.textarea} rows={3} value={selNode.config.description || ""} onChange={(e) => updateConfig(selNode.id, { description: e.target.value })} />
+                    </Field>
+                    <Field label="Product status">
+                      <select style={S.input} value={selNode.config.status || "DRAFT"} onChange={(e) => updateConfig(selNode.id, { status: e.target.value })}>
+                        <option value="DRAFT">Draft</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Archived</option>
+                      </select>
+                    </Field>
+                  </>}
+                  {selNode.config.action === "update_order" && <Field label="New order note">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.note || ""} onChange={(e) => updateConfig(selNode.id, { note: e.target.value })} />
+                  </Field>}
+                  <Field label="Save response as variable">
+                    <input style={S.input} value={selNode.config.saveAs || "shopifyResult"} onChange={(e) => updateConfig(selNode.id, { saveAs: e.target.value.replace(/[^a-zA-Z0-9_]/g, "") })} />
+                  </Field>
+                  <Field label="Success message (optional)">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.successMessage || ""} onChange={(e) => updateConfig(selNode.id, { successMessage: e.target.value })} />
+                  </Field>
+                  <Field label="Error message">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""} onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
+                  </Field>
+                </>)}
 
                 {selNode.type === "http_request" && (<>
                   <Field label="Method">
