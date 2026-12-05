@@ -2702,9 +2702,18 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="When should this workflow start?">
                     <select style={S.input} value={selNode.config.event || "order_created"}
                       onChange={(e) => updateConfig(selNode.id, { event: e.target.value })}>
-                      <option value="order_created">New Order</option>
-                      <option value="order_updated">Order Updated</option>
-                      <option value="product_updated">Product Updated</option>
+                      <optgroup label="Orders">
+                        <option value="order_created">Order Created</option>
+                        <option value="order_updated">Order Updated</option>
+                        <option value="order_paid">Order Paid</option>
+                        <option value="order_cancelled">Order Cancelled</option>
+                        <option value="order_fulfilled">Order Fulfilled</option>
+                      </optgroup>
+                      <optgroup label="Products">
+                        <option value="product_created">Product Created</option>
+                        <option value="product_updated">Product Updated</option>
+                        <option value="product_deleted">Product Deleted</option>
+                      </optgroup>
                     </select>
                   </Field>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Connect this store in Integrations and register its webhooks. Event fields: {'{shopifyPayload}'}, {'{orderId}'}, {'{productId}'}, {'{orderName}'}, {'{customerEmail}'}.</div>
