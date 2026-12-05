@@ -1,0 +1,500 @@
+# FlowBot — Full Codebase Guide
+
+> This document is the expanded technical and product reference for the FlowBot repository. It is intended for AI assistants, code agents, developers and technical evaluators who need a grounded overview of the actual source tree. It describes repository structure, runtime boundaries, supported features and known limitations; it is not a substitute for reading the implementation before changing behavior.
+
+- Product: https://flochatbot.com/
+- Application: https://flochatbot.com/app
+- Public documentation: https://flochatbot.com/docs
+- Source repository: https://github.com/Aditya-132/flowbot
+- Compact AI index: https://flochatbot.com/llms.txt
+- Expanded AI reference: https://flochatbot.com/llms-full.txt
+
+## 1. Product and operating model
+
+FlowBot is a visual workflow builder for WhatsApp chatbots and customer journeys. Users create a flow from connected blocks, configure each block, simulate messages, connect a WhatsApp provider and activate the workflow. It also supports website chat/share surfaces, inbox operations, broadcasts, payment journeys, a native WhatsApp Mini Store, Shopify Admin API actions/triggers, and optional AI features.
+
+The core workflow engine is deterministic. A saved flow is represented by nodes and edges; configured node behavior and outgoing ports determine execution. AI is not required for normal flow execution. AI Builder and AI Reply are separate optional capabilities.
+
+The same backend engine is used by the simulator and live provider webhook paths. This is important: do not describe the product as an autonomous AI agent or imply that normal message routing depends on a model.
+
+## 2. Repository map
+
+### Root
+- `package.json`: root scripts and runtime metadata.
+- `README.md`: product overview, setup, providers, blocks, APIs and limitations.
+- `llms.txt`: concise AI-readable product index.
+- `llms-full.txt`: this expanded codebase guide.
+- `DEPLOY.md`: Vercel deployment and local development guide.
+- `MCP.md`: user-facing remote MCP setup and security reference.
+- `docker-compose.yml`: local PostgreSQL service.
+- `vercel.json`: Vercel build, serverless function, routing and cron configuration.
+- `render.yaml`: persistent-host deployment blueprint.
+- `api/index.js`: Vercel entry point that exposes the Express app.
+- `marketing/launch-kit.md`: launch and marketing material.
+
+### Backend — `backend/`
+- `server.js`: Express application, REST API, authentication routes, flow CRUD, provider webhooks, public chat/share routes, inbox, broadcasts, analytics, payment endpoints, Shopify endpoints and MCP mounting.
+- `engine.js`: deterministic flow interpreter; resolves nodes, edges, ports, variables and block behavior for conversations.
+- `block-catalog.js`: canonical built-in block metadata, configuration fields, output rules and port rules. Keep frontend, engine, docs and MCP catalog behavior aligned with this file.
+- `store.js`: PostgreSQL persistence and schema/table initialization or migrations.
+- `auth.js`: account signup/login and bearer-session helpers.
+- `variables.js`: collected customer data helpers, internal-variable filtering, contact identity and column ordering.
+- `assistant.js`: optional AI Builder backend.
+- `chaos.js`: draft-flow chaos testing/simulation helpers.
+- `codegen.js`: standalone bot server code generation.
+- `zip.js`: downloadable project ZIP generation.
+- `widget.js`: public website chat widget, chat/share page rendering and related public surfaces.
+- `payments.js`: Razorpay/Stripe payment-link creation, webhook verification, state transitions and payment helpers.
+- `shopify.js`: Shopify OAuth/API integration, product/order operations and webhook support.
+- `meta.js`, `twilio.js`, `green.js`, `whapi.js`, `whinta.js`: WhatsApp provider adapters.
+- `plugins/mcp/`: remote MCP server, OAuth 2.1/PKCE, account-scoped tools and documentation search.
+- `docs.js`: server-rendered documentation routes and reference content.
+- `seo.js`, `seo-mini-store.js`, `seo-shopify.js`, `compare.js`, `template-pages.js`: public marketing, SEO, comparison, Mini Store, Shopify and template pages.
+- `sidekick.js`: FlowBot Sidekick server-side integration.
+- `SHOPIFY_SETUP.md`: Shopify app setup, scopes, environment, workflows and limitations.
+- `.env.example`: names and purpose of supported server environment variables; never put real secrets in source control.
+- `test/`: Node test-runner tests for block catalog, flow layout, variables, Mini Store, payments, order/billing and AI quota.
+
+### Frontend — `frontend/`
+- `src/App.jsx`: main React application and visual flow builder, including canvas, block palette, configuration inspector, simulator, activation, code export, inbox, broadcasts, analytics and integration surfaces.
+- `src/Auth.jsx`: signup/login UI.
+- `src/api.js`: frontend API client.
+- `src/templates.js`: ready-made workflow templates.
+- `src/MiniStoreEditors.jsx`: Mini Store block configuration UI.
+- `src/PaymentSettings.jsx`: per-bot Razorpay/Stripe settings and connection/test UI.
+- `src/ShopifyIntegration.jsx`: Shopify connection, disconnect and integration UI.
+- `src/SidekickWidget.jsx`, `src/sidekick-embed.jsx`: Sidekick UI and embeddable entry.
+- `src/plugins/mcp/McpIntegration.jsx`: MCP connection UI.
+- `src/main.jsx`: React application entry.
+- `vite.config.js`, `vite.sidekick.config.js`: Vite build configurations.
+- `public/`: static icons, manifest, demo media and Open Graph assets.
+
+### Other source and operations
+- `.github/workflows/`: CI checks for MCP catalog, Mini Store and Shopify-related changes.
+- `docs/SIDEKICK.md`: Sidekick setup/technical reference.
+- `render.yaml`, `vercel.json`, `DEPLOY.md`: deployment configuration and instructions.
+
+## 3. Technology stack and local development
+
+- Frontend: React 18 and Vite.
+- Backend: Node.js and Express 4, CommonJS modules.
+- Database: PostgreSQL via `pg`.
+- MCP: `@modelcontextprotocol/sdk` and Zod.
+- Email: Nodemailer.
+- Frontend package scripts: `dev`, `build`, `build:sidekick`, `preview`.
+- Backend package scripts: `start`, `dev`, `test`.
+
+Typical local setup from repository root:
+
+```bash
+docker compose up -d
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run build --prefix frontend
+npm start
+```
+
+The backend defaults to port 3001. The builder is served at `http://localhost:3001/app`. See [DEPLOY.md](https://github.com/Aditya-132/flowbot/blob/sofipy-integration/DEPLOY.md) for the current deployment-specific behavior and environment configuration.
+
+## 4. Workflow data model and execution
+
+A flow consists of nodes and directed edges. Nodes have a type and configuration; edges connect a source node output port to a target node. Branching blocks expose multiple output ports. Port indices are zero-based and their meaning is block-specific.
+
+The canonical catalog is `backend/block-catalog.js`. It records block type, label, description, configurable fields and output rule. The frontend's node definitions and the runtime in `backend/engine.js` must remain consistent with this catalog.
+
+Important general rules:
+- A flow has one Welcome entry block; it cannot be the target of an edge.
+- Option-driven blocks expose one output per configured option in option order.
+- Condition-like blocks use explicitly defined true/false or success/error ports.
+- Terminal blocks have no outgoing ports.
+- A disconnected or invalid path must not be described as guaranteed to continue.
+- The simulator does not send a real WhatsApp message.
+- Do not assume every provider renders every interactive message type natively; adapters may fall back to numbered text menus.
+
+### Built-in block catalog
+
+The catalog currently defines these block types. For exact field names and port rules, read `backend/block-catalog.js` and the live documentation generated from it.
+
+**Conversation and routing**
+- `welcome` — Welcome Message / flow entry.
+- `menu` — numbered menu choices.
+- `clickable_menu` — native WhatsApp reply buttons where supported.
+- `quick_reply` — short choice branches.
+- `interactive_list` — tappable list where supported, with provider-dependent fallback.
+- `language` — language-choice router.
+- `condition` — variable comparison with true/false branches.
+- `business_hours` — opening-hours/timezone routing.
+- `faq` — keyword-to-answer auto-reply.
+- `goodbye` — final message / terminal.
+- `text` — plain text message.
+- `link` — text and URL.
+- `image` and `media` — media URL delivery.
+- `coupon` — offer/coupon message.
+- `delay` — wait before continuing.
+
+**Customer data and support**
+- `collect`, `collect_email`, `collect_phone`, `collect_address`, `collect_number` — collect and store customer input.
+- `lead_qualify` — qualify a lead through choice branches.
+- `csat` — 1–5 rating branches.
+- `feedback` — free-text feedback.
+- `human_handoff` — hand conversation to a human/inbox.
+- `human_handoff_resolver` — resolver-ticket handover flow.
+- `tag_customer` — add a customer/session tag.
+- `save_note` — save an internal note.
+- `set_variable`, `global_variables`, `math_operations` — set or calculate conversation variables.
+
+**Commerce, booking and fulfilment journeys**
+- `product_card` — one product card.
+- `catalog` — simple product/service listing.
+- `store_catalog` — native Mini Store product catalog; up to three products per block and shared cart across catalog blocks.
+- `cart` — shared Mini Store cart, quantity updates and item removal.
+- `product_search` — product search with found/not-found branches.
+- `order_status` — collect order ID and show configured order context.
+- `tracking_link` — collect tracking ID and construct tracking URL.
+- `appointment` — collect preferred appointment date/time.
+- `booking_confirm` — booking confirmation.
+- `order_billing` — multi-list product selection and combined itemised bill.
+- `payment_link` — share a configured payment URL.
+- `payment_gateway` — create and wait for a real Razorpay/Stripe payment link.
+- `return_policy`, `shipping_info`, `abandoned_cart`, `review_request` — commerce messaging.
+- `location` — share address/map URL.
+- `contact_card` — share contact details.
+
+**Integrations and extensibility**
+- `http_request` — call an external HTTP API, save response and branch success/error.
+- `send_email` — send email using configured SMTP/endpoint mode, with success/error branches.
+- `ai_reply` — optional bring-your-own-key AI chat.
+- `custom` — Block Lab custom workflow assembled from ordered steps.
+
+### Block Lab custom step kinds
+- `say`: send a message.
+- `ask`: ask a question and store the validated answer.
+- `set`: set a variable.
+- `api`: call an API and store a response.
+- `ai`: optional BYOK AI interaction.
+- `choice`: branch by option; this must be the final custom step.
+
+## 5. Variables and customer data
+
+FlowBot supports interpolated conversation variables, such as `{name}`, in configured messages and supported block fields. Collection and variable-setting blocks write values into the conversation session for later blocks.
+
+`backend/variables.js` contains helpers for:
+- identifying contacts from simulator, website widget and provider channels;
+- filtering engine-internal routing variables from customer data;
+- determining which configured fields appear in the collected-data table;
+- deriving display names from customer-provided variables or provider profile names;
+- bounding stored variable key/value sizes.
+
+Do not treat internal routing fields (for example menu-choice or handoff flags) as customer-submitted profile data.
+
+## 6. WhatsApp providers
+
+Provider adapters are separated by file and called from the server/webhook integration.
+
+- **Meta WhatsApp Cloud API** — `backend/meta.js`; official Cloud API webhook and send-message integration.
+- **Twilio** — `backend/twilio.js`; WhatsApp webhook/TwiML behavior.
+- **Green API** — `backend/green.js`; linked-device REST/webhook adapter.
+- **Whapi.cloud** — `backend/whapi.js`; REST/webhook adapter.
+- **Whinta** — `backend/whinta.js`; REST/webhook adapter.
+
+Provider credentials are configured for a bot and kept server-side. Never expose provider secrets in frontend responses, public share pages, generated code samples or MCP tool output.
+
+Interactive message support differs by provider. Clickable reply buttons and interactive lists may use native payloads only where the provider supports them and limits are satisfied; safe text-menu fallback behavior may apply. Consult the adapter and current provider documentation before claiming parity.
+
+## 7. Native WhatsApp Mini Store
+
+The native Mini Store is part of the FlowBot workflow engine and is configured through `store_catalog` and `cart` blocks.
+
+Supported journey:
+1. Display configured product cards from one or more Store Catalog blocks.
+2. Let a customer add products to a shared cart.
+3. Let the customer update quantities or remove items.
+4. Pass cart item details and totals to subsequent order, address, confirmation or payment steps.
+5. Connect payment or external order APIs as required by the flow.
+
+A Store Catalog block supports up to three products; additional catalog blocks can provide further sections. The Mini Store is not an automatic Shopify catalogue mirror.
+
+- Product page: https://flochatbot.com/whatsapp-mini-store
+- Backend implementation: `backend/engine.js`, `backend/store.js`
+- Frontend configuration: `frontend/src/MiniStoreEditors.jsx`
+- Tests: `backend/test/mini-store.test.js`
+
+## 8. Payments
+
+The Payment Gateway block creates a payment link on the bot owner's own Razorpay or Stripe account. FlowBot is not the merchant of record for these owner-connected gateways.
+
+Relevant implementation:
+- `backend/payments.js`: payment creation, provider interaction, signature checks and payment state logic.
+- `frontend/src/PaymentSettings.jsx`: owner configuration and connection testing.
+- `backend/server.js`: payment settings, test and webhook routes.
+- `backend/test/payments.test.js`: payment tests.
+
+Supported behavior described by the repository:
+- Razorpay Payment Links and Stripe hosted Checkout Sessions.
+- Per-bot gateway configuration.
+- Gateway secrets encrypted using `PAYMENT_ENC_KEY`; secrets are masked in read responses.
+- Per-bot webhook URLs and signature verification.
+- Idempotent payment event handling and paid/failed state transitions.
+- Payment block ports: port 0 = paid; port 1 = failed.
+- Payment variables include `payment_status`, `payment_amount` and `payment_id`.
+- Simulator can exercise paid/failed branches without creating a real payment.
+
+Payment test-connection can create a real low-value payment link; do not trigger it without the owner's explicit intent. Changing the encryption key can make previously encrypted credentials unreadable. See https://flochatbot.com/docs/payments.
+
+## 9. Shopify Admin API integration
+
+Shopify connects through OAuth and workflow nodes. Main implementation is `backend/shopify.js`; server routes and webhook handling are in `backend/server.js`; runtime integration is in `backend/engine.js`; UI is `frontend/src/ShopifyIntegration.jsx`; setup is `backend/SHOPIFY_SETUP.md`.
+
+Supported operations documented in the current implementation:
+- Products: list, search, get, create (draft by default) and update title/description/status.
+- Inventory: read inventory levels only.
+- Orders: list, get, update order note, add order tags and create draft order.
+- Triggers: order created, updated, paid, cancelled, fulfilled; product created, updated and deleted.
+
+Important current boundaries:
+- Product sync is manual, paginated and limited to up to 1,000 products per request; no automatic/incremental background sync.
+- Product update does not manage variants or images.
+- Inventory writes are not supported.
+- Order operations do not provide fulfillment, refunds, payment capture or cancellation.
+- Shopify Storefront cart and Shopify-hosted checkout redirect are not implemented.
+- Shopify webhook-triggered workflows execute server-side but do not automatically send outbound WhatsApp messages.
+- Shopify Admin integration and native Mini Store are separate features.
+- Test OAuth, permissions, webhook delivery and end-to-end workflows with a development store before production use.
+
+Documentation:
+- https://flochatbot.com/shopify-whatsapp-integration
+- https://flochatbot.com/docs/shopify
+- https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
+
+## 10. Website widget, share pages, inbox and broadcasts
+
+The public widget and share-page implementation is in `backend/widget.js`; public and account routes are wired through `backend/server.js`; frontend builder surfaces are mainly in `frontend/src/App.jsx`.
+
+Capabilities include:
+- publish a public chat widget or share page for a bot;
+- run public visitor messages through a rate-limited chat endpoint;
+- inspect conversations and message history in the inbox;
+- enable/disable human takeover for a conversation and send agent replies;
+- queue broadcasts to contacts who have messaged the bot on its current provider;
+- view conversation analytics and block funnel/replay information.
+
+Public endpoints are rate-limited. Broadcast delivery is scheduled/queued and deployment cadence matters; on Vercel the cron configuration drives queued work. Read `vercel.json` and `DEPLOY.md` before changing worker assumptions.
+
+## 11. AI features
+
+AI is optional and separated from deterministic execution.
+
+- **AI Builder** (`backend/assistant.js`): helps generate or edit a draft flow using user-supplied provider configuration.
+- **AI Reply** (`ai_reply` block): optional BYOK conversational response inside a workflow.
+- **Custom Block AI step** (`kind: ai`): optional AI step inside Block Lab.
+- **Sidekick** (`backend/sidekick.js`, frontend Sidekick components): separate Sidekick integration.
+- **MCP documentation search** can retrieve FlowBot documentation for client assistants.
+
+Never invent provider API keys, expose secrets, or imply that the user's model subscription is automatically available to backend AI blocks. AI Builder and AI Reply have separate credential/configuration semantics.
+
+## 12. Remote MCP integration
+
+FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. The MCP implementation lives in `backend/plugins/mcp/`; the root `MCP.md` is the user-facing setup guide; the frontend integration is in `frontend/src/plugins/mcp/McpIntegration.jsx`.
+
+The documented integration uses OAuth 2.1 Authorization Code with PKCE S256 and account-scoped authorization. The tool surface includes:
+- `list_bots`
+- `get_bot`
+- `create_bot`
+- `update_bot`
+- `simulate_bot`
+- `list_custom_blocks`
+- `search_flowbot_docs` for product/block documentation discovery
+
+Safety boundaries:
+- MCP operations are scoped to the authorizing FlowBot account.
+- MCP simulation does not send a real WhatsApp message.
+- Creating/updating a draft does not activate a bot.
+- MCP tools do not return provider credentials.
+- MCP cannot read or write payment gateway keys.
+- Do not claim a tool can activate a bot or send customer messages unless the current tool implementation explicitly supports it.
+
+## 13. HTTP API overview
+
+The Express routes are implemented in `backend/server.js`. This list is a navigational overview, not a guarantee that every route is public or unauthenticated. Most account-owned flow and integration endpoints require a FlowBot bearer session.
+
+### Authentication and flows
+- `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `GET/POST /api/flows`
+- `GET/PUT/DELETE /api/flows/:id`
+- `POST /api/flows/:id/activate`, `POST /api/flows/:id/deactivate`
+- `POST /api/flows/:id/simulate`
+- `GET /api/flows/:id/code`, `GET /api/flows/:id/code.zip`
+
+### Blocks, AI and testing
+- `GET/POST/PUT/DELETE /api/blocks`
+- `POST /api/assistant`
+- `POST /api/chaos`
+- `POST /api/flows/:id/timemachine`
+
+### Analytics, inbox and broadcasts
+- `GET /api/flows/:id/analytics`
+- `GET /api/flows/:id/funnel`
+- `GET /api/flows/:id/replay?key=`
+- `GET /api/flows/:id/inbox`
+- `GET /api/flows/:id/inbox/thread?key=`
+- `POST /api/flows/:id/inbox/agent`
+- `POST /api/flows/:id/inbox/send`
+- `GET/POST /api/flows/:id/broadcasts`
+- `GET /api/cron/broadcasts`
+
+### Public widget/share and health
+- `POST /api/flows/:id/publish`
+- `POST /api/public/:key/chat`, `GET /api/public/:key/updates`
+- `GET /widget.js`, `GET /chat/:key`, `GET /share/:key`, `GET /api/share/:key/flow`
+- `GET /api/health`, `GET /api/healthz`
+
+### Provider webhooks
+- Twilio: `POST /whatsapp/:id`
+- Meta: `GET/POST /meta/webhook/:id`
+- Green API: `POST /green/webhook/:id`
+- Whapi.cloud: `POST /whapi/webhook/:id`
+- Whinta: `POST /whinta/webhook/:id`
+
+### Payments and Shopify
+- Payments: `POST /payments/webhook/:flowId/:provider`
+- Payment settings/test/status/simulator routes under `/api/flows/:id/payments/*`
+- Shopify OAuth callback and authenticated integration routes are implemented in `backend/server.js`; consult `backend/SHOPIFY_SETUP.md` for exact current paths and configuration.
+
+### MCP and OAuth
+- MCP endpoint: `/mcp`
+- OAuth discovery/authorization/token/revocation endpoints are documented in `MCP.md` and implemented under `backend/plugins/mcp/`.
+
+For exact request/response schemas, authentication middleware and route behavior, inspect the implementation and generated docs. Do not infer request bodies from route names.
+
+## 14. Environment configuration and secrets
+
+The canonical example file is `backend/.env.example`; deployment details are in `DEPLOY.md`. Relevant variables include:
+- `DATABASE_URL`: PostgreSQL connection.
+- `PORT`: backend listen port.
+- `CRON_SECRET`: protects the scheduled broadcast/cleanup endpoint when configured.
+- Provider base URL overrides such as `GRAPH_API_BASE`, `GREEN_API_BASE`, `WHAPI_API_BASE`, `WHINTA_API_BASE`, and `TWILIO_API_BASE`.
+- `FLOWBOT_ALLOW_PRIVATE_URLS`: explicit override for private/loopback HTTP Request or AI destinations; private destinations are blocked by default.
+- `FLOW_CACHE_TTL_MS`: flow cache lifetime.
+- `PAYMENT_ENC_KEY`: encryption key for per-bot payment gateway credentials.
+- `PUBLIC_BASE_URL` (and documented fallback URL variables): public URL used to construct webhook/return URLs.
+- Shopify variables: `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_TOKEN_ENCRYPTION_KEY`, `SHOPIFY_REDIRECT_URI`, optional `SHOPIFY_API_VERSION`, and application URL configuration.
+- Sidekick variables: `SIDEKICK_WORKER_URL`, `SIDECAR_SERVICE_SECRET`.
+- Mini Store image upload variables: Cloudinary cloud name, API key and API secret.
+- Optional server-side AI provider configuration where enabled.
+
+Never commit actual API keys, OAuth secrets, encryption keys, database URLs containing passwords, webhook secrets or customer data. Do not paste secrets into public issues or documentation. Rotate any credential that has been exposed.
+
+## 15. Database and persistence
+
+PostgreSQL is the durable application store. `backend/store.js` contains persistence helpers and database schema setup. Flow definitions, accounts, provider configuration, conversation/session data, inbox/broadcast data, payment records/events and integration-related records are persisted by the backend.
+
+Deployment considerations:
+- Use a managed PostgreSQL database and a pooled connection string when deploying serverless instances, as described in `DEPLOY.md`.
+- Vercel is serverless; do not assume a permanently running in-process worker.
+- Broadcast draining and cleanup are driven by the configured cron endpoint on Vercel.
+- The repository documents session and chat-history cleanup behavior; verify the current implementation before changing retention assumptions.
+- Avoid expensive unbounded queries and uncontrolled concurrency; database connection limits and serverless instance fan-out matter.
+
+## 16. Deployment architecture
+
+### Vercel
+The deployment is a single Express app exposed through `api/index.js`. The frontend is built and bundled into the serverless function. Rewrites route app, marketing, API and webhook paths through Express. A Vercel Cron schedule calls the broadcast/cleanup endpoint.
+
+Important runtime constraints in `DEPLOY.md`:
+- Serverless functions do not provide a permanently running process.
+- Function duration is configured in `vercel.json`; long chains of delays may exceed it.
+- Cron cadence affects queued broadcast drain time.
+- Persistent-host deployment may be more suitable for workflows that need long-running processes or chained waits.
+
+### Render / persistent host
+`render.yaml` is retained as a persistent-host deployment blueprint. Review its current service and environment definitions before using it.
+
+Do not assume a branch is deployed just because code has been committed. The production Vercel branch is configured separately in the Vercel project.
+
+## 17. Tests and quality checks
+
+Backend tests use Node's built-in test runner via `npm test` in `backend/`.
+
+Current test files:
+- `backend/test/ai-quota.test.js`
+- `backend/test/block-catalog.test.js`
+- `backend/test/flow-layout.test.js`
+- `backend/test/mini-store.test.js`
+- `backend/test/order-billing.test.js`
+- `backend/test/payments.test.js`
+- `backend/test/variables.test.js`
+
+Frontend production build:
+`npm run build --prefix frontend`
+
+GitHub Actions workflows include:
+- `.github/workflows/mcp-catalog-checks.yml`
+- `.github/workflows/mini-store.yml`
+- `.github/workflows/shopify-checks.yml`
+
+A commit is not evidence that CI passed. Check the relevant workflow run for the exact commit before reporting test success.
+
+## 18. Documentation and public pages
+
+Server-rendered documentation and marketing routes are primarily defined in backend modules:
+- `backend/docs.js`: documentation overview and topic pages.
+- `backend/seo.js`: homepage, core SEO pages, FAQ and sitemap-related page registration.
+- `backend/seo-mini-store.js`: Mini Store landing page.
+- `backend/seo-shopify.js`: Shopify integration landing page.
+- `backend/compare.js`: comparison pages.
+- `backend/template-pages.js`: template landing pages.
+
+Useful public routes:
+- https://flochatbot.com/docs
+- https://flochatbot.com/docs/getting-started
+- https://flochatbot.com/docs/go-live
+- https://flochatbot.com/docs/blocks
+- https://flochatbot.com/docs/block-functionality
+- https://flochatbot.com/docs/payments
+- https://flochatbot.com/docs/ai-features
+- https://flochatbot.com/docs/code-export
+- https://flochatbot.com/docs/shopify
+- https://flochatbot.com/whatsapp-mini-store
+- https://flochatbot.com/shopify-whatsapp-integration
+
+## 19. Code-change guidance for AI coding agents
+
+When modifying this repository:
+1. Read the relevant implementation before editing; this guide is a map, not a complete specification.
+2. For a new or changed block, inspect and update the canonical catalog, runtime engine, frontend node/config UI, docs, MCP discovery behavior and tests as applicable.
+3. Preserve the deterministic engine model. Do not add hidden AI dependencies to ordinary block execution.
+4. Keep provider-specific behavior in the relevant adapter and test provider-specific fallbacks.
+5. Keep secrets server-side, encrypted where required, masked in responses and excluded from generated code and MCP output.
+6. Validate ownership and authorization on account-scoped API routes.
+7. Treat external webhooks as untrusted input; verify signatures/tokens where supported and make duplicate delivery safe.
+8. Keep Mini Store and Shopify Admin API semantics distinct unless a real sync/checkout feature is explicitly implemented.
+9. Update docs and tests alongside behavior changes; do not document planned behavior as shipped.
+10. Run focused backend tests and frontend build. Report exactly which checks ran and whether they passed.
+11. Do not claim deployment, merge, live URL availability or successful end-to-end provider testing without evidence.
+12. Do not change the production branch or deploy production without explicit authorization.
+
+## 20. Accuracy and non-overclaim rules
+
+- FlowBot is a workflow builder with optional AI features; normal workflow routing is deterministic.
+- A simulator run is not a real WhatsApp send.
+- Provider features and interactive message rendering differ by provider.
+- Shopify webhooks do not automatically send outbound WhatsApp replies.
+- Shopify does not automatically mirror its catalogue into the native Mini Store.
+- Shopify inventory writes, variants/images management, fulfillment, refunds, payment capture, order cancellation, Storefront cart and hosted checkout redirect are not part of the currently documented integration.
+- Payment Gateway uses the bot owner's connected gateway account; FlowBot should not be described as holding customer funds or acting as the merchant.
+- MCP draft creation/editing and simulation do not activate bots or send live customer messages.
+- Do not state that tests passed unless the corresponding commands/workflows were run for the relevant commit.
+- Do not treat the current branch as production. Verify the deployment configuration and live URL independently.
+
+## 21. Canonical source links
+
+- Repository: https://github.com/Aditya-132/flowbot
+- README: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/README.md
+- Backend server: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/server.js
+- Flow engine: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/engine.js
+- Block catalog: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/block-catalog.js
+- PostgreSQL store: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/store.js
+- Frontend builder: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/frontend/src/App.jsx
+- Shopify setup: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
+- MCP setup: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/MCP.md
+- Deployment: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/DEPLOY.md
