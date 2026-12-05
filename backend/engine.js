@@ -579,8 +579,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             name: String(interp(list.name || `List ${index + 1}`, session.vars)),
             items: (Array.isArray(list.items) ? list.items : []).slice(0, 100).map((item) => ({
               name: interp(item.name || "Item", session.vars),
-              price: Number(String(interp(item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
-            })).filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0),
+              priceShown: Number(String(interp(item.priceShown ?? item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
+              priceUsed: Number(String(interp(item.priceUsed ?? item.price ?? 0, session.vars)).replace(/[^\d.-]/g, "")),
+            })).filter((item) => item.name.trim() && Number.isFinite(item.priceShown) && item.priceShown >= 0 && Number.isFinite(item.priceUsed) && item.priceUsed >= 0),
           })).filter((list) => list.items.length);
           if (!lists.length) {
             out.push("This order menu has no valid products. Add at least one list with valid product prices in the block settings.");
@@ -610,7 +611,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           })}`;
           const showProducts = () => [
             interp(c.prompt || `🛍️ ${lists[cart.listIndex].name} — choose an item:`, session.vars),
-            ...lists[cart.listIndex].items.map((item, i) => `${i + 1}. ${item.name} — ${cart.currency}${item.price}`),
+            ...lists[cart.listIndex].items.map((item, i) => `${i + 1}. ${item.name} — ${cart.currency}${item.priceShown}`),
             "Reply with the item number.",
           ].join("\n");
           if (lists.length > 1 && routedIndex < 0) {
@@ -1106,7 +1107,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     })}`;
     const showProducts = () => [
       interp(c.prompt || `🛍️ ${activeList().name} — choose an item:`, session.vars),
-      ...activeList().items.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.price}`),
+      ...activeList().items.map((item, i) => `${i + 1}. ${item.name} — ${symbol}${item.priceShown ?? item.price}`),
       "Reply with the item number.",
     ].join("\n");
     const finishOrder = async () => {
@@ -1158,7 +1159,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       order.pending = activeList().items[index];
       session.state = `order|${nodeId}|quantity`;
       out.push(interp(c.quantityPrompt || "How many {item_name} would you like?", {
-        ...session.vars, item_name: order.pending.name, item_price: order.pending.price,
+        ...session.vars, item_name: order.pending.name, item_price: order.pending.priceShown, item_price_used: order.pending.priceUsed,
       }));
       return out;
     }
@@ -1170,16 +1171,16 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
       const quantity = Number(t);
       const item = order.pending;
-      const subtotal = Math.round(item.price * quantity * 100) / 100;
+      const subtotal = Math.round(item.priceUsed * quantity * 100) / 100;
       const existingLine = order.lines.find((line) =>
-        line.category === activeList().name && line.name === item.name && line.price === item.price);
+        line.category === activeList().name && line.name === item.name && line.price === item.priceUsed);
       if (existingLine) {
         existingLine.quantity += quantity;
         existingLine.subtotal = Math.round((existingLine.price * existingLine.quantity) * 100) / 100;
       } else {
         order.lines.push({
           name: item.name, category: activeList().name, currency: symbol,
-          price: item.price, quantity, subtotal,
+          price: item.priceUsed, priceShown: item.priceShown, quantity, subtotal,
         });
       }
       order.total = Math.round((order.total + subtotal) * 100) / 100;

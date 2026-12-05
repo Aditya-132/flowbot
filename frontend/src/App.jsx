@@ -2569,14 +2569,28 @@ function Builder({ user, onAuthed, onLogout }) {
                                   lists[listIndex] = { ...lists[listIndex], items };
                                   updateConfig(selNode.id, { lists });
                                 }} />
-                              <input style={S.input} type="number" min="0" step="0.01" value={item.price ?? 0} placeholder="Price"
-                                onChange={(e) => {
-                                  const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
-                                  const items = [...(lists[listIndex].items || [])];
-                                  items[itemIndex] = { ...items[itemIndex], price: Number(e.target.value) };
-                                  lists[listIndex] = { ...lists[listIndex], items };
-                                  updateConfig(selNode.id, { lists });
-                                }} />
+                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                                <label style={{ fontSize: 10, color: "#64748b" }}>Price shown
+                                  <input style={S.input} type="number" min="0" step="0.01" value={item.priceShown ?? item.price ?? 0} placeholder="Price shown"
+                                    onChange={(e) => {
+                                      const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                                      const items = [...(lists[listIndex].items || [])];
+                                      items[itemIndex] = { ...items[itemIndex], priceShown: Number(e.target.value) };
+                                      lists[listIndex] = { ...lists[listIndex], items };
+                                      updateConfig(selNode.id, { lists });
+                                    }} />
+                                </label>
+                                <label style={{ fontSize: 10, color: "#64748b" }}>Price used
+                                  <input style={S.input} type="number" min="0" step="0.01" value={item.priceUsed ?? item.price ?? 0} placeholder="Price used"
+                                    onChange={(e) => {
+                                      const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
+                                      const items = [...(lists[listIndex].items || [])];
+                                      items[itemIndex] = { ...items[itemIndex], priceUsed: Number(e.target.value) };
+                                      lists[listIndex] = { ...lists[listIndex], items };
+                                      updateConfig(selNode.id, { lists });
+                                    }} />
+                                </label>
+                              </div>
                             </div>
                             <button style={S.miniBtn} title="Remove product"
                               onClick={() => {
@@ -2589,7 +2603,7 @@ function Builder({ user, onAuthed, onLogout }) {
                         {(list.items || []).length < 100 && (
                           <button style={S.addBtn} onClick={() => {
                             const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
-                            lists[listIndex] = { ...lists[listIndex], items: [...(lists[listIndex].items || []), { name: "New product", price: 0 }] };
+                            lists[listIndex] = { ...lists[listIndex], items: [...(lists[listIndex].items || []), { name: "New product", priceShown: 0, priceUsed: 0 }] };
                             updateConfig(selNode.id, { lists });
                           }}>+ Add product</button>
                         )}
@@ -2598,7 +2612,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   ))}
                   <button style={S.addBtn} onClick={() => {
                     const lists = [...(selNode.config.lists?.length ? selNode.config.lists : [{ id: "default", name: selNode.config.listName || "Items", items: selNode.config.items || [] }])];
-                    lists.push({ id: `list_${lists.length + 1}`, name: "New list", items: [{ name: "New product", price: 0 }] });
+                    lists.push({ id: `list_${lists.length + 1}`, name: "New list", items: [{ name: "New product", priceShown: 0, priceUsed: 0 }] });
                     updateConfig(selNode.id, { lists });
                   }}>+ Add list</button>
                   <Field label="Quantity question">

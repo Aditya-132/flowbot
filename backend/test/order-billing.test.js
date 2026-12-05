@@ -231,3 +231,30 @@ test("Order & Billing shows clickable categories when no direct list is routed",
   assert.deepEqual(menu.options, ["Food", "Drinks"]);
   assert.match((await send("Drinks")).join("\n"), /Juice/);
 });
+
+
+test("Order & Billing displays priceShown but calculates the bill with priceUsed", async () => {
+  const flow = {
+    nodes: [
+      { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+      { id: "order", type: "order_billing", config: {
+        currency: "₹",
+        lists: [{ id: "food", name: "Food", items: [
+          { name: "Special Burger", priceShown: 150, priceUsed: 100 },
+        ] }],
+      } },
+    ],
+    edges: [{ from: "welcome", fromPort: 0, to: "order" }],
+  };
+  const session = { vars: {}, state: null };
+  const send = (message) => handleMessage(flow, message, session, [], true);
+
+  const products = (await send("hello")).join("\n");
+  assert.match(products, /Special Burger — ₹150/);
+  assert.match((await send("1")).join("\n"), /How many Special Burger/);
+  await send("2");
+  const bill = (await send("Generate bill")).join("\n");
+  assert.match(bill, /Special Burger × 2 — ₹200/);
+  assert.match(bill, /Total: ₹200/);
+  assert.equal(session.vars.total, 200);
+});
