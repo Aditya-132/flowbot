@@ -76,6 +76,7 @@ async function begin(req, res) {
     redirect.searchParams.set("redirect_uri", process.env.SHOPIFY_REDIRECT_URI || `${process.env.PUBLIC_BACKEND_URL || ""}/api/shopify/callback`);
     redirect.searchParams.set("state", state);
     redirect.searchParams.set("expiring", "1");
+    if (req.query.format === "json") return res.json({ url: redirect.toString() });
     res.redirect(302, redirect.toString());
   } catch (error) { res.status(503).json({ error: error.message }); }
 }
