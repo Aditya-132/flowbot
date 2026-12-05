@@ -29,8 +29,8 @@ export default function ShopifyIntegration() {
   }, [load]);
 
   const connect = () => {
-    const domain = shop.trim().toLowerCase().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
-    if (!/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(domain)) {
+    const domain = shop.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
+    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(domain)) {
       setMessage("Enter your Shopify domain, e.g. your-store.myshopify.com.");
       return;
     }
