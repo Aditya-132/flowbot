@@ -188,6 +188,17 @@ Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies thro
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
 
+## WhatsApp Mini Store — catalog, cart and order journeys
+
+FlowBot's native WhatsApp Mini Store is built from Store Catalog and Cart blocks in the visual builder. Configure product names, prices, descriptions, specifications and optional images; connect multiple catalog sections to a customer cart; let customers add products, change quantities or remove items; then continue into address collection, order confirmation and a payment step.
+
+- Each Store Catalog block supports up to three products; add more catalog blocks for additional sections.
+- The Cart block combines selected products for the current customer and exposes the order total and item details to later flow steps.
+- Connect Payment Link or Payment Gateway blocks after the cart, or call your own order API with HTTP Request.
+- The interactive [WhatsApp Mini Store demo](https://flochatbot.com/whatsapp-mini-store) shows a sample browse/cart journey.
+
+The native Mini Store and Shopify Admin API integration are related but separate: automatic Shopify catalogue mirroring, Shopify Storefront cart and hosted checkout redirect are not yet implemented. See the [Shopify setup guide](backend/SHOPIFY_SETUP.md).
+
 ## Shopify integration — connect your store to workflow nodes
 
 FlowBot can connect a Shopify store through OAuth and use Shopify Admin API operations inside visual workflows. The Integrations palette includes dedicated nodes:
