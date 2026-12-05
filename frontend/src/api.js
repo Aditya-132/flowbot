@@ -67,7 +67,17 @@ export const api = {
   sharedData: (key) => get(`/api/data/${encodeURIComponent(key)}`).then(j),
   createBroadcast: (id, message) => send(`/api/flows/${id}/broadcasts`, "POST", { message }).then(j),
   getSharedFlow: (key) => fetch(`/api/share/${key}/flow`).then(j),
-  simulate: (id, payload) => send(`/api/flows/${id}/simulate`, "POST", payload).then(j),
+  simulate: (id, payload) => {
+    // Some UI paths may pass the selected flow record instead of its ID.
+    // Never stringify an object into "/api/flows/[object Object]/simulate".
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot simulate: flow ID is missing."));
+    }
+    return send(`/api/flows/${encodeURIComponent(String(flowId))}/simulate`, "POST", payload).then(j);
+  },
   paymentSettings: (id) => get(`/api/flows/${id}/payments/settings`).then(j),
   savePaymentSettings: (id, body) => send(`/api/flows/${id}/payments/settings`, "PUT", body).then(j),
   clearPaymentProvider: (id, provider) => fetch(`/api/flows/${id}/payments/settings/${provider}`, { method: "DELETE", headers: headers() }).then(j),
