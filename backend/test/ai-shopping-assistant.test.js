@@ -132,3 +132,40 @@ test("AI Shopping Assistant can find more products and continue the configured f
   assert.match(replies.join("\n"), /Runner Shoes × 2/);
   assert.equal(stopSession.state, "mini_cart|cart|action");
 });
+
+test("AI Shopping Assistant renders every product in image-details-button order", async () => {
+  const orderedFlow = structuredClone(flow);
+  orderedFlow.nodes.find((node) => node.id === "watches").config.products[0].image = "https://cdn.example.com/watch.jpg";
+  orderedFlow.nodes.find((node) => node.id === "watches").config.products[0].description = "Classic everyday style";
+  orderedFlow.nodes.find((node) => node.id === "shoes").config.products[0].image = "https://cdn.example.com/shoes.jpg";
+  orderedFlow.nodes.find((node) => node.id === "shoes").config.products[0].description = "Made for running";
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: JSON.stringify({
+      reply: "Here are the matching products.",
+      productIndexes: [0, 1]
+    }) } }] })
+  });
+  try {
+    const session = { state: "ai_shop|assistant|chat", vars: {} };
+    const replies = await handleMessage(orderedFlow, "Show me products", session);
+    const output = replies.join("\\n");
+    const watchImage = output.indexOf("https://cdn.example.com/watch.jpg");
+    const watchDescription = output.indexOf("Classic everyday style");
+    const watchButton = output.indexOf("Add 1 to Cart");
+    const shoesImage = output.indexOf("https://cdn.example.com/shoes.jpg");
+    const shoesDescription = output.indexOf("Made for running");
+    const shoesButton = output.indexOf("Add 2 to Cart");
+    assert.ok(watchImage >= 0 && watchImage < watchDescription && watchDescription < watchButton);
+    assert.ok(watchButton < shoesImage && shoesImage < shoesDescription && shoesDescription < shoesButton);
+    assert.match(output, /Specifications: Water resistant/);
+    assert.match(output, /Specifications: Lightweight mesh/);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
