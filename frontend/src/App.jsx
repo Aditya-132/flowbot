@@ -2884,16 +2884,32 @@ function Builder({ user, onAuthed, onLogout }) {
                     AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
                   </div>
                   <Field label="AI provider">
-                    <select style={S.input} value={selNode.config.provider || "groq"} onChange={(e) => updateConfig(selNode.id, { provider: e.target.value, model: CHAT_MODEL_DEFAULTS[e.target.value] || "", apiKey: e.target.value === "groq" ? "" : selNode.config.apiKey || "" })}>
+                    <select style={S.input} value={selNode.config.provider || "groq"} onChange={(e) => {
+                      const provider = e.target.value;
+                      updateConfig(selNode.id, {
+                        provider,
+                        model: CHAT_MODEL_DEFAULTS[provider] || "",
+                        apiKey: provider === "groq" ? "" : selNode.config.apiKey || "",
+                        baseUrl: provider === "groq" ? "" : selNode.config.baseUrl || "",
+                      });
+                    }}>
                       <option value="groq">FlowBot AI — Groq (GPT-OSS 120B)</option>
                       <option value="anthropic">Anthropic (Claude)</option>
                       <option value="openai">OpenAI / compatible</option>
                       <option value="gemini">Google Gemini</option>
                     </select>
                   </Field>
-                  {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key"><input style={S.input} type="password" value={selNode.config.apiKey || ""} onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} /></Field>}
-                  <Field label="Model"><ModelSelect style={S.input} provider={selNode.config.provider || "groq"} value={selNode.config.model || ""} onChange={(model) => updateConfig(selNode.id, { model })} /></Field>
-                  {(selNode.config.provider || "groq") === "openai" && <Field label="Base URL"><input style={S.input} value={selNode.config.baseUrl || ""} placeholder="https://api.openai.com" onChange={(e) => updateConfig(selNode.id, { baseUrl: e.target.value.trim() })} /></Field>}
+                  {(selNode.config.provider || "groq") === "groq" ? (
+                    <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
+                      ✓ FlowBot AI is built in. No API key, Base URL, or model setup required — FlowBot manages the Groq connection for you.
+                    </div>
+                  ) : (
+                    <>
+                      <Field label="Your API key"><input style={S.input} type="password" value={selNode.config.apiKey || ""} onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} /></Field>
+                      <Field label="Model"><ModelSelect style={S.input} provider={selNode.config.provider} value={selNode.config.model || ""} onChange={(model) => updateConfig(selNode.id, { model })} /></Field>
+                      {selNode.config.provider === "openai" && <Field label="Base URL"><input style={S.input} value={selNode.config.baseUrl || ""} placeholder="https://api.openai.com" onChange={(e) => updateConfig(selNode.id, { baseUrl: e.target.value.trim() })} /></Field>}
+                    </>
+                  )}
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
                   <Field label="Maximum block executions"><input style={S.input} type="number" min="5" max="40" value={selNode.config.maxSteps ?? 20} onChange={(e) => updateConfig(selNode.id, { maxSteps: Math.max(5, Math.min(40, Number(e.target.value) || 20)) })} /></Field>
