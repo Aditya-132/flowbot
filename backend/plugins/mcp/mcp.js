@@ -402,7 +402,9 @@ function buildServer(userId) {
       "MCP Simulator List Products and Search Products use the last synced Shopify product cache. Sync in FlowBot Integrations first; all other Shopify actions are blocked in simulation.",
       "Shopify write actions can mutate a merchant store when an activated live flow runs; never use live writes as a test.",
       "Native Store Catalog and Cart are separate from Shopify Admin sync and are not automatically populated from Shopify.",
-      "Store Catalog supports at most 3 products per block and shares one cart across catalog blocks. Order & Billing has priceShown and priceUsed and supports up to 100 items per list.", "AI Shopping Assistant reads configured products from Store Catalog blocks, uses FlowBot-managed Groq, and adds selected products to the shared customer cart; it does not check live inventory or invent products/prices. Read get_integration_reference(ai_shopping_assistant) for its current recommendation behavior.", "AI Takeover is optional AI-controlled navigation; read its live block schema and keep sensitive actions disabled by default."
+      "Store Catalog supports at most 3 products per block and shares one cart across catalog blocks. Order & Billing has priceShown and priceUsed and supports up to 100 items per list.",
+      "AI Shopping Assistant reads configured products from Store Catalog blocks, uses FlowBot-managed Groq, and adds selected products to the shared customer cart; it does not check live inventory or invent products/prices. Read get_integration_reference(ai_shopping_assistant) for its current recommendation behavior.",
+      "AI Takeover is optional AI-controlled navigation; read its live block schema and keep sensitive actions disabled by default."
     ],
     recommendedProcess: [
       "Call get_flowbot_knowledge and get_block_reference.",
