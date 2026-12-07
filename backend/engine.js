@@ -923,6 +923,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.state = cur.id;
           return;
 
+        case "ai_takeover":
+          session.aiTakeoverNodeId = cur.id;
+          session.aiTakeoverSteps = 0;
+          session.aiTakeoverHistory = [];
+          out.push(interp(c.greeting || "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.", session.vars));
+          session.state = `takeover|${cur.id}`;
+          return;
+
         case "goodbye":
           out.push(interp(c.message, session.vars));
           session.state = null;
@@ -941,6 +949,131 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   const t = String(text || "").trim();
+
+  // AI Takeover owns routing while active. It can select any block in this flow,
+  // while the existing engine remains responsible for executing that block.
+  if (session.aiTakeoverNodeId && session.state && !String(session.state).startsWith("takeover|")) {
+    const takeoverNode = byId[session.aiTakeoverNodeId];
+    if (!takeoverNode || takeoverNode.type !== "ai_takeover") {
+      delete session.aiTakeoverNodeId;
+      delete session.aiTakeoverHistory;
+      delete session.aiTakeoverSteps;
+    } else {
+      const tc = takeoverNode.config || {};
+      const history = (session.aiTakeoverHistory ||= []);
+      const currentNode = byId[session.state];
+      const safeNodes = flow.nodes
+        .filter(n => n.id !== takeoverNode.id && !["welcome", "shopify_trigger", "ai_takeover"].includes(n.type))
+        .map(n => ({ id: n.id, type: n.type, label: n.config?.label || n.type, purpose: String(n.config?.description || n.config?.message || n.config?.question || n.config?.prompt || "").slice(0, 180) }));
+      const systemContext = [
+        tc.context || "You are a helpful WhatsApp business assistant.",
+        "You control navigation in this chatbot flow. Choose a block by its exact ID; do not invent IDs.",
+        "Return ONLY valid JSON: {\\\"action\\\":\\\"navigate\\\"|\\\"consume\\\"|\\\"reply\\\"|\\\"exit\\\",\\\"nodeId\\\":string,\\\"reply\\\":string}.",
+        "Use consume when the customer's message answers the currently waiting block. Use navigate when another block is needed. Use reply for a brief clarification without changing the waiting block. Use exit only when the task is complete or the customer asks to stop.",
+        "Never claim an action happened unless its block executed. Do not navigate to payment, Shopify write, HTTP request, email, or human handoff blocks unless sensitive actions are enabled.",
+        `Sensitive actions enabled: ${tc.allowSensitiveActions === true ? "yes" : "no"}.`,
+        `Current waiting block: ${currentNode ? JSON.stringify({id:currentNode.id,type:currentNode.type,label:currentNode.config?.label || currentNode.type}) : "none"}.`,
+        `Available blocks: ${JSON.stringify(safeNodes)}`,
+        `Conversation variables: ${JSON.stringify(session.vars || {})}`,
+        "If the current message is an answer to the waiting block, choose consume. Keep customer-facing replies concise."
+      ].join("\\n");
+      const routeConfig = { ...tc, context: systemContext };
+      if (t === "0" || /^(exit takeover|stop takeover)$/i.test(t)) {
+        delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
+        session.state = null;
+        out.push("AI assistance ended. Send a message to start the flow again.");
+        return out;
+      }
+      if ((session.aiTakeoverSteps || 0) >= Math.max(5, Math.min(40, Number(tc.maxSteps) || 20))) {
+        delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
+        session.state = null;
+        out.push(interp(tc.limitMessage || "I've reached the conversation step limit. A team member can help you continue.", session.vars));
+        return out;
+      }
+      if (!dryRun) {
+        const route = await aiReply(routeConfig, history, t, session.vars, hooks?.consumeAiQuota);
+        if (!route.ok) {
+          out.push(interp(tc.errorMessage || "I'm having trouble guiding this conversation right now. Please try again.", session.vars));
+          return out;
+        }
+        history.push({ role: "user", content: t }, { role: "assistant", content: route.text });
+        if (history.length > 16) history.splice(0, history.length - 16);
+        let decision;
+        try {
+          const raw = route.text.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+          decision = JSON.parse(raw);
+        } catch { out.push("I can help with that. Could you clarify what you'd like to do?"); return out; }
+        if (decision.action === "reply") { out.push(String(decision.reply || "Could you tell me a little more?").slice(0, 1200)); return out; }
+        if (decision.action === "exit") {
+          delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
+          session.state = null; out.push(String(decision.reply || "Glad I could help!").slice(0, 1200)); return out;
+        }
+        if (decision.action === "navigate") {
+          const target = byId[String(decision.nodeId || "")];
+          const sensitive = new Set(["payment_gateway","shopify_action","shopify_create_product","shopify_update_product","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order","http_request","send_email","human_handoff","human_handoff_resolver"]);
+          if (!target || target.id === takeoverNode.id || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type) && tc.allowSensitiveActions !== true)) {
+            out.push("I can't perform that action automatically. Could you choose another way to proceed?");
+            return out;
+          }
+          session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
+          session.state = null;
+          await runFrom(target);
+          if (!session.state) session.state = `takeover|${takeoverNode.id}`;
+          return out;
+        }
+        if (decision.action !== "consume") { out.push("Could you clarify what you'd like me to help with?"); return out; }
+      } else {
+        out.push("[dry-run: AI Takeover routing skipped]");
+        return out;
+      }
+    }
+  }
+
+  if (session.state && String(session.state).startsWith("takeover|")) {
+    const takeoverId = String(session.state).slice("takeover|".length);
+    const takeover = byId[takeoverId];
+    if (!takeover || takeover.type !== "ai_takeover") {
+      session.state = null; delete session.aiTakeoverNodeId;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    session.aiTakeoverNodeId = takeoverId;
+    session.state = takeoverId;
+    // First message after the greeting is routed by the controller below.
+    const c = takeover.config || {};
+    const history = (session.aiTakeoverHistory ||= []);
+    const safeNodes = flow.nodes.filter(n => n.id !== takeoverId && !["welcome","shopify_trigger","ai_takeover"].includes(n.type))
+      .map(n => ({id:n.id,type:n.type,label:n.config?.label || n.type,purpose:String(n.config?.description || n.config?.message || n.config?.question || n.config?.prompt || "").slice(0,180)}));
+    const promptConfig = {...c, context:[
+      c.context || "You are a helpful WhatsApp business assistant.",
+      "Choose the best block in the flow for the customer's request. Return ONLY JSON: {\\"action\\":\\"navigate\\"|\\"reply\\"|\\"exit\\",\\"nodeId\\":string,\\"reply\\":string}. Never invent block IDs.",
+      "Available blocks: " + JSON.stringify(safeNodes),
+      "Conversation variables: " + JSON.stringify(session.vars || {}),
+      "Sensitive actions enabled: " + (c.allowSensitiveActions === true ? "yes" : "no") + ". Do not select payment, Shopify write, HTTP, email or handoff blocks unless enabled."
+    ].join("\\n")};
+    if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
+    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
+    if (!route.ok) { out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars)); return out; }
+    history.push({role:"user",content:t},{role:"assistant",content:route.text});
+    let decision;
+    try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
+    catch { out.push("What would you like me to help you with?"); return out; }
+    if (decision.action === "exit") {
+      delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
+      session.state = null; out.push(String(decision.reply || "Glad I could help!").slice(0,1200)); return out;
+    }
+    if (decision.action === "reply") { out.push(String(decision.reply || "Could you tell me more?").slice(0,1200)); return out; }
+    const target = byId[String(decision.nodeId || "")];
+    const sensitive = new Set(["payment_gateway","shopify_action","shopify_create_product","shopify_update_product","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order","http_request","send_email","human_handoff","human_handoff_resolver"]);
+    if (!target || target.id === takeoverId || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type) && c.allowSensitiveActions !== true)) {
+      session.state = `takeover|${takeoverId}`;
+      out.push("I can't perform that action automatically. Could you tell me what else you need?");
+      return out;
+    }
+    session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
+    session.state = null; await runFrom(target);
+    if (!session.state) session.state = `takeover|${takeoverId}`;
+    return out;
+  }
 
   if (!session.state) {
     const event = session.vars?.shopifyEvent;
