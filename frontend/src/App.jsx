@@ -1442,6 +1442,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
   return (
     <div style={S.app}>
+      <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
       <div style={S.header}>
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10, flexWrap: "wrap" }}>
@@ -2144,8 +2145,7 @@ function Builder({ user, onAuthed, onLogout }) {
               and runs everywhere — simulator, live WhatsApp, exported code. Use {"{variables}"} anywhere.
             </div>
             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="Icon (emoji)">
+              <Field label="Icon (emoji)">
                 <input style={{ ...S.input, width: 64, textAlign: "center" }} value={blockLab.icon}
                   onChange={(e) => setBlockLab({ ...blockLab, icon: e.target.value.slice(0, 4) })} />
               </Field>
@@ -2874,15 +2874,11 @@ function Builder({ user, onAuthed, onLogout }) {
                     </select>
                   </Field>
                   {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key">
-                    <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="paste your provider API key"
+                    <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="paste your provider API key"
                       value={selNode.config.apiKey || ""}
                       onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
-</form>
-                  </Field>
-</form>}
-                  <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="Model">
+                  </Field>}
+                  <Field label="Model">
                     <ModelSelect style={S.input} provider={selNode.config.provider || "zai"}
                       value={selNode.config.model || ""}
                       onChange={(model) => updateConfig(selNode.id, { model })} />
@@ -2937,15 +2933,11 @@ function Builder({ user, onAuthed, onLogout }) {
                         onChange={(e) => updateConfig(selNode.id, { username: e.target.value.trim() })} />
                     </Field>
                     <Field label="App password">
-                      <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="16-char app password (not your login password)"
+                      <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="16-char app password (not your login password)"
                         value={selNode.config.appPassword || ""}
                         onChange={(e) => updateConfig(selNode.id, { appPassword: e.target.value })} />
-</form>
                     </Field>
-</form>
-                    <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="From (optional — defaults to username)">
+                    <Field label="From (optional — defaults to username)">
                       <input style={S.input} placeholder="Glow Salon <you@gmail.com>" value={selNode.config.from || ""}
                         onChange={(e) => updateConfig(selNode.id, { from: e.target.value })} />
                     </Field>
@@ -3071,14 +3063,10 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>developers.facebook.com</b> → your app → <b>WhatsApp → API Setup</b>. The free test number needs no credit card. The access token is never sent back to the browser.
               </div>
               <Field label="Access Token">
-                <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="temporary or system-user token" value={metaCreds.accessToken}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="temporary or system-user token" value={metaCreds.accessToken}
                   onChange={(e) => setMetaCreds({ ...metaCreds, accessToken: e.target.value })} />
-</form>
               </Field>
-</form>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="Phone Number ID">
+              <Field label="Phone Number ID">
                 <input style={S.input} placeholder="e.g. 123456789012345" value={metaCreds.phoneNumberId}
                   onChange={(e) => setMetaCreds({ ...metaCreds, phoneNumberId: e.target.value })} />
               </Field>
@@ -3099,14 +3087,10 @@ function Builder({ user, onAuthed, onLogout }) {
                   onChange={(e) => setGreenCreds({ ...greenCreds, idInstance: e.target.value })} />
               </Field>
               <Field label="API Token Instance">
-                <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="your Green API token" value={greenCreds.apiTokenInstance}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="your Green API token" value={greenCreds.apiTokenInstance}
                   onChange={(e) => setGreenCreds({ ...greenCreds, apiTokenInstance: e.target.value })} />
-</form>
               </Field>
-</form>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="API URL">
+              <Field label="API URL">
                 <input style={S.input} placeholder="https://api.green-api.com" value={greenCreds.apiUrl}
                   onChange={(e) => setGreenCreds({ ...greenCreds, apiUrl: e.target.value })} />
               </Field>
@@ -3123,14 +3107,10 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>panel.whapi.cloud</b> → create a sandbox/channel → pair by QR → copy API token. Token stays on your backend. Same linked-device ban-risk caveat applies.
               </div>
               <Field label="API Token">
-                <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="Bearer token from Whapi.cloud" value={whapiCreds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="Bearer token from Whapi.cloud" value={whapiCreds.token}
                   onChange={(e) => setWhapiCreds({ ...whapiCreds, token: e.target.value })} />
-</form>
               </Field>
-</form>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="API URL">
+              <Field label="API URL">
                 <input style={S.input} placeholder="https://gate.whapi.cloud" value={whapiCreds.apiUrl}
                   onChange={(e) => setWhapiCreds({ ...whapiCreds, apiUrl: e.target.value })} />
               </Field>
@@ -3147,14 +3127,10 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>app.whinta.com → Developer Tools → Access Token</b> → generate an API key. Your WhatsApp number is already connected inside Whinta; the token stays on your backend.
               </div>
               <Field label="API Token">
-                <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="Whinta API key (Bearer token)" value={whintaCreds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="Whinta API key (Bearer token)" value={whintaCreds.token}
                   onChange={(e) => setWhintaCreds({ ...whintaCreds, token: e.target.value })} />
-</form>
               </Field>
-</form>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="API URL">
+              <Field label="API URL">
                 <input style={S.input} placeholder="https://app.whinta.com/api" value={whintaCreds.apiUrl}
                   onChange={(e) => setWhintaCreds({ ...whintaCreds, apiUrl: e.target.value })} />
               </Field>
@@ -3175,14 +3151,10 @@ function Builder({ user, onAuthed, onLogout }) {
                   onChange={(e) => setCreds({ ...creds, sid: e.target.value })} />
               </Field>
               <Field label="Auth Token">
-                <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={S.input} type="password" placeholder="your auth token" value={creds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="your auth token" value={creds.token}
                   onChange={(e) => setCreds({ ...creds, token: e.target.value })} />
-</form>
               </Field>
-</form>
-              <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<Field label="WhatsApp number">
+              <Field label="WhatsApp number">
                 <input style={S.input} placeholder="whatsapp:+14155238886" value={creds.number}
                   onChange={(e) => setCreds({ ...creds, number: e.target.value })} />
               </Field>
@@ -3415,11 +3387,9 @@ function StepsEditor({ steps, onChange }) {
               <ModelSelect style={{ ...S.input, flex: 1 }} provider={s.provider || "anthropic"}
                 value={s.model || ""} onChange={(model) => patch(i, { model })} />
             </div>
-            <form onSubmit={(e) => e.preventDefault()} style={{ margin: 0 }}>
-<input style={{ ...S.input, marginBottom: 6 }} type="password" value={s.apiKey || ""}
+            <input style={{ ...S.input, marginBottom: 6 }} type="password" form="flowbot-credential-fields" value={s.apiKey || ""}
               placeholder="your provider API key (used server-side only)"
               onChange={(e) => patch(i, { apiKey: e.target.value.trim() })} />
-</form>
             {(s.provider || "anthropic") === "openai" && (
               <input style={{ ...S.input, marginBottom: 6 }} value={s.baseUrl || ""}
                 placeholder="base URL (optional — Groq, OpenRouter…)"
@@ -3681,7 +3651,6 @@ function GenericConfig({ node, updateConfig }) {
               onChange={(e) => patch(key, e.target.value)} />
           )}
         </Field>
-</form>
       ))}
     </>
   );
