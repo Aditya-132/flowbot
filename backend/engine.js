@@ -1214,7 +1214,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         out.push("Tell me what product you're looking for.");
         return out;
       }
-      const key = `ai-shop:${product.nodeId}:${product.index}`;
+      const key = `${product.nodeId}:${product.index}`;
       const cart = (session.miniStoreCart ??= []);
       const existing = cart.find((line) => line.key === key);
       if (existing) existing.quantity += Number(t);
