@@ -58,6 +58,17 @@ ecommerce, booking and support workflows:
 Each block maps to a fixed handler in `backend/engine.js`. Generating a bot is just:
 **your flowchart serialized as JSON + those handlers = server.js**. String assembly, zero AI.
 
+## MCP and AI Sidekick
+
+FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. Claude can connect using OAuth 2.1 Authorization Code + PKCE and work with the signed-in user's own bots. MCP provides live block and integration discovery, documentation search, bot list/read/create/update, graph validation, safe simulation, Block Lab custom-block listing and supported Shopify read-only discovery.
+
+FlowBot Sidekick is the multilingual assistant inside the FlowBot app. It discovers the current MCP tool list for the authenticated user, reads live schemas and docs, answers product questions, creates inactive bot drafts, validates graphs and runs safe simulations. Existing-bot edits require explicit confirmation. Sidekick never activates bots, sends live WhatsApp messages, changes credentials or exposes secrets.
+
+- MCP setup and tool guide: [MCP.md](MCP.md)
+- Sidekick usage, architecture and sync guide: [docs/SIDEKICK.md](docs/SIDEKICK.md)
+- In-app MCP docs: `/docs/mcp`
+- In-app Sidekick docs: `/docs/sidekick`
+
 ## Run it
 
 **1. Start PostgreSQL** (pick one):
