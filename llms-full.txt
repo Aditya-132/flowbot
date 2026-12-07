@@ -264,7 +264,7 @@ Important current boundaries:
 Documentation:
 - https://flochatbot.com/shopify-whatsapp-integration
 - https://flochatbot.com/docs/shopify
-- https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
+- https://github.com/Aditya-132/flowbot/blob/main/backend/SHOPIFY_SETUP.md
 
 ## 10. Website widget, share pages, inbox and broadcasts
 
@@ -291,6 +291,22 @@ AI is optional and separated from deterministic execution.
 - **MCP documentation search** can retrieve FlowBot documentation for client assistants.
 
 Never invent provider API keys, expose secrets, or imply that the user's model subscription is automatically available to backend AI blocks. AI Builder and AI Reply have separate credential/configuration semantics.
+
+## Claude MCP: current tool and knowledge workflow
+
+The MCP server exposes live tools whose schemas are derived from the current source:
+- Bot operations: list_bots, get_bot, create_bot, update_bot, simulate_bot.
+- Block discovery: list_blocks, search_blocks, get_block_details, get_block_reference, get_workflow_rules.
+- Docs: get_flowbot_knowledge, search_flowbot_docs, get_flowbot_doc, get_integration_reference.
+- Shopify read-only: list_shopify_stores and search_shopify_products.
+- Block Lab: list_custom_blocks.
+- Validation: validate_bot.
+
+Claude must read get_flowbot_knowledge, get_block_reference and the relevant get_integration_reference before designing a flow. It should search/fetch feature docs, inspect the existing flow before edits, validate the complete graph, save only after validation, and simulate each meaningful branch. Draft creation/editing never activates a bot.
+
+For Shopify, MCP tools are scoped to the signed-in FlowBot user. list_shopify_stores shows connected store domains and product-cache readiness; search_shopify_products reads only synced product data and never returns tokens. MCP Simulator can test List Products and Search Products from the last synced cache, returning structured product-card replies. All other Shopify actions are blocked in MCP simulation. Live writes must not be used as tests.
+
+The native WhatsApp Mini Store remains separate from Shopify Admin sync. Store Catalog supports at most 3 products per block; multiple catalog blocks share one cart. Order & Billing uses priceShown for customer display and priceUsed for bill calculations, with up to 100 items per list.
 
 ## 12. Remote MCP integration
 
@@ -496,5 +512,5 @@ When modifying this repository:
 - PostgreSQL store: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/store.js
 - Frontend builder: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/frontend/src/App.jsx
 - Shopify setup: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
-- MCP setup: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/MCP.md
+- MCP setup: https://github.com/Aditya-132/flowbot/blob/main/MCP.md
 - Deployment: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/DEPLOY.md
