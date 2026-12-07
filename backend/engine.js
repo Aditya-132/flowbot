@@ -1207,7 +1207,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
 
     if (stage === "select") {
-      const match = /^(?:add\s*)?(\d+)$/i.exec(t);
+      const match = /^(?:add\s*(\d+)(?:\s*to\s*cart)?|(\d+))$/i.exec(t);
       const index = match ? Number(match[1] || match[2]) - 1 : -1;
       const product = (session.aiShopMatches || [])[index];
       if (!product) {
