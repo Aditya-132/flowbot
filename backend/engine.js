@@ -854,6 +854,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           const field = c.saveAs || "shopifyResult";
           if (result && result.ok !== false) {
             session.vars[field] = result?.value ?? result;
+            if (hooks?.simulator && Array.isArray(result?.products)) out.push("\u2063SHOPIFY_PRODUCTS:" + JSON.stringify(result.products));
             if (c.successMessage) out.push(interp(c.successMessage, session.vars));
             cur = next(cur.id, 0);
           } else {

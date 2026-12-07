@@ -1354,6 +1354,9 @@ function Builder({ user, onAuthed, onLogout }) {
         mediaType: value.mediaType || "image",
       };
     }
+    if (value && typeof value === "object" && value.type === "shopify_products") {
+      return { side: "bot", text: value.products?.length ? "Shopify products" : "No products found.", products: Array.isArray(value.products) ? value.products : [] };
+    }
     const raw = String(value ?? "");
     const marker = raw.match(/(?:\u2063)?MENU:\s*(\{[\s\S]*\})\s*$/);
     if (marker) {
@@ -3266,6 +3269,24 @@ function Builder({ user, onAuthed, onLogout }) {
                         style={{ display: "block", width: "100%", maxWidth: 220, maxHeight: 220, objectFit: "contain", borderRadius: 8, marginBottom: m.text ? 7 : 0 }} />
                     )}
                     {m.text && <div>{m.text}</div>}
+                    {m.products?.length > 0 && <div style={{ display: "grid", gap: 9, marginTop: 9, width: "100%", minWidth: 0 }}>
+                      {m.products.map((product, pi) => {
+                        const image = product.image || product.featuredImage?.url || product.images?.[0]?.url || "";
+                        const variants = Array.isArray(product.variants) ? product.variants : product.variants?.nodes || [];
+                        const prices = variants.map((v) => Number(v.price)).filter(Number.isFinite);
+                        const price = prices.length ? Math.min(...prices).toFixed(2) : "";
+                        const description = String(product.description || product.descriptionHtml || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
+                        return <div key={product.id || pi} style={{ background: "#ffffff", border: "1px solid #dce5df", borderRadius: 10, overflow: "hidden", color: "#1f2937" }}>
+                          {image && <img src={image} alt={product.imageAlt || product.title || "Shopify product"} loading="lazy" style={{ display: "block", width: "100%", height: 132, objectFit: "cover", background: "#f8fafc" }} />}
+                          <div style={{ padding: "9px 10px" }}>
+                            <div style={{ fontWeight: 800, fontSize: 12.5 }}>{product.title || "Untitled product"}</div>
+                            {price && <div style={{ color: "#0f766e", fontWeight: 800, marginTop: 4 }}>From {price} {variants[0]?.currencyCode || ""}</div>}
+                            {description && <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.4, marginTop: 4 }}>{description.slice(0, 110)}{description.length > 110 ? "…" : ""}</div>}
+                            {variants.length > 0 && <div style={{ color: "#64748b", fontSize: 10.5, marginTop: 5 }}>{variants.length} variant{variants.length === 1 ? "" : "s"}</div>}
+                          </div>
+                        </div>;
+                      })}
+                    </div>}
                     {m.side === "bot" && m.options?.length > 0 && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
                       {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
                     </div>}

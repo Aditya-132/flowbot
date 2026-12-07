@@ -124,7 +124,30 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
-  hooks.shopifyAction = (config, vars) => shopify.runAction(flow.userId, config, vars);
+  hooks.simulator = !live;
+  hooks.shopifyAction = async (config, vars) => {
+    if (!live) {
+      const action = config.action || "get_products";
+      if (action === "get_products" || action === "search_products") {
+        const shop = String(config.shop || "").trim().toLowerCase();
+        if (!shop) throw new Error("Select your connected Shopify store in the block.");
+        const { rows } = await store.pool.query(
+          "SELECT products FROM shopify_product_cache WHERE user_id=$1 AND shop_domain=$2",
+          [String(flow.userId), shop]
+        );
+        if (!rows.length) throw new Error("No synced Shopify products found. Sync products from the Shopify integration first.");
+        let products = Array.isArray(rows[0].products) ? rows[0].products : [];
+        if (action === "search_products") {
+          const term = String(config.search || vars.productSearch || "").trim().toLowerCase();
+          if (!term) throw new Error("Enter a product search term or map {productSearch}.");
+          products = products.filter((p) => [p.title, p.description, p.handle].some((v) => String(v || "").toLowerCase().includes(term)));
+        }
+        return { products: products.slice(0, 20), simulated: true };
+      }
+      throw new Error("Simulator is read-only for Shopify. Only product listing and search are available.");
+    }
+    return shopify.runAction(flow.userId, config, vars);
+  };
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = () => store.consumeAiRequest(
     flow.userId || `legacy-bot:${flow.id}`,
@@ -184,6 +207,9 @@ const stripControl = (replies) => {
 // Simulator keeps media structured so the UI can render an actual preview instead
 // of exposing the Cloudinary URL as ordinary message text.
 const simulatorReplies = (replies) => replies.flatMap((m) => {
+  if (typeof m === "string" && m.startsWith("\u2063SHOPIFY_PRODUCTS:")) {
+    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("\u2063SHOPIFY_PRODUCTS:".length)) }]; } catch { return []; }
+  }
   const ctl = parseControl(m);
   if (!ctl) return [m];
   if (ctl.kind === "media" && ctl.spec?.url) return [{
