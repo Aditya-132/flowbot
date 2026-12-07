@@ -759,7 +759,7 @@ const DOCS = [
 <li>Open the <a href="https://dev.shopify.com/dashboard" target="_blank" rel="noopener noreferrer">Shopify Dev Dashboard</a> and create or select your app.</li>
 <li>Set the app URL to the public FlowBot deployment you are testing.</li>
 <li>Add the exact allowed redirection URL: <code>https://YOUR-FLOWBOT-DOMAIN/api/shopify/callback</code>.</li>
-<li>Enable these Admin API scopes: <code>read_products</code>, <code>write_products</code>, <code>read_inventory</code>, <code>read_orders</code>, <code>write_orders</code>, <code>write_webhooks</code>.</li>
+<li>Enable these Admin API scopes: <code>read_products</code>, <code>write_products</code>, <code>read_inventory</code>, <code>read_orders</code>, <code>write_orders</code>.</li>
 <li>Create/release an app version with those permissions. If you change scopes later, reconnect the store to approve the updated permissions.</li>
 </ol>
 
@@ -841,7 +841,7 @@ const DOCS = [
 <li><strong>OAuth or invalid HMAC:</strong> verify the app client ID/secret pair and make sure the deployment has the correct current secret.</li>
 <li><strong>Store not connected:</strong> use the <code>.myshopify.com</code> domain and confirm OAuth completed for the same FlowBot account.</li>
 <li><strong>Access denied / missing scope:</strong> add the required Admin API scope to the Shopify app version, release it and reconnect the store to grant it.</li>
-<li><strong>Webhook registration fails:</strong> set <code>APP_URL</code> to a reachable public HTTPS URL, deploy the webhook route and check the app's <code>write_webhooks</code> permission.</li>
+<li><strong>Webhook registration fails:</strong> set <code>APP_URL</code> to a reachable public HTTPS URL, deploy the webhook route and check that the app has the access scopes required by each webhook topic; order topics also require order access and protected customer data configuration.</li>
 <li><strong>Product or order not found:</strong> pass the Shopify GraphQL GID, for example <code>gid://shopify/Product/...</code> or <code>gid://shopify/Order/...</code>, not a display name or SKU.</li>
 </ul>
 

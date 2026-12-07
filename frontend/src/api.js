@@ -1,11 +1,26 @@
 // Thin client for the FlowBot backend REST API.
 const TOKEN_KEY = "flowbot_token";
+let volatileToken = null;
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+// Storage can be unavailable in privacy-restricted, embedded, or sandboxed
+// browser contexts. Keep the current session usable without crashing.
+const readStorage = (key) => {
+  try { return window.localStorage.getItem(key); }
+  catch { return null; }
+};
+
+export const getToken = () => readStorage(TOKEN_KEY) || readStorage("token") || volatileToken;
+
 export const setToken = (t) => {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
-  window.dispatchEvent(new Event("flowbot-auth-change"));
+  volatileToken = t || null;
+  try {
+    if (t) window.localStorage.setItem(TOKEN_KEY, t);
+    else {
+      window.localStorage.removeItem(TOKEN_KEY);
+      window.localStorage.removeItem("token");
+    }
+  } catch { /* Storage is optional; keep the token in memory for this page session. */ }
+  try { window.dispatchEvent(new Event("flowbot-auth-change")); } catch { /* non-browser test context */ }
 };
 
 const j = (r) => {
@@ -67,7 +82,17 @@ export const api = {
   sharedData: (key) => get(`/api/data/${encodeURIComponent(key)}`).then(j),
   createBroadcast: (id, message) => send(`/api/flows/${id}/broadcasts`, "POST", { message }).then(j),
   getSharedFlow: (key) => fetch(`/api/share/${key}/flow`).then(j),
-  simulate: (id, payload) => send(`/api/flows/${id}/simulate`, "POST", payload).then(j),
+  simulate: (id, payload) => {
+    // Some UI paths may pass the selected flow record instead of its ID.
+    // Never stringify an object into "/api/flows/[object Object]/simulate".
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot simulate: flow ID is missing."));
+    }
+    return send(`/api/flows/${encodeURIComponent(String(flowId))}/simulate`, "POST", payload).then(j);
+  },
   paymentSettings: (id) => get(`/api/flows/${id}/payments/settings`).then(j),
   savePaymentSettings: (id, body) => send(`/api/flows/${id}/payments/settings`, "PUT", body).then(j),
   clearPaymentProvider: (id, provider) => fetch(`/api/flows/${id}/payments/settings/${provider}`, { method: "DELETE", headers: headers() }).then(j),
