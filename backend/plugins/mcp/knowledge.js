@@ -65,9 +65,9 @@ function getIntegrationCatalog() {
       howItWorks: [
         "The block uses FlowBot-managed Groq; the merchant configures only greeting and business instructions. No customer AI API key, provider or model is required in this block.",
         "It searches products configured across the flow's Store Catalog blocks and grounds recommendations in their names, prices, descriptions and specifications. It does not check live inventory.",
-        "Selected products are added to the same session cart used by Store Catalog and Cart. Customers can ask for more products, view the cart or finish shopping.",
+        "Each recommended product is rendered in order as image (when available), name and price, description, specifications, then its own Add to Cart action before the next product. Selected products are added to the same session cart used by Store Catalog and Cart. Customers can Find more products or Finish shopping; finishing routes directly to the Cart block.",
         "The assistant must never invent products, prices, availability or product attributes. If no configured product matches, say so and offer a useful next step.",
-        "The current implementation can recommend up to three products in one recommendation batch; use Find more products for another batch."
+        "The assistant has no global three-product recommendation cap: it can recommend matching products across all configured Store Catalog blocks. Each individual Store Catalog block still supports at most 3 configured products."
       ],
       limits: ["Each source Store Catalog block remains limited to 3 configured products and one image per product.", "The shared customer cart may aggregate selections from multiple catalog blocks."]
     },
