@@ -1125,11 +1125,15 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       .filter((product) => product.name && Number.isFinite(product.price) && product.price >= 0);
 
     if (stage === "chat") {
-      if (/^(0|exit|stop|done|back)$/i.test(t)) {
+      if (/^(0|exit|stop|done|back|finish shopping)$/i.test(t)) {
         delete session.aiShopMatches;
         delete session.aiShopHistory;
+        const cartNode = flow.nodes.find((item) => item.type === "cart");
         session.state = null;
-        await continueOrEnd(node, 0);
+        if (cartNode && (session.miniStoreCart || []).length) {
+          await runFrom(cartNode);
+          return out;
+        }
         return out.length ? out : ["Shopping assistant closed."];
       }
       if (!catalogProducts.length) {
@@ -1246,14 +1250,19 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await runFrom(cartNode);
         return out;
       }
-      if (/^(continue|3)$/i.test(t)) {
+      if (/^(continue|finish shopping|done|3)$/i.test(t)) {
         delete session.aiShopMatches;
         delete session.aiShopHistory;
+        const cartNode = flow.nodes.find((item) => item.type === "cart");
         session.state = null;
-        await continueOrEnd(node, 0);
-        return out.length ? out : ["Continuing your shopping journey."];
+        if (!cartNode) {
+          out.push("Your items are saved, but this flow has no Cart block. Add a Cart block to finish shopping.");
+          return out;
+        }
+        await runFrom(cartNode);
+        return out;
       }
-      out.push("Please choose Find more products, View cart or Continue.");
+      out.push("Please choose Find more products, View cart or Finish shopping.");
       return out;
     }
   }
