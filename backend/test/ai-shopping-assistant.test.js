@@ -1,0 +1,83 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { handleMessage } = require("../engine");
+
+const flow = {
+  id: "ai-shopping-test",
+  nodes: [
+    { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+    { id: "assistant", type: "ai_shopping_assistant", config: {
+      greeting: "Tell me what you need.",
+      context: "Recommend matching products."
+    } },
+    { id: "watches", type: "store_catalog", config: { title: "Watches", currency: "₹", products: [
+      { name: "Classic Watch", price: 1999, specifications: "Water resistant", description: "Daily wear", image: "" }
+    ] } },
+    { id: "shoes", type: "store_catalog", config: { title: "Shoes", currency: "₹", products: [
+      { name: "Runner Shoes", price: 2499, specifications: "Lightweight mesh", description: "Running shoes", image: "" }
+    ] } },
+    { id: "cart", type: "cart", config: { title: "Your cart", currency: "₹", checkoutMessage: "Order ready." } },
+  ],
+  edges: [
+    { from: "welcome", fromPort: 0, to: "assistant" },
+    { from: "assistant", fromPort: 0, to: "cart" },
+  ],
+};
+
+test("AI Shopping Assistant recommends only configured catalog products and adds them to shared cart", async () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    assert.match(body.messages[0].content, /Classic Watch/);
+    assert.match(body.messages[0].content, /Runner Shoes/);
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({
+        reply: "These running shoes match your budget.",
+        productIndexes: [1]
+      }) } }] })
+    };
+  };
+  try {
+    const session = { state: null, vars: {} };
+    let replies = await handleMessage(flow, "Hi", session);
+    assert.match(replies.join("\n"), /Tell me what you need/);
+    assert.equal(session.state, "ai_shop|assistant|chat");
+
+    replies = await handleMessage(flow, "Show running shoes under ₹3000", session);
+    assert.match(replies.join("\n"), /These running shoes match your budget/);
+    assert.match(replies.join("\n"), /Runner Shoes/);
+    assert.doesNotMatch(replies.join("\n"), /Classic Watch/);
+    assert.equal(session.state, "ai_shop|assistant|select");
+
+    replies = await handleMessage(flow, "Add 1", session);
+    assert.match(replies.join("\n"), /How many Runner Shoes/);
+    replies = await handleMessage(flow, "2", session);
+    assert.match(replies.join("\n"), /Added 2 × Runner Shoes/);
+    assert.equal(session.miniStoreCart.length, 1);
+    assert.equal(session.miniStoreCart[0].name, "Runner Shoes");
+    assert.equal(session.miniStoreCart[0].quantity, 2);
+    assert.equal(session.state, "ai_shop|assistant|after_add");
+
+    replies = await handleMessage(flow, "View cart", session);
+    assert.match(replies.join("\n"), /Runner Shoes × 2/);
+    assert.equal(session.state, "mini_cart|cart|action");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
+
+test("AI Shopping Assistant can find more products and continue the configured flow", async () => {
+  const session = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
+  let replies = await handleMessage(flow, "Find more products", session);
+  assert.equal(session.state, "ai_shop|assistant|chat");
+  assert.match(replies.join("\n"), /What else are you looking for/);
+
+  replies = await handleMessage(flow, "Continue", session);
+  assert.equal(session.state, "mini_cart|cart|action");
+  assert.match(replies.join("\n"), /Your cart is empty/);
+});
