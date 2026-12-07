@@ -3,17 +3,17 @@ const assert = require("node:assert/strict");
 const knowledge = require("../plugins/mcp/knowledge");
 const catalog = require("../block-catalog");
 
-test("MCP knowledge exposes current Shopify and Mini Store integration guides", () => {
+test("MCP knowledge exposes current commerce, AI, payments and channel integration guides", () => {
   const integrations = knowledge.getIntegrationCatalog();
   assert.ok(integrations.some((item) => item.id === "shopify"));
   assert.ok(integrations.some((item) => item.id === "whatsapp_mini_store"));
-  assert.ok(integrations.some((item) => item.id === "payments"));
+  assert.ok(integrations.some((item) => item.id === "payments"));\n  assert.ok(integrations.some((item) => item.id === "ai_shopping_assistant"));\n  assert.ok(integrations.some((item) => item.id === "ai_takeover"));\n  assert.ok(integrations.some((item) => item.id === "ai_reply"));\n  assert.ok(integrations.some((item) => item.id === "whatsapp_channels"));
   const shopify = integrations.find((item) => item.id === "shopify");
   assert.ok(shopify.workflowBlocks.includes("shopify_list_products"));
   assert.match(shopify.simulator, /last synced product cache/i);
   const miniStore = integrations.find((item) => item.id === "whatsapp_mini_store");
   assert.ok(miniStore.workflowBlocks.includes("store_catalog"));
-  assert.ok(miniStore.rules.some((rule) => /3 products/i.test(rule)));
+  assert.ok(miniStore.howItWorks.some((rule) => /at most 3 products/i.test(rule)));\n  const shopping = integrations.find((item) => item.id === "ai_shopping_assistant");\n  assert.ok(shopping.workflowBlocks.includes("ai_shopping_assistant"));\n  assert.match(shopping.howItWorks.join(" "), /FlowBot-managed Groq/i);
 });
 
 test("MCP documentation search source includes Shopify Simulator guidance", () => {
@@ -21,7 +21,7 @@ test("MCP documentation search source includes Shopify Simulator guidance", () =
   const mcp = pages.find((page) => page.slug === "mcp");
   assert.ok(mcp);
   assert.match(mcp.text, /get_flowbot_knowledge/i);
-  assert.match(mcp.text, /validate_bot/i);
+  assert.match(mcp.text, /validate_bot/i);\n  const sidekick = pages.find((page) => page.slug === "sidekick");\n  assert.ok(sidekick);\n  assert.match(sidekick.text, /inactive draft/i);\n  assert.match(sidekick.text, /live MCP/i);
   const shopify = pages.find((page) => page.slug === "shopify");
   assert.ok(shopify);
   assert.match(shopify.text, /structured product cards/i);
