@@ -1442,6 +1442,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
   return (
     <div style={S.app}>
+      <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
       <div style={S.header}>
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10, flexWrap: "wrap" }}>
@@ -2873,7 +2874,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     </select>
                   </Field>
                   {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key">
-                    <input style={S.input} type="password" placeholder="paste your provider API key"
+                    <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="paste your provider API key"
                       value={selNode.config.apiKey || ""}
                       onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
                   </Field>}
@@ -2932,7 +2933,7 @@ function Builder({ user, onAuthed, onLogout }) {
                         onChange={(e) => updateConfig(selNode.id, { username: e.target.value.trim() })} />
                     </Field>
                     <Field label="App password">
-                      <input style={S.input} type="password" placeholder="16-char app password (not your login password)"
+                      <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="16-char app password (not your login password)"
                         value={selNode.config.appPassword || ""}
                         onChange={(e) => updateConfig(selNode.id, { appPassword: e.target.value })} />
                     </Field>
@@ -3062,7 +3063,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>developers.facebook.com</b> → your app → <b>WhatsApp → API Setup</b>. The free test number needs no credit card. The access token is never sent back to the browser.
               </div>
               <Field label="Access Token">
-                <input style={S.input} type="password" placeholder="temporary or system-user token" value={metaCreds.accessToken}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="temporary or system-user token" value={metaCreds.accessToken}
                   onChange={(e) => setMetaCreds({ ...metaCreds, accessToken: e.target.value })} />
               </Field>
               <Field label="Phone Number ID">
@@ -3086,7 +3087,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   onChange={(e) => setGreenCreds({ ...greenCreds, idInstance: e.target.value })} />
               </Field>
               <Field label="API Token Instance">
-                <input style={S.input} type="password" placeholder="your Green API token" value={greenCreds.apiTokenInstance}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="your Green API token" value={greenCreds.apiTokenInstance}
                   onChange={(e) => setGreenCreds({ ...greenCreds, apiTokenInstance: e.target.value })} />
               </Field>
               <Field label="API URL">
@@ -3106,7 +3107,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>panel.whapi.cloud</b> → create a sandbox/channel → pair by QR → copy API token. Token stays on your backend. Same linked-device ban-risk caveat applies.
               </div>
               <Field label="API Token">
-                <input style={S.input} type="password" placeholder="Bearer token from Whapi.cloud" value={whapiCreds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="Bearer token from Whapi.cloud" value={whapiCreds.token}
                   onChange={(e) => setWhapiCreds({ ...whapiCreds, token: e.target.value })} />
               </Field>
               <Field label="API URL">
@@ -3126,7 +3127,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 From <b>app.whinta.com → Developer Tools → Access Token</b> → generate an API key. Your WhatsApp number is already connected inside Whinta; the token stays on your backend.
               </div>
               <Field label="API Token">
-                <input style={S.input} type="password" placeholder="Whinta API key (Bearer token)" value={whintaCreds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="Whinta API key (Bearer token)" value={whintaCreds.token}
                   onChange={(e) => setWhintaCreds({ ...whintaCreds, token: e.target.value })} />
               </Field>
               <Field label="API URL">
@@ -3150,7 +3151,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   onChange={(e) => setCreds({ ...creds, sid: e.target.value })} />
               </Field>
               <Field label="Auth Token">
-                <input style={S.input} type="password" placeholder="your auth token" value={creds.token}
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="your auth token" value={creds.token}
                   onChange={(e) => setCreds({ ...creds, token: e.target.value })} />
               </Field>
               <Field label="WhatsApp number">
@@ -3386,7 +3387,7 @@ function StepsEditor({ steps, onChange }) {
               <ModelSelect style={{ ...S.input, flex: 1 }} provider={s.provider || "anthropic"}
                 value={s.model || ""} onChange={(model) => patch(i, { model })} />
             </div>
-            <input style={{ ...S.input, marginBottom: 6 }} type="password" value={s.apiKey || ""}
+            <input style={{ ...S.input, marginBottom: 6 }} type="password" form="flowbot-credential-fields" value={s.apiKey || ""}
               placeholder="your provider API key (used server-side only)"
               onChange={(e) => patch(i, { apiKey: e.target.value.trim() })} />
             {(s.provider || "anthropic") === "openai" && (
