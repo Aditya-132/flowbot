@@ -1176,6 +1176,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       out.push(String(decision.reply || "Here are a few options that may work for you.").slice(0, 1000));
       if (!matches.length) return out;
       session.aiShopMatches = matches.map((index) => catalogProducts[index]);
+      for (const product of session.aiShopMatches) {
+        if (/^https:\/\//i.test(String(product.image || ""))) {
+          out.push(`\u0000MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: `${product.name} — ${product.currency}${product.price}` })}`);
+        }
+      }
       out.push(session.aiShopMatches.map((product, index) =>
         `${index + 1}. ${product.name} — ${product.currency}${product.price}${product.specifications ? "\n   " + product.specifications : ""}`
       ).join("\n"));
