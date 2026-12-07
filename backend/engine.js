@@ -124,15 +124,10 @@ const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
 async function aiReply(c, history, userText, vars, consumeQuota) {
-  // Route legacy GLM configurations to Groq, including already-saved flows.
-  const legacyDefault = !c.provider || c.provider === "zai" || c.provider === "cloudflare";
-  const provider = legacyDefault || !AI_PROVIDERS.has(c.provider) ? "groq" : c.provider;
-  const savedModel = String(c.model || "").trim();
-  const model = legacyDefault && (!savedModel || savedModel.startsWith("glm-"))
-    ? AI_DEFAULT_MODELS.groq
-    : savedModel || AI_DEFAULT_MODELS[provider];
-  const apiKey = String(c.apiKey || "").trim();
-  if (provider !== "groq" && !apiKey) return { ok: false, error: "no API key configured" };
+  // FlowBot-managed AI is Groq-only. Ignore legacy/custom provider settings.
+  const provider = "groq";
+  const model = AI_DEFAULT_MODELS.groq;
+  const apiKey = "";
   const system = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
@@ -986,7 +981,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         out.push("AI assistance ended. Send a message to start the flow again.");
         return out;
       }
-      if ((session.aiTakeoverSteps || 0) >= Math.max(5, Math.min(40, Number(tc.maxSteps) || 20))) {
+      if ((session.aiTakeoverSteps || 0) >= 20) {
         delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
         session.state = null;
         out.push(interp(tc.limitMessage || "I've reached the conversation step limit. A team member can help you continue.", session.vars));
@@ -1043,7 +1038,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // First message after the greeting is routed by the controller below.
     const c = takeover.config || {};
     const history = (session.aiTakeoverHistory ||= []);
-    if ((session.aiTakeoverSteps || 0) >= Math.max(5, Math.min(40, Number(c.maxSteps) || 20))) {
+    if ((session.aiTakeoverSteps || 0) >= 20) {
       delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
       session.state = null;
       out.push(interp(c.limitMessage || "I have reached the conversation step limit. A team member can help you continue.", session.vars));
