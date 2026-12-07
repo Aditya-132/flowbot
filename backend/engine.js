@@ -1179,15 +1179,29 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       out.push(String(decision.reply || "Here are a few options that may work for you.").slice(0, 1000));
       if (!matches.length) return out;
       session.aiShopMatches = matches.map((index) => catalogProducts[index]);
-      for (const product of session.aiShopMatches) {
+      // Render each recommendation as a complete, ordered product card:
+      // image first, then its details/specifications, then its own Add to Cart action.
+      session.aiShopMatches.forEach((product, index) => {
+        const details = [
+          `🛍️ ${product.name}`,
+          `Price: ${product.currency}${product.price}`,
+          product.description,
+          product.specifications ? `Specifications: ${product.specifications}` : "",
+        ].filter(Boolean).join("\n");
         if (/^https:\/\//i.test(String(product.image || ""))) {
-          out.push(`\u0000MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: `${product.name} — ${product.currency}${product.price}` })}`);
+          out.push(`\u0000MEDIA:${JSON.stringify({
+            mediaType: "image",
+            url: product.image,
+            caption: details,
+          })}`);
+        } else {
+          out.push(details);
         }
-      }
-      out.push(session.aiShopMatches.map((product, index) =>
-        `${index + 1}. ${product.name} — ${product.currency}${product.price}${product.specifications ? "\n   " + product.specifications : ""}`
-      ).join("\n"));
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "Would you like to add one to your cart?", options: session.aiShopMatches.map((_, index) => `Add ${index + 1}`) })}`);
+        out.push(`\u2063MENU:${JSON.stringify({
+          prompt: "Would you like to add this product to your cart?",
+          options: [`Add ${index + 1} to Cart`],
+        })}`);
+      });
       session.state = `ai_shop|${nodeId}|select`;
       return out;
     }
