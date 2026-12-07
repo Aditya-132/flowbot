@@ -18,6 +18,10 @@ test("MCP knowledge exposes current Shopify and Mini Store integration guides", 
 
 test("MCP documentation search source includes Shopify Simulator guidance", () => {
   const pages = knowledge.pages();
+  const mcp = pages.find((page) => page.slug === "mcp");
+  assert.ok(mcp);
+  assert.match(mcp.text, /get_flowbot_knowledge/i);
+  assert.match(mcp.text, /validate_bot/i);
   const shopify = pages.find((page) => page.slug === "shopify");
   assert.ok(shopify);
   assert.match(shopify.text, /structured product cards/i);
