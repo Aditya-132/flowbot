@@ -269,11 +269,11 @@ function buildServer(userId) {
   server.tool("list_shopify_stores", "List only Shopify stores connected to the authenticated FlowBot account, including product-cache readiness and last sync time. Read-only; never returns access tokens or secrets.", {}, async () => {
     try {
       const { rows } = await store.pool.query(
-        \`SELECT s.shop_domain, s.scopes, s.updated_at, c.synced_at,
+        `SELECT s.shop_domain, s.scopes, s.updated_at, c.synced_at,
           CASE WHEN c.products IS NULL THEN 0 ELSE jsonb_array_length(c.products) END AS cached_products
          FROM shopify_connections s
          LEFT JOIN shopify_product_cache c ON c.user_id=s.user_id AND c.shop_domain=s.shop_domain
-         WHERE s.user_id=$1 ORDER BY s.updated_at DESC\`,
+         WHERE s.user_id=$1 ORDER BY s.updated_at DESC`,
         [String(userId)]
       );
       return result(rows.map((row) => ({
