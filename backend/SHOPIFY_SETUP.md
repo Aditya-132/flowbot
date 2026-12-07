@@ -17,7 +17,7 @@ Create/select an app in the [Shopify Dev Dashboard](https://dev.shopify.com/dash
 
 - App URL: the public FlowBot deployment being tested.
 - Allowed redirect URL: exact value of `SHOPIFY_REDIRECT_URI`, ending in `/api/shopify/callback`.
-- Admin API scopes: `read_products,write_products,read_inventory,read_orders,write_orders,write_webhooks`.
+- Admin API scopes: `read_products,write_products,read_inventory,read_orders,write_orders`. Shopify does not define a `write_webhooks` OAuth scope; webhook subscriptions are authorized by the scopes required for each topic.
 - Release an app version after changing scopes. Existing connected stores must reconnect to grant newly added permissions.
 - Choose a distribution model that permits the merchants you intend to onboard.
 
@@ -111,7 +111,7 @@ Use Shopify GraphQL IDs (GIDs), for example `gid://shopify/Order/...` and `gid:/
 - **OAuth/HMAC failure:** check the matching app client ID/secret and confirm the deployment is using the current secret.
 - **Store not connected:** use the permanent `.myshopify.com` domain, not the Shopify admin URL or storefront password URL.
 - **Access denied:** release the app version with the required scopes and reconnect the store.
-- **Webhook registration failure:** check that `APP_URL` is public HTTPS and the app has `write_webhooks`.
+- **Webhook registration failure:** check that `APP_URL` is public HTTPS and the app has the access scopes required by each webhook topic. Order topics also require the relevant order access and protected customer data configuration.
 - **Resource not found:** pass the correct Shopify GraphQL GID.
 
 ## Current limitations — important
