@@ -2894,7 +2894,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>
-                    Add products to Store Catalog blocks in this flow. The assistant can recommend up to 3 matching products at a time. Selected products go into the same Cart used by your Mini Store.
+                    Add products to Store Catalog blocks in this flow. The assistant can recommend all relevant matching products from your Store Catalogs. Selected products go into the same Cart used by your Mini Store.
                   </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
