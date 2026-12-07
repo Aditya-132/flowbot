@@ -2883,93 +2883,39 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#0369a1", background: "#eff6ff", borderRadius: 8, padding: 10, marginBottom: 10, lineHeight: 1.5 }}>
                     AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
                   </div>
-                  <Field label="AI provider">
-                    <select style={S.input} value={selNode.config.provider || "groq"} onChange={(e) => {
-                      const provider = e.target.value;
-                      updateConfig(selNode.id, {
-                        provider,
-                        model: CHAT_MODEL_DEFAULTS[provider] || "",
-                        apiKey: provider === "groq" ? "" : selNode.config.apiKey || "",
-                        baseUrl: provider === "groq" ? "" : selNode.config.baseUrl || "",
-                      });
-                    }}>
-                      <option value="groq">FlowBot AI — Groq (GPT-OSS 120B)</option>
-                      <option value="anthropic">Anthropic (Claude)</option>
-                      <option value="openai">OpenAI / compatible</option>
-                      <option value="gemini">Google Gemini</option>
-                    </select>
-                  </Field>
-                  {(selNode.config.provider || "groq") === "groq" ? (
-                    <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                      ✓ FlowBot AI is built in. No API key, Base URL, or model setup required — FlowBot manages the Groq connection for you.
-                    </div>
-                  ) : (
-                    <>
-                      <Field label="Your API key"><input style={S.input} type="password" value={selNode.config.apiKey || ""} onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} /></Field>
-                      <Field label="Model"><ModelSelect style={S.input} provider={selNode.config.provider} value={selNode.config.model || ""} onChange={(model) => updateConfig(selNode.id, { model })} /></Field>
-                      {selNode.config.provider === "openai" && <Field label="Base URL"><input style={S.input} value={selNode.config.baseUrl || ""} placeholder="https://api.openai.com" onChange={(e) => updateConfig(selNode.id, { baseUrl: e.target.value.trim() })} /></Field>}
-                    </>
-                  )}
+                  <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
+                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                  </div>
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
-                  <Field label="Maximum block executions"><input style={S.input} type="number" min="5" max="40" value={selNode.config.maxSteps ?? 20} onChange={(e) => updateConfig(selNode.id, { maxSteps: Math.max(5, Math.min(40, Number(e.target.value) || 20)) })} /></Field>
+                  <div style={{ fontSize: 12, color: "#64748b", margin: "8px 0" }}>Maximum block executions: <b>20</b></div>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, margin: "10px 0" }}>
                     <input type="checkbox" checked={selNode.config.allowSensitiveActions === true} onChange={(e) => updateConfig(selNode.id, { allowSensitiveActions: e.target.checked })} />
                     Allow sensitive actions (payments, Shopify writes, HTTP requests, email and human handoff)
                   </label>
-                  <Field label="Step-limit message"><textarea style={S.textarea} rows={2} value={selNode.config.limitMessage || ""} onChange={(e) => updateConfig(selNode.id, { limitMessage: e.target.value })} /></Field>
                   <Field label="Error message"><textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""} onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} /></Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
                 {selNode.type === "ai_reply" && (<>
-                  <Field label="AI provider">
-                    <select style={S.input} value={selNode.config.provider === "zai" || !selNode.config.provider ? "groq" : selNode.config.provider}
-                      onChange={(e) => {
-                        const provider = e.target.value;
-                        updateConfig(selNode.id, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "", apiKey: provider === "groq" ? "" : selNode.config.apiKey || "" });
-                      }}>
-                      <option value="groq">FlowBot AI — Groq (GPT-OSS 120B)</option>
-                      <option value="anthropic">Anthropic (Claude)</option>
-                      <option value="openai">OpenAI / compatible</option>
-                      <option value="gemini">Google Gemini</option>
-                    </select>
-                  </Field>
-                  {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key">
-                    <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="paste your provider API key"
-                      value={selNode.config.apiKey || ""}
-                      onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} />
-                  </Field>}
-                  <Field label="Model">
-                    <ModelSelect style={S.input} provider={selNode.config.provider || "zai"}
-                      value={selNode.config.model || ""}
-                      onChange={(model) => updateConfig(selNode.id, { model })} />
-                  </Field>
-                  {(selNode.config.provider || "zai") === "openai" && (
-                    <Field label="Base URL (optional — Groq, OpenRouter…)">
-                      <input style={S.input} placeholder="https://api.openai.com"
-                        value={selNode.config.baseUrl || ""}
-                        onChange={(e) => updateConfig(selNode.id, { baseUrl: e.target.value.trim() })} />
-                    </Field>
-                  )}
+                  <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
+                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                  </div>
                   <Field label="Business context (the AI's instructions)">
                     <textarea style={S.textarea} rows={5} value={selNode.config.context || ""}
                       placeholder="Describe your business, prices, policies — the AI answers only from this."
                       onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
                   </Field>
                   <Field label="Greeting (shown when AI chat starts)">
-                    <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""}
-                      onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
+                    <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
                   </Field>
                   <Field label="Error message (if the AI can't reply)">
-                    <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""}
-                      onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
+                    <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""} onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
                   </Field>
                   <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5 }}>
-                    { (selNode.config.provider || "zai") === "cloudflare"
-                      ? "FlowBot's GLM API is used automatically. No customer API key is needed."
-                      : "Your provider key is stored with your bot and used only on the server — never shown to customers. You pay your provider directly." }
-                    {" "}Customer types <b>0</b> to leave AI chat and continue the flow.
+                    Customer types <b>0</b> to leave AI chat and continue the flow.
                   </div>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
                 {selNode.type === "send_email" && (<>
