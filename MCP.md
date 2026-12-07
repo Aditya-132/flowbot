@@ -49,7 +49,7 @@ MCP tool discovery is live. Start with `get_flowbot_knowledge` to receive the cu
 - Each Store Catalog block supports up to 3 configured products and one image per product. Add more catalog blocks for additional categories.
 - AI Shopping Assistant uses FlowBot-managed Groq; configure its greeting and business instructions, not a customer API key or model.
 - It recommends products grounded in configured Store Catalog data and adds selected products to the shared cart. It does not check live inventory or invent product details.
-- The current implementation returns up to three products per recommendation batch; customers can use Find more products for another batch.
+- There is no global three-product recommendation cap: the assistant can recommend matching products across all configured Store Catalog blocks. Each individual Store Catalog block remains limited to 3 configured products.\n- Product cards are rendered one at a time in this order: image (if available), name/price, description, specifications, individual Add to Cart action, then the next product.\n- Customers can use Find more products or Finish shopping. Finish shopping routes directly to Cart.
 - Cart supports quantity changes, item removal and checkout continuation. Follow with address/order steps and Payment Gateway or Payment Link.
 - Order & Billing is a separate journey: up to 100 items per list, customer-facing `priceShown`, billing `priceUsed`, and a combined itemised bill.
 - Native Mini Store data is separate from Shopify Admin product sync.
