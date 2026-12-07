@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const store = require("./store");
 
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
-const SCOPES = ["read_products", "write_products", "read_inventory", "read_orders", "write_orders", "write_webhooks"];
+const SCOPES = ["read_products", "write_products", "read_inventory", "read_orders", "write_orders"];
 
 function config() {
   const key = String(process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY || "");
