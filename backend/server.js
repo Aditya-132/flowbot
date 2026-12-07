@@ -207,8 +207,8 @@ const stripControl = (replies) => {
 // Simulator keeps media structured so the UI can render an actual preview instead
 // of exposing the Cloudinary URL as ordinary message text.
 const simulatorReplies = (replies) => replies.flatMap((m) => {
-  if (typeof m === "string" && m.startsWith("\u2063SHOPIFY_PRODUCTS:")) {
-    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("\u2063SHOPIFY_PRODUCTS:".length)) }]; } catch { return []; }
+  if (typeof m === "string" && m.startsWith("__FLOWBOT_SHOPIFY_PRODUCTS__:")) {
+    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("__FLOWBOT_SHOPIFY_PRODUCTS__:".length)) }]; } catch { return []; }
   }
   const ctl = parseControl(m);
   if (!ctl) return [m];
