@@ -72,12 +72,13 @@ test("AI Shopping Assistant recommends only configured catalog products and adds
 });
 
 test("AI Shopping Assistant can find more products and continue the configured flow", async () => {
-  const session = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
-  let replies = await handleMessage(flow, "Find more products", session);
-  assert.equal(session.state, "ai_shop|assistant|chat");
+  const findMoreSession = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
+  let replies = await handleMessage(flow, "Find more products", findMoreSession);
+  assert.equal(findMoreSession.state, "ai_shop|assistant|chat");
   assert.match(replies.join("\n"), /What else are you looking for/);
 
-  replies = await handleMessage(flow, "Continue", session);
-  assert.equal(session.state, null);
+  const continueSession = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
+  replies = await handleMessage(flow, "Continue", continueSession);
+  assert.equal(continueSession.state, null);
   assert.match(replies.join("\n"), /Your cart is empty/);
 });
