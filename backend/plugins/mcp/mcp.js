@@ -246,7 +246,7 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
-  server.tool("simulate_bot", "Test a saved bot with an incoming message using FlowBot's deterministic engine. Simulation state is isolated per MCP user and bot; set reset=true to restart the test conversation. No real WhatsApp message is sent. Payment Gateway blocks run in preview mode here: no gateway is called; when the bot shows a payment link, send the message \"/paid\" to take the paid branch or \"/fail\" to take the failed branch (0 cancels).", {
+  server.tool("simulate_bot", "Test a saved bot with FlowBot's deterministic engine. State is isolated per MCP user and bot; reset=true restarts the test. No real WhatsApp message is sent. Payment Gateway uses preview mode (/paid or /fail). Shopify List Products and Search Products read the synced product cache and return structured product cards; all other Shopify actions are blocked in simulation.", {
     botId: z.string().min(1).max(64),
     message: z.string().max(3500),
     reset: z.boolean().optional(),
