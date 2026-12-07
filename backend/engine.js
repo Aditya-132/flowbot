@@ -1043,6 +1043,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // First message after the greeting is routed by the controller below.
     const c = takeover.config || {};
     const history = (session.aiTakeoverHistory ||= []);
+    if ((session.aiTakeoverSteps || 0) >= Math.max(5, Math.min(40, Number(c.maxSteps) || 20))) {
+      delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
+      session.state = null;
+      out.push(interp(c.limitMessage || "I have reached the conversation step limit. A team member can help you continue.", session.vars));
+      return out;
+    }
     const safeNodes = flow.nodes.filter(n => n.id !== takeoverId && !["welcome","shopify_trigger","ai_takeover"].includes(n.type))
       .map(n => ({id:n.id,type:n.type,label:n.config?.label || n.type,purpose:String(n.config?.description || n.config?.message || n.config?.question || n.config?.prompt || "").slice(0,180)}));
     const promptConfig = {...c, context:[
