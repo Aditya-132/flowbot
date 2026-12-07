@@ -338,6 +338,22 @@ const NODE_TYPES = {
       errorMessage: "Sorry, I'm having trouble thinking right now. Type 0 to continue.",
     }),
   },
+  ai_takeover: {
+    label: "AI Takeover", icon: "🧠", color: "#0EA5E9",
+    desc: "AI controls navigation across the entire flow, choosing and executing the right blocks for each customer request.",
+    defaults: () => ({
+      greeting: "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.",
+      context: "You are a helpful WhatsApp commerce assistant. Guide customers through the available flow blocks. Be concise, friendly and accurate.",
+      provider: "groq",
+      apiKey: "",
+      model: "openai/gpt-oss-120b",
+      baseUrl: "",
+      allowSensitiveActions: false,
+      maxSteps: 20,
+      limitMessage: "I've reached the conversation step limit. A team member can help you continue.",
+      errorMessage: "I'm having trouble guiding this conversation right now. Please try again.",
+    }),
+  },
   payment_gateway: {
     label: "Payment Gateway", icon: "💰", color: "#22C55E",
     desc: "Creates a real Razorpay or Stripe payment link on YOUR own gateway account, waits for the payment, then branches: paid / failed. Connect your keys in Payment settings.",
@@ -413,7 +429,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply", "ai_takeover"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
   { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
@@ -2861,6 +2877,32 @@ function Builder({ user, onAuthed, onLogout }) {
                     Response is saved as {"{" + (selNode.config.saveAs || "apiResult") + "}"} — use it in any later block.
                     Wire dot 1 (success) and dot 2 (error) to different branches.
                   </div>
+                </>)}
+
+                {selNode.type === "ai_takeover" && (<>
+                  <div style={{ fontSize: 11, color: "#0369a1", background: "#eff6ff", borderRadius: 8, padding: 10, marginBottom: 10, lineHeight: 1.5 }}>
+                    AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
+                  </div>
+                  <Field label="AI provider">
+                    <select style={S.input} value={selNode.config.provider || "groq"} onChange={(e) => updateConfig(selNode.id, { provider: e.target.value, model: CHAT_MODEL_DEFAULTS[e.target.value] || "", apiKey: e.target.value === "groq" ? "" : selNode.config.apiKey || "" })}>
+                      <option value="groq">FlowBot AI — Groq (GPT-OSS 120B)</option>
+                      <option value="anthropic">Anthropic (Claude)</option>
+                      <option value="openai">OpenAI / compatible</option>
+                      <option value="gemini">Google Gemini</option>
+                    </select>
+                  </Field>
+                  {(selNode.config.provider || "groq") !== "groq" && <Field label="Your API key"><input style={S.input} type="password" value={selNode.config.apiKey || ""} onChange={(e) => updateConfig(selNode.id, { apiKey: e.target.value.trim() })} /></Field>}
+                  <Field label="Model"><ModelSelect style={S.input} provider={selNode.config.provider || "groq"} value={selNode.config.model || ""} onChange={(model) => updateConfig(selNode.id, { model })} /></Field>
+                  {(selNode.config.provider || "groq") === "openai" && <Field label="Base URL"><input style={S.input} value={selNode.config.baseUrl || ""} placeholder="https://api.openai.com" onChange={(e) => updateConfig(selNode.id, { baseUrl: e.target.value.trim() })} /></Field>}
+                  <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
+                  <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
+                  <Field label="Maximum block executions"><input style={S.input} type="number" min="5" max="40" value={selNode.config.maxSteps ?? 20} onChange={(e) => updateConfig(selNode.id, { maxSteps: Math.max(5, Math.min(40, Number(e.target.value) || 20)) })} /></Field>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, margin: "10px 0" }}>
+                    <input type="checkbox" checked={selNode.config.allowSensitiveActions === true} onChange={(e) => updateConfig(selNode.id, { allowSensitiveActions: e.target.checked })} />
+                    Allow sensitive actions (payments, Shopify writes, HTTP requests, email and human handoff)
+                  </label>
+                  <Field label="Step-limit message"><textarea style={S.textarea} rows={2} value={selNode.config.limitMessage || ""} onChange={(e) => updateConfig(selNode.id, { limitMessage: e.target.value })} /></Field>
+                  <Field label="Error message"><textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""} onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} /></Field>
                 </>)}
 
                 {selNode.type === "ai_reply" && (<>
