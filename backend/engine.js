@@ -1111,7 +1111,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const c = node.config || {};
     const catalogProducts = flow.nodes
       .filter((item) => item.type === "store_catalog")
-      .flatMap((catalogNode) => (Array.isArray(catalogNode.config?.products) ? catalogNode.config.products.slice(0, 3) : [])
+      .flatMap((catalogNode) => (Array.isArray(catalogNode.config?.products) ? catalogNode.config.products : [])
         .map((product, index) => ({
           nodeId: catalogNode.id,
           index,
@@ -1148,7 +1148,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         c.context || "You are a helpful shopping assistant for this business.",
         "Recommend products only from the supplied Store Catalog. Never invent products, prices, specifications, stock or discounts.",
         "Match the customer's budget, product type and requirements. If you need more information, ask one short question and return an empty productIndexes array.",
-        "Return ONLY valid JSON with this exact shape: {\"reply\":\"customer-facing answer\",\"productIndexes\":[0,1]}. Use zero-based indexes from the catalog list. Return at most 3 indexes. Do not include markdown.",
+        "Return ONLY valid JSON with this exact shape: {\"reply\":\"customer-facing answer\",\"productIndexes\":[0,1]}. Use zero-based indexes from the catalog list. Return every relevant matching product index; do not impose an arbitrary result limit. Do not include markdown.",
         "Available products: " + JSON.stringify(productContext),
         "Current cart: " + JSON.stringify((session.miniStoreCart || []).map((line) => ({ name: line.name, price: line.price, quantity: line.quantity }))),
       ].join("\n");
@@ -1171,8 +1171,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
       const indexes = Array.isArray(decision.productIndexes) ? decision.productIndexes : [];
       const matches = [...new Set(indexes.map(Number))]
-        .filter((index) => Number.isInteger(index) && index >= 0 && index < catalogProducts.length)
-        .slice(0, 3);
+        .filter((index) => Number.isInteger(index) && index >= 0 && index < catalogProducts.length);
       out.push(String(decision.reply || "Here are a few options that may work for you.").slice(0, 1000));
       if (!matches.length) return out;
       session.aiShopMatches = matches.map((index) => catalogProducts[index]);
