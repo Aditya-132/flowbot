@@ -1208,7 +1208,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     if (stage === "select") {
       const match = /^(?:add\s*)?(\d+)$/i.exec(t);
-      const index = match ? Number(match[1]) - 1 : -1;
+      const index = match ? Number(match[1] || match[2]) - 1 : -1;
       const product = (session.aiShopMatches || [])[index];
       if (!product) {
         out.push("Please choose one of the recommended products by its number.");
