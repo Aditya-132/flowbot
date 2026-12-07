@@ -968,7 +968,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         `Return ONLY valid JSON: {"action":"navigate"|"consume"|"reply"|"exit","nodeId":string,"reply":string}.`,
         "Use consume when the customer's message answers the currently waiting block. Use navigate when another block is needed. Use reply for a brief clarification without changing the waiting block. Use exit only when the task is complete or the customer asks to stop.",
         "Never claim an action happened unless its block executed. Do not navigate to payment, Shopify write, HTTP request, email, or human handoff blocks unless sensitive actions are enabled.",
-        `Sensitive actions enabled: ${tc.allowSensitiveActions === true ? "yes" : "no"}.`,
+        `Sensitive actions enabled: no.`,
         `Current waiting block: ${currentNode ? JSON.stringify({id:currentNode.id,type:currentNode.type,label:currentNode.config?.label || currentNode.type}) : "none"}.`,
         `Available blocks: ${JSON.stringify(safeNodes)}`,
         `Conversation variables: ${JSON.stringify(session.vars || {})}`,
@@ -1008,7 +1008,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         if (decision.action === "navigate") {
           const target = byId[String(decision.nodeId || "")];
           const sensitive = new Set(["payment_gateway","shopify_action","shopify_create_product","shopify_update_product","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order","http_request","send_email","human_handoff","human_handoff_resolver"]);
-          if (!target || target.id === takeoverNode.id || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type) && tc.allowSensitiveActions !== true)) {
+          if (!target || target.id === takeoverNode.id || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type))) {
             out.push("I can't perform that action automatically. Could you choose another way to proceed?");
             return out;
           }
@@ -1051,7 +1051,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       `Choose the best block for the customer request. Return ONLY JSON: {"action":"navigate"|"reply"|"exit","nodeId":string,"reply":string}. Never invent block IDs.`,
       "Available blocks: " + JSON.stringify(safeNodes),
       "Conversation variables: " + JSON.stringify(session.vars || {}),
-      "Sensitive actions enabled: " + (c.allowSensitiveActions === true ? "yes" : "no") + ". Do not select payment, Shopify write, HTTP, email or handoff blocks unless enabled."
+      "Sensitive actions are disabled. Do not select payment, Shopify write, HTTP, email or handoff blocks."
     ].join("\\n")};
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
     const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
@@ -1067,7 +1067,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (decision.action === "reply") { out.push(String(decision.reply || "Could you tell me more?").slice(0,1200)); return out; }
     const target = byId[String(decision.nodeId || "")];
     const sensitive = new Set(["payment_gateway","shopify_action","shopify_create_product","shopify_update_product","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order","http_request","send_email","human_handoff","human_handoff_resolver"]);
-    if (!target || target.id === takeoverId || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type) && c.allowSensitiveActions !== true)) {
+    if (!target || target.id === takeoverId || ["welcome","shopify_trigger","ai_takeover"].includes(target.type) || (sensitive.has(target.type))) {
       session.state = `takeover|${takeoverId}`;
       out.push("I can't perform that action automatically. Could you tell me what else you need?");
       return out;
