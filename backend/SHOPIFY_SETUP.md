@@ -1,6 +1,6 @@
 # Shopify integration — FlowBot
 
-This guide documents the Shopify Admin API integration available on the `sofipy-integration` branch. It covers OAuth, permissions, dedicated workflow nodes, event triggers, testing and known limitations.
+This guide documents the Shopify Admin API integration currently available in FlowBot. It covers OAuth, permissions, dedicated workflow nodes, event triggers, Simulator product cards, Claude MCP access, testing and known limitations.
 
 ## Capability summary
 
@@ -104,6 +104,26 @@ Use Shopify GraphQL IDs (GIDs), for example `gid://shopify/Order/...` and `gid:/
 5. Create test orders and exercise order webhook triggers.
 6. Test invalid IDs, missing scopes and both success/error branches.
 7. Verify webhook registration and delivery in server logs before production use.
+
+## Simulator product cards and Claude MCP
+
+The FlowBot Simulator does not call Shopify's live Admin API. The **List Products** and **Search Products** nodes read the last synced product cache scoped to the signed-in FlowBot user and selected store domain. This keeps Simulator read-only and allows tests without making Shopify API calls.
+
+1. Connect the store from FlowBot Integrations and approve the requested scopes.
+2. Run **Sync products** and confirm the sync returned products.
+3. Set the Shopify block's store field to the exact connected `.myshopify.com` domain.
+4. Run the Simulator. List/Search results are returned as structured WhatsApp-style product cards (image, title, price and variant details).
+5. Wire output port 0 to the success journey and port 1 to a useful error/fallback journey.
+
+The Claude MCP connector has account-scoped read-only tools:
+- `list_shopify_stores` — connected store domains, cached product count and last sync time.
+- `search_shopify_products` — search the synced catalog without exposing Shopify credentials.
+- `get_integration_reference` — retrieve this guide's integration rules and limitations.
+- `simulate_bot` — test a saved flow; Shopify List/Search use the same synced cache and return structured product-card data.
+
+Claude must read `get_flowbot_knowledge`, `get_block_reference`, `get_integration_reference(shopify)` and `get_workflow_rules` before building Shopify flows, then call `validate_bot` and simulate each meaningful branch. Other Shopify actions are blocked during MCP simulation. Live product/order writes remain possible only through an activated flow and the connected store's granted scopes.
+
+The Shopify Admin integration is separate from the native WhatsApp Mini Store. Store Catalog and Cart do not automatically mirror Shopify products; each Store Catalog block supports up to three manually configured products, and catalog blocks share one customer cart.
 
 ## Troubleshooting
 

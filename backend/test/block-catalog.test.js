@@ -4,7 +4,7 @@ const catalog = require("../block-catalog");
 const assistant = require("../assistant");
 
 test("catalog covers every frontend built-in block and custom block", () => {
-  assert.equal(catalog.BLOCKS.length, 54);
+  assert.equal(catalog.BLOCKS.length, 66);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items"], "the existing Catalog block stays unchanged");
   assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "products"]);
@@ -41,4 +41,22 @@ test("output port counts follow configured branch options", () => {
 test("block search returns matching type and capability", () => {
   assert.ok(catalog.searchBlocks("resolver ticket").some((block) => block.type === "human_handoff_resolver"));
   assert.ok(catalog.searchBlocks("HTTP API").some((block) => block.type === "http_request"));
+});
+
+test("Shopify workflow blocks are part of the canonical MCP and AI Builder catalog", () => {
+  const types = [
+    "shopify_trigger", "shopify_action", "shopify_list_products", "shopify_search_products",
+    "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product",
+    "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags",
+    "shopify_create_draft_order"
+  ];
+  for (const type of types) {
+    const block = catalog.getBlock(type);
+    assert.ok(block, type + " is discoverable");
+    assert.equal(assistant.ALLOWED_TYPES.has(type), true, type + " is allowed by AI Builder");
+    assert.equal(block.outputs, type === "shopify_trigger" ? 1 : 2);
+  }
+  assert.deepEqual(catalog.getBlock("shopify_list_products").configFields,
+    ["shop", "action", "saveAs", "errorMessage"]);
+  assert.ok(catalog.PORT_RULES.some((rule) => rule.includes("Shopify action nodes")));
 });

@@ -239,11 +239,17 @@ chargebacks are the owner's and the gateway's, and there is no platform commissi
 
 Full guide: [/docs/payments](backend/docs.js) (served at `/docs/payments`).
 
-## Connect AI clients with MCP
+## Connect Claude and other AI clients with MCP
 
-FlowBot provides a remote MCP endpoint so compatible AI clients can create, inspect, edit and simulate bots using the model provider's own AI subscription — no OpenAI/Claude/Gemini API key needs to be entered into FlowBot for these tools.
+FlowBot exposes `https://flochatbot.com/mcp` using OAuth 2.1 Authorization Code + PKCE. After the user connects their own FlowBot account, Claude can discover current block schemas and documentation, list/read/create/update/validate/simulate bots, inspect connected Shopify stores and search synced Shopify products. No Claude API key is stored in FlowBot for MCP access.
 
-See [MCP.md](MCP.md) for setup, token creation, supported tools and revocation. Endpoint: `/mcp`.
+Claude's MCP knowledge is source-backed by `backend/docs.js`, `backend/block-catalog.js` and the integration reference in `backend/plugins/mcp/knowledge.js`. The tools expose current docs, exact block config fields and output ports, Shopify Simulator rules, Mini Store constraints and payment safety rules.
+
+Recommended sequence: `get_flowbot_knowledge` → `get_block_reference` / `get_integration_reference` → `search_flowbot_docs` / `get_flowbot_doc` → `get_bot` (when editing) → `validate_bot` → `create_bot` / `update_bot` → `simulate_bot`.
+
+Shopify MCP read tools are account-scoped and read-only: `list_shopify_stores` and `search_shopify_products`. Simulator List/Search Products use the last synced cache and return structured product cards; other Shopify actions are blocked in simulation. Shopify Admin product sync does not automatically populate the native WhatsApp Mini Store.
+
+See [MCP.md](MCP.md) for Claude setup, all tools, workflow rules, security and revocation. Endpoint: `/mcp`.
 
 ## API reference (backend)
 

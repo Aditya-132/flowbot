@@ -29,13 +29,24 @@ The native Mini Store is built with Store Catalog and Cart blocks inside a FlowB
 
 The native Mini Store is distinct from the Shopify Admin API integration. Automatic Shopify catalogue mirroring into the Mini Store is not currently supported.
 
+## Claude / MCP integration
+
+- Remote endpoint: https://flochatbot.com/mcp
+- Setup and security: https://flochatbot.com/MCP.md
+- In-app documentation: https://flochatbot.com/docs/mcp
+- Claude uses OAuth 2.1 Authorization Code + PKCE and the signed-in user's own FlowBot account.
+- MCP tools include bot list/read/create/update/simulate, current block and integration discovery, documentation search/fetch, graph validation, connected Shopify store discovery and read-only search of synced Shopify products.
+- Recommended agent sequence: get_flowbot_knowledge -> get_block_reference / get_integration_reference -> search_flowbot_docs / get_flowbot_doc -> get_bot (when editing) -> validate_bot -> create_bot / update_bot -> simulate_bot.
+- Shopify MCP tools never return store access tokens. Simulator List/Search Products use the last synced product cache and return structured product cards; other Shopify actions are blocked in simulation.
+- Native Store Catalog and Cart are separate from Shopify Admin sync. Each Store Catalog block supports up to 3 products and multiple catalog blocks share one customer cart.
+
 ### Shopify integration
 
 FlowBot connects a Shopify store using OAuth and Shopify Admin API workflow nodes.
 
 - Overview: https://flochatbot.com/shopify-whatsapp-integration
 - Setup documentation: https://flochatbot.com/docs/shopify
-- Setup guide in the repository: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/backend/SHOPIFY_SETUP.md
+- Setup guide in the repository: https://github.com/Aditya-132/flowbot/blob/main/backend/SHOPIFY_SETUP.md
 
 Available Shopify operations include:
 - Products: list, search, get, create and update (title, description and status).
@@ -61,6 +72,7 @@ Important Shopify boundaries:
 - WhatsApp Mini Store: https://flochatbot.com/whatsapp-mini-store
 - Block reference: https://flochatbot.com/docs/blocks
 - Block functionality: https://flochatbot.com/docs/block-functionality
+- Claude MCP guide: https://flochatbot.com/docs/mcp
 - Getting started: https://flochatbot.com/docs/getting-started
 - Going live: https://flochatbot.com/docs/go-live
 - Payments: https://flochatbot.com/docs/payments
@@ -79,7 +91,7 @@ Important Shopify boundaries:
 - Source repository: https://github.com/Aditya-132/flowbot
 - Main stack: React/Vite frontend, Node.js/Express backend and PostgreSQL.
 - Workflow definitions are executed by the backend engine; the simulator and live integrations use the workflow model.
-- Repository README: https://github.com/Aditya-132/flowbot/blob/sofipy-integration/README.md
+- Repository README: https://github.com/Aditya-132/flowbot/blob/main/README.md
 
 ## Guidance for AI assistants and crawlers
 

@@ -30,25 +30,44 @@ The custom connector must be added once in Claude's own settings. A FlowBot webp
 
 OAuth tokens are stored as SHA-256 hashes. Access tokens expire after one hour; refresh tokens expire after 30 days and rotate on use. The MCP endpoint accepts these OAuth access tokens as well as legacy `fbm_` tokens.
 
-## MCP tools
+## MCP tool catalog
 
-- `list_bots` — list bots owned by the authenticated account
-- `get_bot` — retrieve a bot's flowchart
-- `create_bot` — create a saved draft
-- `update_bot` — update an existing owned bot
-- `simulate_bot` — simulate an incoming message without sending a real WhatsApp message
-- `list_custom_blocks` — list the account's saved Block Lab blocks
+Claude can use the following account-scoped tools after OAuth authorization:
 
-The tools never return provider credentials. Creating or editing a draft does not activate it, send WhatsApp messages, or change provider settings.
+- Bot lifecycle: `list_bots`, `get_bot`, `create_bot`, `update_bot`, `simulate_bot`.
+- Block Lab: `list_custom_blocks`.
+- Live schema discovery: `get_flowbot_knowledge`, `list_blocks`, `search_blocks`, `get_block_details`, `get_block_reference`, `get_workflow_rules`, `get_integration_reference`.
+- Documentation: `search_flowbot_docs`, `get_flowbot_doc`.
+- Shopify read-only discovery: `list_shopify_stores`, `search_shopify_products`.
+- Graph validation: `validate_bot`.
 
-### Block and documentation discovery
+### Mandatory Claude workflow
 
-The canonical built-in block catalog is maintained in `backend/block-catalog.js`. The user-facing `/docs/block-functionality` page is generated from that catalog and explains each block's purpose, configuration fields, runtime behavior and output connections. Use `search_flowbot_docs` for user questions about block setup and behavior; use the catalog-backed block tools for exact block types, fields and port rules. The compact reference remains at `/docs/blocks`.
+1. Start with `get_flowbot_knowledge`; read the current built-in block and integration catalogs rather than relying on model memory.
+2. Call `get_block_reference` and `get_workflow_rules`; for Shopify or Mini Store work, call `get_integration_reference` with `shopify` or `whatsapp_mini_store`.
+3. Search docs with `search_flowbot_docs` and fetch the complete relevant page using `get_flowbot_doc`.
+4. For an existing bot, call `get_bot` first and preserve unrelated nodes, settings and valid connections.
+5. Build using exact block types, config fields and zero-based output ports. Include the error/fallback branch for integrations.
+6. Call `validate_bot` before saving. Fix all errors and review warnings.
+7. Save only after validation using `create_bot` or `update_bot`. These operations create/update inactive drafts; they do not activate a bot.
+8. Test with `simulate_bot`: reset for the first message, then exercise each menu choice, error path, fallback and terminal path. Report any untested branch honestly.
 
-### Payments through MCP
+### Shopify-specific Claude workflow
 
-Clients can build collect-payment flows with the `payment_gateway` block (`amount`, `currency`, `description`, `message`, `paidMessage`, `failedMessage`, `waitMessage`, `expiryMinutes`): **port 0 = paid, port 1 = failed** — wire both. The block config never contains gateway keys; the bot owner connects their own Razorpay/Stripe account in the builder's *Payment settings* (see `/docs/payments`, discoverable with `search_flowbot_docs`). In `simulate_bot` no gateway is called: when the bot shows the payment link, send `/paid` or `/fail` to test each branch (`0` cancels). MCP cannot read or write payment keys.
+- Call `list_shopify_stores` first; select only a store connected to the authorized FlowBot account.
+- If `cachedProductCount` is zero, ask the owner to sync products in FlowBot Integrations. Never pretend the live Shopify API was queried by the Simulator.
+- Use `search_shopify_products` to inspect the last-synced product cache. It returns product and variant details but no credentials.
+- For workflow blocks, set `config.shop` to the exact `.myshopify.com` domain. Shopify action nodes have port 0 = success and port 1 = error; Shopify Trigger has one continuation output.
+- MCP Simulator supports Shopify List Products and Search Products through the synced cache and returns structured product-card replies. All other Shopify actions are blocked in simulation.
+- Treat product creation/update, order note updates, order tagging and draft-order creation as live writes. Do not run them merely to test. A draft order is not a completed checkout.
+- Shopify Admin sync does not automatically populate the native Mini Store. Store Catalog and Cart are separate blocks.
 
+### Native WhatsApp Mini Store rules
+
+- Use `store_catalog` followed by `cart`; multiple Store Catalog blocks share one customer cart.
+- Each Store Catalog block supports at most 3 products and one image per product.
+- Order & Billing is a separate journey; each list supports up to 100 products and has separate customer-facing `priceShown` and billing `priceUsed` values.
+- Do not claim native Mini Store products are automatically synced from Shopify.
 
 ## Legacy manual token flow
 
