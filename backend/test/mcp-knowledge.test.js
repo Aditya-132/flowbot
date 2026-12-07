@@ -20,7 +20,7 @@ test("MCP documentation search source includes Shopify Simulator guidance", () =
   const pages = knowledge.pages();
   const shopify = pages.find((page) => page.slug === "shopify");
   assert.ok(shopify);
-  assert.match(shopify.text, /structured WhatsApp-style product cards/i);
+  assert.match(shopify.text, /structured product cards/i);
   assert.match(shopify.text, /list_shopify_stores/i);
 });
 
