@@ -4,7 +4,7 @@ const catalog = require("../block-catalog");
 const assistant = require("../assistant");
 
 test("catalog covers every frontend built-in block and custom block", () => {
-  assert.equal(catalog.BLOCKS.length, 53);
+  assert.equal(catalog.BLOCKS.length, 54);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items"], "the existing Catalog block stays unchanged");
   assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "products"]);
