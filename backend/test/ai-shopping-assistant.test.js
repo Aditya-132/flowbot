@@ -71,6 +71,45 @@ test("AI Shopping Assistant recommends only configured catalog products and adds
   }
 });
 
+test("AI Shopping Assistant can recommend more than three products across catalog blocks", async () => {
+  const manyProductsFlow = structuredClone(flow);
+  for (let i = 3; i <= 6; i++) {
+    manyProductsFlow.nodes.push({
+      id: `extra-${i}`,
+      type: "store_catalog",
+      config: { title: "More products", currency: "₹", products: [
+        { name: `Extra Product ${i}`, price: 1000 + i, specifications: "", description: "", image: "" }
+      ] }
+    });
+  }
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    assert.match(body.messages[0].content, /Extra Product 6/);
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({
+        reply: "Here are all matching options.",
+        productIndexes: [0, 1, 2, 3, 4, 5]
+      }) } }] })
+    };
+  };
+  try {
+    const session = { state: "ai_shop|assistant|chat", vars: {} };
+    const replies = await handleMessage(manyProductsFlow, "Show me products", session);
+    const output = replies.join("\\n");
+    assert.match(output, /Extra Product 6/);
+    assert.equal(session.aiShopMatches.length, 6);
+    assert.equal(session.state, "ai_shop|assistant|select");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
+
 test("AI Shopping Assistant can find more products and continue the configured flow", async () => {
   const findMoreSession = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
   let replies = await handleMessage(flow, "Find more products", findMoreSession);
