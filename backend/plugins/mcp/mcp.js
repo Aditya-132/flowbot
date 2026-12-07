@@ -130,9 +130,39 @@ function validateFlow(nodes, edges) {
   return null;
 }
 
+async function cachedShopifyProducts(userId, shop) {
+  const domain = String(shop || "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(domain)) throw new Error("Choose a valid connected Shopify store domain.");
+  const { rows } = await store.pool.query(
+    "SELECT c.products FROM shopify_product_cache c INNER JOIN shopify_connections s ON s.user_id=c.user_id AND s.shop_domain=c.shop_domain WHERE c.user_id=$1 AND c.shop_domain=$2",
+    [String(userId), domain]
+  );
+  if (!rows.length) throw new Error("No synced Shopify products found for this connected store. Sync products from FlowBot Integrations first.");
+  return Array.isArray(rows[0].products) ? rows[0].products : [];
+}
+
+async function simulatorShopifyAction(userId, config, vars = {}) {
+  const action = config.action || "get_products";
+  if (action !== "get_products" && action !== "search_products")
+    throw new Error("MCP Simulator is read-only for Shopify. Only List Products and Search Products use the synced cache.");
+  let products = await cachedShopifyProducts(userId, config.shop);
+  if (action === "search_products") {
+    const term = String(config.search || vars.productSearch || "").trim().toLowerCase();
+    if (!term) throw new Error("Enter a product search term or map {productSearch}.");
+    products = products.filter((product) =>
+      [product.title, product.description, product.handle].some((value) => String(value || "").toLowerCase().includes(term))
+    );
+  }
+  return { products: products.slice(0, 20), simulated: true };
+}
+
 function cleanReplies(replies) {
   return (replies || []).flatMap((reply) => {
     if (typeof reply !== "string") return [];
+    if (reply.startsWith("__FLOWBOT_SHOPIFY_PRODUCTS__:")) {
+      try { return [{ type: "shopify_products", products: JSON.parse(reply.slice("__FLOWBOT_SHOPIFY_PRODUCTS__:".length)) }]; }
+      catch { return []; }
+    }
     if (reply.startsWith("\u0000")) {
       if (reply.startsWith("\u0000MEDIA:")) {
         try {
@@ -227,9 +257,52 @@ function buildServer(userId) {
       const key = "mcp|" + userId + "|" + botId;
       if (reset) await store.deleteChatSession(key);
       const session = (await store.getChatSession(key)) || { state: null, vars: {} };
-      const replies = await handleMessage(flow, message, session, null, false, payments.previewHooks());
+      const hooks = payments.previewHooks();
+      hooks.simulator = true;
+      hooks.shopifyAction = (config, vars) => simulatorShopifyAction(userId, config, vars);
+      const replies = await handleMessage(flow, message, session, null, false, hooks);
       await store.saveChatSession(key, botId, session);
       return result({ replies: cleanReplies(replies), variables: session.vars || {} });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("list_shopify_stores", "List only Shopify stores connected to the authenticated FlowBot account, including product-cache readiness and last sync time. Read-only; never returns access tokens or secrets.", {}, async () => {
+    try {
+      const { rows } = await store.pool.query(
+        \`SELECT s.shop_domain, s.scopes, s.updated_at, c.synced_at,
+          CASE WHEN c.products IS NULL THEN 0 ELSE jsonb_array_length(c.products) END AS cached_products
+         FROM shopify_connections s
+         LEFT JOIN shopify_product_cache c ON c.user_id=s.user_id AND c.shop_domain=s.shop_domain
+         WHERE s.user_id=$1 ORDER BY s.updated_at DESC\`,
+        [String(userId)]
+      );
+      return result(rows.map((row) => ({
+        shop: row.shop_domain, scopes: row.scopes || "", connectedAt: row.updated_at,
+        productsSyncedAt: row.synced_at, cachedProductCount: Number(row.cached_products || 0),
+        readyForSimulator: Number(row.cached_products || 0) > 0
+      })));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("search_shopify_products", "Search the authenticated user's last-synced Shopify product cache. Use list_shopify_stores first to discover connected store domains. Read-only; never exposes Shopify credentials.", {
+    shop: z.string().min(1).max(255),
+    query: z.string().max(200).optional(),
+    limit: z.number().int().min(1).max(50).optional()
+  }, async ({ shop, query = "", limit = 20 }) => {
+    try {
+      let products = await cachedShopifyProducts(userId, shop);
+      const term = String(query || "").trim().toLowerCase();
+      if (term) products = products.filter((product) =>
+        [product.title, product.description, product.handle, product.status].some((value) => String(value || "").toLowerCase().includes(term))
+      );
+      return result({ shop, count: products.length, products: products.slice(0, limit).map((product) => ({
+        id: product.id, title: product.title, handle: product.handle, description: product.description,
+        status: product.status, image: product.image || "",
+        variants: (product.variants || []).slice(0, 20).map((variant) => ({
+          id: variant.id, title: variant.title, sku: variant.sku, price: variant.price,
+          inventoryQuantity: variant.inventoryQuantity
+        }))
+      })) });
     } catch (error) { return fail(error.message); }
   });
 
@@ -246,6 +319,7 @@ function buildServer(userId) {
         product: "FlowBot",
         documentation: knowledge.pages().map(({ slug, title, path, description }) => ({ slug, title, path, description })),
         ...catalog,
+        integrations: knowledge.getIntegrationCatalog(),
         coreRules: [
           "A flow has exactly one welcome block; it is the entry point and cannot be an edge target.",
           "Use exact block type strings from builtInTypes; never invent aliases.",
@@ -299,6 +373,13 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
+  server.tool("get_integration_reference", "Return current setup, workflow blocks, simulator behavior and limitations for one FlowBot integration. Call before designing an integration workflow.", {
+    integration: z.string().min(1).max(80)
+  }, async ({ integration }) => {
+    const item = knowledge.getIntegrationCatalog().find((entry) => entry.id === integration.toLowerCase());
+    return item ? result(item) : fail("Unknown integration. Call get_flowbot_knowledge for available integration IDs.");
+  });
+
   server.tool("get_workflow_rules", "Return mandatory FlowBot workflow construction, safety, validation, and simulation rules for reliable chatbot generation.", {}, async () => result({
     limits: { blocksPerBot: 150, edgesPerBot: 1200, customStepsPerBlock: 30 },
     structure: { node: { required: ["id", "type"], optional: ["config"], configMustBeObject: true }, edge: { required: ["from", "to"], portField: "fromPort", portIndexing: "zero-based" } },
@@ -315,7 +396,13 @@ function buildServer(userId) {
       "Do not leave intended branches dangling. Add a clear fallback or route to a menu/handoff.",
       "Keep AI keys empty in generated configs and tell the owner where to configure their own key.",
       "payment_gateway: port 0 = paid, port 1 = failed/expired/cancelled; wire BOTH. Its config holds only amount/currency/messages — gateway keys and the webhook secret are saved by the owner in the builder's Payment settings for that bot (Razorpay or Stripe, their own account). Never put gateway keys in a block config. To test it with simulate_bot, send /paid or /fail at the payment link.",
-      "Never claim a draft is live; create_bot and update_bot do not activate it."
+      "Never claim a draft is live; create_bot and update_bot do not activate it.",
+      "Shopify action blocks require the exact connected .myshopify.com domain in config.shop and a store connected to this FlowBot account.",
+      "Shopify action blocks have port 0=success and port 1=error; Shopify Trigger has one continuation output.",
+      "MCP Simulator List Products and Search Products use the last synced Shopify product cache. Sync in FlowBot Integrations first; all other Shopify actions are blocked in simulation.",
+      "Shopify write actions can mutate a merchant store when an activated live flow runs; never use live writes as a test.",
+      "Native Store Catalog and Cart are separate from Shopify Admin sync and are not automatically populated from Shopify.",
+      "Store Catalog supports at most 3 products per block and shares one cart across catalog blocks. Order & Billing has priceShown and priceUsed and supports up to 100 items per list."
     ],
     recommendedProcess: [
       "Call get_flowbot_knowledge and get_block_reference.",
@@ -324,7 +411,8 @@ function buildServer(userId) {
       "Generate a complete nodes-and-edges graph using exact type names and port indices.",
       "Check reachability, branch coverage, unique IDs, and config completeness before saving.",
       "Call create_bot or update_bot only after the graph is internally checked.",
-      "Call simulate_bot with reset=true for the first message, then test each menu choice, invalid input, fallback, and terminal path."
+      "Call simulate_bot with reset=true for the first message, then test each menu choice, invalid input, fallback, and terminal path.",
+      "For Shopify workflows, call list_shopify_stores, verify cached products are available, sync from FlowBot Integrations if needed, then simulate List/Search Products and validate both output branches."
     ]
   }));
 
