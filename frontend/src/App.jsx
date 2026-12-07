@@ -347,6 +347,14 @@ const NODE_TYPES = {
       // Groq credentials/model and safety/limit/error handling are managed internally.
     }),
   },
+  ai_shopping_assistant: {
+    label: "AI Shopping Assistant", icon: "🛍️", color: "#0D9488",
+    desc: "Understands what shoppers want, recommends matching products from your Store Catalog blocks, and adds selections to the shared Cart.",
+    defaults: () => ({
+      greeting: "🛍️ Hi! Tell me what you're shopping for, your budget, or the features you need. I'll find matching products from our catalog.",
+      context: "You are a friendly shopping assistant. Recommend only products configured in this flow's Store Catalog blocks. Never invent prices, product details or availability.",
+    }),
+  },
   payment_gateway: {
     label: "Payment Gateway", icon: "💰", color: "#22C55E",
     desc: "Creates a real Razorpay or Stripe payment link on YOUR own gateway account, waits for the payment, then branches: paid / failed. Connect your keys in Payment settings.",
@@ -420,7 +428,7 @@ const BLOCK_CATEGORIES = [
   { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
   { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
-  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
+  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["ai_shopping_assistant", "catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply", "ai_takeover"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
@@ -2870,6 +2878,25 @@ function Builder({ user, onAuthed, onLogout }) {
                     Response is saved as {"{" + (selNode.config.saveAs || "apiResult") + "}"} — use it in any later block.
                     Wire dot 1 (success) and dot 2 (error) to different branches.
                   </div>
+                </>)}
+
+                {selNode.type === "ai_shopping_assistant" && (<>
+                  <div style={{ fontSize: 11, color: "#0f766e", background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: 8, padding: 10, marginBottom: 10, lineHeight: 1.5 }}>
+                    🛍️ AI understands the customer's needs, recommends matching products from every Store Catalog block in this flow, and adds selected items to the shared Cart.
+                  </div>
+                  <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
+                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                  </div>
+                  <Field label="Shopping assistant instructions">
+                    <textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
+                  </Field>
+                  <Field label="Greeting">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>
+                    Add products to Store Catalog blocks in this flow. The assistant can recommend up to 3 matching products at a time. Selected products go into the same Cart used by your Mini Store.
+                  </div>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
                 {selNode.type === "ai_takeover" && (<>
