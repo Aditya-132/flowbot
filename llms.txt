@@ -65,6 +65,15 @@ Important Shopify boundaries:
 - Shopify webhook-triggered workflows execute server-side; they do not automatically send outbound WhatsApp messages to customers.
 - The Shopify integration and native WhatsApp Mini Store are separate capabilities.
 
+## FlowBot Sidekick
+
+- In-app assistant: open **Ask Sidekick** in FlowBot.
+- Sidekick answers FlowBot questions in the user's language, discovers current MCP tools, reads live block schemas/docs, creates inactive drafts, validates workflows and runs safe simulations.
+- Existing-bot edits require explicit user confirmation. Sidekick cannot activate bots, send live WhatsApp messages, change credentials or reveal secrets.
+- User guide: https://flochatbot.com/docs/sidekick
+- Developer integration and knowledge sync: https://github.com/Aditya-132/flowbot/blob/main/docs/SIDEKICK.md
+- Sidekick service repository: https://github.com/Aditya-132/FlowBot_Sidekick
+
 ## Key pages
 
 - Home: https://flochatbot.com/
@@ -75,7 +84,7 @@ Important Shopify boundaries:
 - WhatsApp Mini Store: https://flochatbot.com/whatsapp-mini-store
 - Block reference: https://flochatbot.com/docs/blocks
 - Block functionality: https://flochatbot.com/docs/block-functionality
-- Claude MCP guide: https://flochatbot.com/docs/mcp
+- Claude MCP guide: https://flochatbot.com/docs/mcp\n- FlowBot Sidekick guide: https://flochatbot.com/docs/sidekick
 - Getting started: https://flochatbot.com/docs/getting-started
 - Going live: https://flochatbot.com/docs/go-live
 - Payments: https://flochatbot.com/docs/payments
