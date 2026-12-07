@@ -20,6 +20,9 @@ Documentation: https://flochatbot.com/docs
 
 ## Commerce capabilities
 
+### AI Shopping Assistant
+The AI Shopping Assistant is a visual builder block powered by FlowBot-managed Groq. It searches products configured in Store Catalog blocks, recommends up to three matches using natural-language intent and budget, and adds selected products to the same session cart used by the Cart block. It never invents products or prices. Configure only greeting and business instructions; provider credentials and model are managed by FlowBot.
+
 ### Native WhatsApp Mini Store
 
 The native Mini Store is built with Store Catalog and Cart blocks inside a FlowBot workflow. It supports configured product displays, multi-item cart selection, quantity changes, item removal and passing cart details and totals to later order, address and payment steps.

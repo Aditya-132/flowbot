@@ -193,6 +193,7 @@ anywhere — it embeds your whole flow and needs only Express.
 FlowBot's native WhatsApp Mini Store is built from Store Catalog and Cart blocks in the visual builder. Configure product names, prices, descriptions, specifications and optional images; connect multiple catalog sections to a customer cart; let customers add products, change quantities or remove items; then continue into address collection, order confirmation and a payment step.
 
 - Each Store Catalog block supports up to three products; add more catalog blocks for additional sections.
+- **AI Shopping Assistant** understands natural-language product requests, recommends up to three matching products from the flow's Store Catalog blocks, and adds selected items to the same shared Cart. It uses FlowBot-managed Groq; no customer API key or model setup is required.
 - The Cart block combines selected products for the current customer and exposes the order total and item details to later flow steps.
 - Connect Payment Link or Payment Gateway blocks after the cart, or call your own order API with HTTP Request.
 - The interactive [WhatsApp Mini Store demo](https://flochatbot.com/whatsapp-mini-store) shows a sample browse/cart journey.

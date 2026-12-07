@@ -920,6 +920,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.state = cur.id;
           return;
 
+        case "ai_shopping_assistant":
+          session.aiShopHistory = session.aiShopHistory || {};
+          session.aiShopHistory[cur.id] = [];
+          session.aiShopMatches = [];
+          out.push(interp(c.greeting || "🛍️ Hi! Tell me what you're shopping for, your budget, or the features you need. I'll find matching products from our catalog.", session.vars));
+          session.state = `ai_shop|${cur.id}|chat`;
+          return;
+
         case "ai_takeover":
           session.aiTakeoverNodeId = cur.id;
           session.aiTakeoverSteps = 0;
@@ -1089,6 +1097,166 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     await runFrom(start);
     return out;
+  }
+
+  // AI Shopping Assistant searches only the Store Catalog blocks configured in this flow.
+  if (session.state && session.state.startsWith("ai_shop|")) {
+    const [, nodeId, stage] = session.state.split("|");
+    const node = byId[nodeId];
+    if (!node || node.type !== "ai_shopping_assistant") {
+      session.state = null;
+      delete session.aiShopMatches;
+      return handleMessage(flow, text, session, trace, dryRun, hooks);
+    }
+    const c = node.config || {};
+    const catalogProducts = flow.nodes
+      .filter((item) => item.type === "store_catalog")
+      .flatMap((catalogNode) => (Array.isArray(catalogNode.config?.products) ? catalogNode.config.products.slice(0, 3) : [])
+        .map((product, index) => ({
+          nodeId: catalogNode.id,
+          index,
+          name: interp(product?.name || "Product", session.vars),
+          price: Number(product?.price),
+          currency: catalogNode.config?.currency || "₹",
+          specifications: interp(product?.specifications || "", session.vars),
+          description: interp(product?.description || "", session.vars),
+          image: interp(product?.image || "", session.vars),
+        })))
+      .filter((product) => product.name && Number.isFinite(product.price) && product.price >= 0);
+
+    if (stage === "chat") {
+      if (/^(0|exit|stop|done|back)$/i.test(t)) {
+        delete session.aiShopMatches;
+        delete session.aiShopHistory;
+        session.state = null;
+        await continueOrEnd(node, 0);
+        return out.length ? out : ["Shopping assistant closed."];
+      }
+      if (!catalogProducts.length) {
+        out.push("I couldn't find any Store Catalog products in this flow yet. Add products to a Store Catalog block first.");
+        return out;
+      }
+      if (dryRun) {
+        out.push("[dry-run: AI Shopping Assistant skipped]");
+        return out;
+      }
+      const productContext = catalogProducts.map((product, index) => ({
+        index, name: product.name, price: product.price, currency: product.currency,
+        specifications: product.specifications, description: product.description,
+      }));
+      const systemContext = [
+        c.context || "You are a helpful shopping assistant for this business.",
+        "Recommend products only from the supplied Store Catalog. Never invent products, prices, specifications, stock or discounts.",
+        "Match the customer's budget, product type and requirements. If you need more information, ask one short question and return an empty productIndexes array.",
+        "Return ONLY valid JSON with this exact shape: {\"reply\":\"customer-facing answer\",\"productIndexes\":[0,1]}. Use zero-based indexes from the catalog list. Return at most 3 indexes. Do not include markdown.",
+        "Available products: " + JSON.stringify(productContext),
+        "Current cart: " + JSON.stringify((session.miniStoreCart || []).map((line) => ({ name: line.name, price: line.price, quantity: line.quantity }))),
+      ].join("\n");
+      const history = ((session.aiShopHistory ||= {})[nodeId] ||= []);
+      const result = await aiReply({ context: systemContext }, history, t, session.vars, hooks?.consumeAiQuota);
+      if (!result.ok) {
+        out.push(result.error || "I'm having trouble finding products right now. Please try again.");
+        return out;
+      }
+      history.push({ role: "user", content: t }, { role: "assistant", content: result.text });
+      if (history.length > 12) history.splice(0, history.length - 12);
+      let decision;
+      try {
+        const raw = result.text.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+        const json = raw.match(/\{[\s\S]*\}/);
+        decision = JSON.parse(json ? json[0] : raw);
+      } catch {
+        out.push("I can help you find the right product. What type of product or budget do you have in mind?");
+        return out;
+      }
+      const indexes = Array.isArray(decision.productIndexes) ? decision.productIndexes : [];
+      const matches = [...new Set(indexes.map(Number))]
+        .filter((index) => Number.isInteger(index) && index >= 0 && index < catalogProducts.length)
+        .slice(0, 3);
+      out.push(String(decision.reply || "Here are a few options that may work for you.").slice(0, 1000));
+      if (!matches.length) return out;
+      session.aiShopMatches = matches.map((index) => catalogProducts[index]);
+      for (const product of session.aiShopMatches) {
+        if (/^https:\/\//i.test(String(product.image || ""))) {
+          out.push(`\u0000MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: `${product.name} — ${product.currency}${product.price}` })}`);
+        }
+      }
+      out.push(session.aiShopMatches.map((product, index) =>
+        `${index + 1}. ${product.name} — ${product.currency}${product.price}${product.specifications ? "\n   " + product.specifications : ""}`
+      ).join("\n"));
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "Would you like to add one to your cart?", options: session.aiShopMatches.map((_, index) => `Add ${index + 1}`) })}`);
+      session.state = `ai_shop|${nodeId}|select`;
+      return out;
+    }
+
+    if (stage === "select") {
+      const match = /^(?:add\s*)?(\d+)$/i.exec(t);
+      const index = match ? Number(match[1]) - 1 : -1;
+      const product = (session.aiShopMatches || [])[index];
+      if (!product) {
+        out.push("Please choose one of the recommended products by its number.");
+        return out;
+      }
+      session.aiShopPending = product;
+      session.state = `ai_shop|${nodeId}|quantity`;
+      out.push(`How many ${product.name} would you like? Reply with a quantity (1-999).`);
+      return out;
+    }
+
+    if (stage === "quantity") {
+      if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
+        out.push("Please enter a valid quantity from 1 to 999.");
+        return out;
+      }
+      const product = session.aiShopPending;
+      if (!product) {
+        session.state = `ai_shop|${nodeId}|chat`;
+        out.push("Tell me what product you're looking for.");
+        return out;
+      }
+      const key = `${product.nodeId}:${product.index}`;
+      const cart = (session.miniStoreCart ??= []);
+      const existing = cart.find((line) => line.key === key);
+      if (existing) existing.quantity += Number(t);
+      else cart.push({
+        key, name: product.name, price: product.price, quantity: Number(t),
+        currency: product.currency, specifications: product.specifications,
+        description: product.description, image: product.image,
+      });
+      delete session.aiShopPending;
+      out.push(`✅ Added ${t} × ${product.name} to your cart.`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Find more products", "View cart", "Continue"] })}`);
+      session.state = `ai_shop|${nodeId}|after_add`;
+      return out;
+    }
+
+    if (stage === "after_add") {
+      if (/^(find more products|find more|more|1)$/i.test(t)) {
+        session.state = `ai_shop|${nodeId}|chat`;
+        out.push("Sure! What else are you looking for?");
+        return out;
+      }
+      if (/^(view cart|cart|2)$/i.test(t)) {
+        const cartNode = flow.nodes.find((item) => item.type === "cart");
+        if (!cartNode) {
+          out.push("Your item is saved in the cart. Add a Cart block to your flow to review and checkout.");
+          session.state = `ai_shop|${nodeId}|chat`;
+          return out;
+        }
+        session.state = null;
+        await runFrom(cartNode);
+        return out;
+      }
+      if (/^(continue|3)$/i.test(t)) {
+        delete session.aiShopMatches;
+        delete session.aiShopHistory;
+        session.state = null;
+        await continueOrEnd(node, 0);
+        return out.length ? out : ["Continuing your shopping journey."];
+      }
+      out.push("Please choose Find more products, View cart or Continue.");
+      return out;
+    }
   }
 
   // Mini Store state is shared by all Store Catalog blocks in this customer session.
