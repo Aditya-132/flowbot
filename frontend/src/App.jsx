@@ -344,14 +344,7 @@ const NODE_TYPES = {
     defaults: () => ({
       greeting: "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.",
       context: "You are a helpful WhatsApp commerce assistant. Guide customers through the available flow blocks. Be concise, friendly and accurate.",
-      provider: "groq",
-      apiKey: "",
-      model: "openai/gpt-oss-120b",
-      baseUrl: "",
-      allowSensitiveActions: false,
-      maxSteps: 20,
-      limitMessage: "I've reached the conversation step limit. A team member can help you continue.",
-      errorMessage: "I'm having trouble guiding this conversation right now. Please try again.",
+      // Groq credentials/model and safety/limit/error handling are managed internally.
     }),
   },
   payment_gateway: {
@@ -2888,12 +2881,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   </div>
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
-                  <div style={{ fontSize: 12, color: "#64748b", margin: "8px 0" }}>Maximum block executions: <b>20</b></div>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, margin: "10px 0" }}>
-                    <input type="checkbox" checked={selNode.config.allowSensitiveActions === true} onChange={(e) => updateConfig(selNode.id, { allowSensitiveActions: e.target.checked })} />
-                    Allow sensitive actions (payments, Shopify writes, HTTP requests, email and human handoff)
-                  </label>
-                  <Field label="Error message"><textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""} onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} /></Field>
+
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
