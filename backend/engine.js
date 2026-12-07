@@ -432,6 +432,8 @@ async function handleMessage(flow, text, session, trace, dryRun, hooks) {
   // drop empty strings so optional messages (blank condition/hours text) never
   // reach the provider — WhatsApp APIs reject empty bodies
   const replies = (await processMessage(flow, text, session, trace, dryRun, hooks)).map((r) => String(r ?? "").trim()).filter(Boolean);
+  // Keep AI Takeover in control even when a selected block reaches a dead end.
+  if (session.aiTakeoverNodeId && !session.state) session.state = `takeover|${session.aiTakeoverNodeId}`;
   // never leave the customer on silence when a branch dead-ends
   if (!replies.length) replies.push("✅ That's all for now. Send any message to start over.");
   return replies;
@@ -968,7 +970,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const systemContext = [
         tc.context || "You are a helpful WhatsApp business assistant.",
         "You control navigation in this chatbot flow. Choose a block by its exact ID; do not invent IDs.",
-        "Return ONLY valid JSON: {\\\"action\\\":\\\"navigate\\\"|\\\"consume\\\"|\\\"reply\\\"|\\\"exit\\\",\\\"nodeId\\\":string,\\\"reply\\\":string}.",
+        `Return ONLY valid JSON: {"action":"navigate"|"consume"|"reply"|"exit","nodeId":string,"reply":string}.`,
         "Use consume when the customer's message answers the currently waiting block. Use navigate when another block is needed. Use reply for a brief clarification without changing the waiting block. Use exit only when the task is complete or the customer asks to stop.",
         "Never claim an action happened unless its block executed. Do not navigate to payment, Shopify write, HTTP request, email, or human handoff blocks unless sensitive actions are enabled.",
         `Sensitive actions enabled: ${tc.allowSensitiveActions === true ? "yes" : "no"}.`,
@@ -1045,7 +1047,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       .map(n => ({id:n.id,type:n.type,label:n.config?.label || n.type,purpose:String(n.config?.description || n.config?.message || n.config?.question || n.config?.prompt || "").slice(0,180)}));
     const promptConfig = {...c, context:[
       c.context || "You are a helpful WhatsApp business assistant.",
-      "Choose the best block in the flow for the customer's request. Return ONLY JSON: {\\"action\\":\\"navigate\\"|\\"reply\\"|\\"exit\\",\\"nodeId\\":string,\\"reply\\":string}. Never invent block IDs.",
+      `Choose the best block for the customer request. Return ONLY JSON: {"action":"navigate"|"reply"|"exit","nodeId":string,"reply":string}. Never invent block IDs.`,
       "Available blocks: " + JSON.stringify(safeNodes),
       "Conversation variables: " + JSON.stringify(session.vars || {}),
       "Sensitive actions enabled: " + (c.allowSensitiveActions === true ? "yes" : "no") + ". Do not select payment, Shopify write, HTTP, email or handoff blocks unless enabled."
