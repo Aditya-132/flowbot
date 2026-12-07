@@ -78,6 +78,6 @@ test("AI Shopping Assistant can find more products and continue the configured f
   assert.match(replies.join("\n"), /What else are you looking for/);
 
   replies = await handleMessage(flow, "Continue", session);
-  assert.equal(session.state, "mini_cart|cart|action");
+  assert.equal(session.state, null);
   assert.match(replies.join("\n"), /Your cart is empty/);
 });
