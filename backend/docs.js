@@ -1004,7 +1004,11 @@ const DOCS = [
 </ol>
 <h2>5. Editing an existing bot</h2>
 <p>Ask Sidekick for a specific change, such as adding a delivery-address step after Cart. It should inspect the existing bot first, preserve unrelated blocks and connections, show the proposed change and wait for your explicit confirmation before saving the edit.</p>
-<h2>6. Safety and limitations</h2>
+<h2>6. Example: Mini Store and AI Shopping Assistant</h2>
+<p>For a product-selling bot, configure one or more <code>store_catalog</code> blocks and connect them to the shared <code>cart</code>. Each catalog block can hold up to 3 products, but you can add more catalog blocks for more categories. The <code>ai_shopping_assistant</code> block searches the configured catalogs without a global three-product recommendation cap. It shows each product in order: image (if available), name and price, description, specifications, then that product's own Add to Cart action. The next product follows after the current card. Customers can Find more products or Finish shopping; Finish shopping routes directly to Cart.</p>
+<p>The assistant uses FlowBot-managed Groq and does not need the merchant to enter an AI key or model. It uses only configured catalog details and does not check live stock. After Cart, connect address/order steps and a Payment Gateway or Payment Link. For Shopify, use the separate Shopify Admin integration; Shopify products do not automatically populate the native Mini Store.</p>
+<p><code>ai_takeover</code> is a separate optional AI-controlled navigation feature. Use the current live block reference for its exact settings and keep sensitive actions disabled by default.</p>
+<h2>7. Safety and limitations</h2>
 <ul>
 <li>Sidekick can create inactive drafts; it cannot activate a bot or send real WhatsApp messages.</li>
 <li>It must not modify provider credentials, expose secrets or run live Shopify write actions.</li>
@@ -1013,7 +1017,7 @@ const DOCS = [
 <li>Available channels and integrations are defined by the current live FlowBot catalog. Do not assume Instagram automation is supported unless it appears in the live catalog.</li>
 <li>Simulation does not prove that a provider webhook, live payment or real-world integration is configured correctly. Complete provider activation and live testing separately.</li>
 </ul>
-<h2>7. Troubleshooting</h2>
+<h2>8. Troubleshooting</h2>
 <ul>
 <li><strong>Sidekick says MCP is unavailable:</strong> retry. If it continues, the FlowBot backend needs its Sidekick Worker URL and matching service secret configured server-side.</li>
 <li><strong>It cannot find a block:</strong> ask it to refresh the current block reference. It must use the live catalog, not invent a block name.</li>
