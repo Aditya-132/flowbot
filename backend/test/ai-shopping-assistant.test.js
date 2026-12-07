@@ -116,8 +116,19 @@ test("AI Shopping Assistant can find more products and continue the configured f
   assert.equal(findMoreSession.state, "ai_shop|assistant|chat");
   assert.match(replies.join("\n"), /What else are you looking for/);
 
-  const continueSession = { state: "ai_shop|assistant|after_add", vars: {}, miniStoreCart: [] };
-  replies = await handleMessage(flow, "Continue", continueSession);
-  assert.equal(continueSession.state, null);
-  assert.match(replies.join("\n"), /Your cart is empty/);
+  const continueSession = {
+    state: "ai_shop|assistant|after_add", vars: {},
+    miniStoreCart: [{ key: "watches:0", name: "Classic Watch", price: 1999, quantity: 1, currency: "₹" }]
+  };
+  replies = await handleMessage(flow, "Finish shopping", continueSession);
+  assert.match(replies.join("\n"), /Classic Watch × 1/);
+  assert.equal(continueSession.state, "mini_cart|cart|action");
+
+  const stopSession = {
+    state: "ai_shop|assistant|chat", vars: {},
+    miniStoreCart: [{ key: "shoes:0", name: "Runner Shoes", price: 2499, quantity: 2, currency: "₹" }]
+  };
+  replies = await handleMessage(flow, "done", stopSession);
+  assert.match(replies.join("\n"), /Runner Shoes × 2/);
+  assert.equal(stopSession.state, "mini_cart|cart|action");
 });
