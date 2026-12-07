@@ -21,8 +21,8 @@ test("MCP knowledge exposes current commerce, AI, payments and channel integrati
   const shopping = integrations.find((item) => item.id === "ai_shopping_assistant");
   assert.ok(shopping.workflowBlocks.includes("ai_shopping_assistant"));
   assert.match(shopping.howItWorks.join(" "), /FlowBot-managed Groq/i);
-  assert.match(shopping.howItWorks.join(" "), /no global three-product cap/i);
-  assert.match(shopping.howItWorks.join(" "), /Finish shopping routes directly to the Cart block/i);
+  assert.match(shopping.howItWorks.join(" "), /no global three-product recommendation cap/i);
+  assert.match(shopping.howItWorks.join(" "), /Finish shopping; finishing routes directly to the Cart block/i);
 });
 
 test("MCP documentation search source includes Shopify Simulator guidance", () => {
