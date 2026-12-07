@@ -131,7 +131,8 @@ const DOCS = [
   <div class="card"><h3><a href="/docs/widget-and-sharing">🌐 Widget & sharing</a></h3><p>Put the bot on your website with one script tag; share pages and cloning.</p></div>
   <div class="card"><h3><a href="/docs/inbox-and-testing">📥 Inbox &amp; testing</a></h3><p>Take over chats, send broadcasts, read the funnel, and test edits with Time Machine and Chaos Test.</p></div>
   <div class="card"><h3><a href="/docs/ai-features">✨ AI features</a></h3><p>AI Builder and the AI Reply block — optional, with your own API key.</p></div>
-  <div class="card"><h3><a href="/docs/shopify">🛍️ Shopify integration</a></h3><p>Connect a Shopify store, configure permissions, use product and order nodes, register event triggers and understand current limitations.</p></div>
+  <div class="card"><h3><a href="/docs/mcp">🤖 Claude & MCP integration</a></h3><p>Connect Claude securely, discover current FlowBot blocks and docs, create and validate bots, inspect Shopify products and simulate workflows.</p></div>
+    <div class="card"><h3><a href="/docs/shopify">🛍️ Shopify integration</a></h3><p>Connect a Shopify store, configure permissions, use product and order nodes, register event triggers and understand current limitations.</p></div>
   <div class="card"><h3><a href="/docs/code-export">📦 Code export</a></h3><p>Download your bot as a standalone Node.js project and host it anywhere.</p></div>
 </div>
 
@@ -883,6 +884,76 @@ const DOCS = [
 <li>Complete real-store OAuth, permissions, webhook delivery and end-to-end tests before production rollout.</li>
 </ul>
 <p>For the customer-facing overview and examples, see <a href="/shopify-whatsapp-integration">Shopify + WhatsApp integration</a>. For a chat-first product browsing experience built with FlowBot's native blocks, see the <a href="/whatsapp-mini-store">WhatsApp Mini Store</a>.</p>
+`,
+  },
+
+  {
+    slug: "mcp",
+    navLabel: "Claude & MCP",
+    title: "Connect Claude to FlowBot — MCP Setup, Tools & Workflow Guide",
+    desc: "Connect Claude to FlowBot with OAuth 2.1 and MCP. Discover current blocks, read docs, create and validate bots, simulate workflows and inspect synced Shopify products.",
+    h1: "Connect Claude to FlowBot with MCP",
+    body: `
+<p class="lead">FlowBot exposes a remote Model Context Protocol (MCP) endpoint so Claude can work with the signed-in user's own FlowBot account. Claude can discover the live block catalog and documentation, create and edit inactive bot drafts, validate graphs, simulate conversations and inspect synced Shopify catalog data. Normal MCP access does not require a Claude API key to be stored in FlowBot.</p>
+
+<h2>1. Connect Claude</h2>
+<ol class="steps">
+<li>Sign in to FlowBot and open <strong>Integrations → Connect Claude</strong>.</li>
+<li>Copy the MCP endpoint: <code>https://flochatbot.com/mcp</code>.</li>
+<li>In Claude, open <strong>Settings → Connectors → Add custom connector</strong> and paste the endpoint.</li>
+<li>Choose Connect/Authorize. Claude discovers FlowBot's OAuth endpoints and opens the FlowBot authorization page.</li>
+<li>Sign in to FlowBot and explicitly approve access. The grant is scoped to your FlowBot account.</li>
+</ol>
+<p>The custom connector must be added once from Claude's settings. FlowBot cannot silently install a connector into a user's Claude account.</p>
+
+<h2>2. What Claude can do</h2>
+<ul>
+<li><strong>Bot lifecycle:</strong> list and inspect your bots, create new drafts and update existing bots.</li>
+<li><strong>Block discovery:</strong> retrieve exact block types, config fields, descriptions and output-port rules from the canonical catalog.</li>
+<li><strong>Documentation:</strong> search all built-in documentation pages and fetch a complete page by slug.</li>
+<li><strong>Validation:</strong> check graph structure, valid ports, duplicate wires, reachability and unconnected outputs.</li>
+<li><strong>Simulation:</strong> test a saved bot using the deterministic FlowBot engine without sending real WhatsApp messages.</li>
+<li><strong>Shopify read access:</strong> list stores connected to your FlowBot account and search the last-synced product cache. Shopify credentials are never returned.</li>
+<li><strong>Block Lab:</strong> list your saved custom blocks.</li>
+</ul>
+
+<h2>3. The required workflow Claude should follow</h2>
+<ol class="steps">
+<li>Call <code>get_flowbot_knowledge</code> first. This returns the documentation index, current block catalog, integration references and generation rules.</li>
+<li>Call <code>get_block_reference</code> and <code>get_workflow_rules</code>. For Shopify, Mini Store or payments, also call <code>get_integration_reference</code> with the matching integration ID.</li>
+<li>Use <code>search_flowbot_docs</code> to find the relevant guide, then <code>get_flowbot_doc</code> to read the complete page.</li>
+<li>When changing an existing bot, call <code>get_bot</code> first and preserve unrelated nodes, settings and valid connections.</li>
+<li>Build the complete graph using exact block types, config fields and zero-based output ports. Connect success and error branches intentionally.</li>
+<li>Call <code>validate_bot</code>. Fix errors and review warnings before saving.</li>
+<li>Use <code>create_bot</code> or <code>update_bot</code> only after validation. These tools save inactive drafts; they do not activate a bot.</li>
+<li>Call <code>simulate_bot</code> with <code>reset=true</code> for the first test message, then test every menu choice, error branch, fallback and terminal path. Report untested paths clearly.</li>
+</ol>
+
+<h2>4. Shopify and Mini Store behavior</h2>
+<p>Claude can call <code>list_shopify_stores</code> to see the connected store domains and product-cache readiness. If the cache is empty, sync products in FlowBot Integrations. It can then call <code>search_shopify_products</code> to inspect product and variant details.</p>
+<p>In Simulator, Shopify List Products and Search Products read the last synced cache and return structured WhatsApp-style product-card data. All other Shopify actions are blocked in MCP simulation. Product creation/update, order note updates, order tagging and draft-order creation are live writes when used by an activated flow; never use these actions as tests.</p>
+<p>The native WhatsApp Mini Store is separate from Shopify Admin sync. Each Store Catalog block supports up to three products, and multiple Store Catalog blocks share one customer cart. Shopify products are not automatically mirrored into the native Mini Store.</p>
+
+<h2>5. MCP tool names</h2>
+<div class="tablewrap"><table>
+<tr><th>Purpose</th><th>Tools</th></tr>
+<tr><td>Bot lifecycle</td><td><code>list_bots</code>, <code>get_bot</code>, <code>create_bot</code>, <code>update_bot</code>, <code>simulate_bot</code></td></tr>
+<tr><td>Block catalog</td><td><code>list_blocks</code>, <code>search_blocks</code>, <code>get_block_details</code>, <code>get_block_reference</code>, <code>get_workflow_rules</code>, <code>list_custom_blocks</code></td></tr>
+<tr><td>Docs and integrations</td><td><code>get_flowbot_knowledge</code>, <code>search_flowbot_docs</code>, <code>get_flowbot_doc</code>, <code>get_integration_reference</code></td></tr>
+<tr><td>Shopify read-only</td><td><code>list_shopify_stores</code>, <code>search_shopify_products</code></td></tr>
+<tr><td>Graph validation</td><td><code>validate_bot</code></td></tr>
+</table></div>
+
+<h2>6. Security and boundaries</h2>
+<ul>
+<li>OAuth uses Authorization Code + PKCE S256. Every grant is tied to the FlowBot account that explicitly approved it.</li>
+<li>Bot reads and writes are restricted to bots owned by that account.</li>
+<li>Provider credentials, Shopify access tokens and payment gateway keys are never returned by MCP tools.</li>
+<li>Bot creation and editing save inactive drafts. They do not activate WhatsApp delivery or send live messages.</li>
+<li>Simulation state is isolated per MCP user and bot. Payment Gateway uses preview mode; Shopify simulation is read-only.</li>
+<li>Revoke Claude OAuth grants from FlowBot Integrations. Legacy MCP tokens can be revoked separately.</li>
+</ul>
+<p>For the full endpoint reference and legacy token details, see <a href="https://github.com/Aditya-132/flowbot/blob/main/MCP.md">MCP.md in the repository</a>.</p>
 `,
   },
 
