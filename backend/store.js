@@ -13,20 +13,27 @@ const DB_URL =
 // require it. Detect a local host and skip SSL only there.
 const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(DB_URL);
 
+const isVercel = Boolean(process.env.VERCEL);
 const pool = new Pool({
   connectionString: DB_URL,
-  // Fail fast instead of hanging forever when the DB host is unreachable
-  // (e.g. platform private networking not ready yet) — startup retries instead.
+  // Fail fast when the database cannot accept a connection.
   connectionTimeoutMillis: 10000,
-  ...(isLocalDb
-    ? {}
-    : {
-        ssl: { rejectUnauthorized: false },
-        // On serverless (Vercel) many short-lived instances share the DB;
-        // keep each instance's pool small so we don't exhaust connections.
-        // Use Neon's pooled connection string for real concurrency.
-        max: process.env.VERCEL ? 3 : 10,
-      }),
+  // Serverless instances should keep very few connections and release idle
+  // sockets quickly; this limits aggregate connections across warm instances.
+  max: isVercel ? 2 : 10,
+  min: 0,
+  idleTimeoutMillis: isVercel ? 10000 : 30000,
+  // TCP keepalive helps detect dead connections behind managed DB proxies.
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
+  ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+});
+
+// A database restart, proxy timeout, or exhausted connection can invalidate
+// an idle client. pg-pool removes that client; log the event without crashing
+// the serverless function or exposing credentials.
+pool.on("error", (error) => {
+  console.error("PostgreSQL idle client error:", error.code || error.message);
 });
 
 // Host:port only — safe to log, and tells deploy logs which DB is being dialed.
@@ -343,8 +350,23 @@ function dropFlow(id) {
 async function getFlow(id) {
   const hit = flowCache.get(id);
   if (hit && hit.exp > Date.now()) return cloneFlow(hit.flow);
-  const { rows } = await pool.query(`SELECT * FROM flows WHERE id = $1`, [id]);
-  const flow = rowToFlow(rows[0]);
+
+  // This is a read-only query, so a single retry is safe when a pooled socket
+  // is reset between invocations (common after DB/proxy idle timeouts).
+  let result;
+  try {
+    result = await pool.query(`SELECT * FROM flows WHERE id = $1`, [id]);
+  } catch (error) {
+    const code = error.code || error.cause?.code || "";
+    const message = String(error.message || "");
+    const transient = /^(ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|57P01|57P02|57P03|08000|08003|08006)$/.test(code)
+      || /connection terminated|connection timeout|server closed the connection/i.test(message);
+    if (!transient) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    result = await pool.query(`SELECT * FROM flows WHERE id = $1`, [id]);
+  }
+
+  const flow = rowToFlow(result.rows[0]);
   if (flow) {
     if (flowCache.size >= FLOW_CACHE_MAX) flowCache.delete(flowCache.keys().next().value);
     flowCache.set(id, { flow, exp: Date.now() + FLOW_TTL_MS });
