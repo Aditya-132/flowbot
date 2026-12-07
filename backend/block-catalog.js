@@ -53,6 +53,19 @@ const BLOCKS = [
   ["collect_number","Collect Number","Ask for and validate a numeric answer.",["question","field","ack"],"single"],
   ["location","Location / Map","Send address and optional map link.",["title","address","mapsUrl"],"single"],
   ["contact_card","Contact Card","Share phone, email and website details.",["title","phone","email","website"],"single"],
+  ["shopify_trigger","Shopify Trigger","Starts a workflow when a connected Shopify store emits a supported order or product event. Requires store webhook registration and an active flow.",["shop","event"],"single"],
+  ["shopify_action","Shopify Action (legacy)","Compatibility node for Shopify product and order read/write actions; use the dedicated action nodes for new flows.",["shop","action","resourceId","title","description","status","note","saveAs","successMessage","errorMessage"],"two"],
+  ["shopify_list_products","Shopify · List Products","Read recent products and variants from the connected store; Simulator reads the last synced product cache.",["shop","action","saveAs","errorMessage"],"two"],
+  ["shopify_search_products","Shopify · Search Products","Search the connected Shopify catalog; Simulator searches the last synced product cache.",["shop","action","search","saveAs","errorMessage"],"two"],
+  ["shopify_get_product","Shopify · Get Product","Fetch one product and its variants by Shopify GraphQL product ID.",["shop","action","resourceId","saveAs","errorMessage"],"two"],
+  ["shopify_get_inventory","Shopify · Get Inventory","Read variant inventory quantities and levels; inventory writes are not supported.",["shop","action","resourceId","saveAs","errorMessage"],"two"],
+  ["shopify_create_product","Shopify · Create Product","Create a Shopify product; draft is the safe default. Does not create variants or upload images.",["shop","action","title","description","status","saveAs","errorMessage"],"two"],
+  ["shopify_update_product","Shopify · Update Product","Update an existing product title, description and status.",["shop","action","resourceId","title","description","status","saveAs","errorMessage"],"two"],
+  ["shopify_list_orders","Shopify · List Orders","Read recent Shopify orders with an optional Shopify search query.",["shop","action","search","saveAs","errorMessage"],"two"],
+  ["shopify_get_order","Shopify · Get Order","Fetch one Shopify order by GraphQL order ID, including payment and fulfillment status.",["shop","action","resourceId","saveAs","errorMessage"],"two"],
+  ["shopify_update_order","Shopify · Update Order Note","Update the note attached to a Shopify order.",["shop","action","resourceId","note","saveAs","errorMessage"],"two"],
+  ["shopify_add_order_tags","Shopify · Add Order Tags","Add tags to a Shopify order.",["shop","action","resourceId","tags","saveAs","errorMessage"],"two"],
+  ["shopify_create_draft_order","Shopify · Create Draft Order","Create a Shopify draft order from a variant GraphQL ID and quantity; this is not a completed checkout.",["shop","action","variantId","quantity","email","note","saveAs","errorMessage"],"two"],
   ["custom","Custom Block (Block Lab)","Run ordered custom steps; choice must be last and adds one output per option.",["label","icon","color","steps"],"custom"]
 ];
 const STEP_KINDS = [
@@ -70,6 +83,7 @@ const PORT_RULES = [
   "payment_gateway needs the owner to save Payment settings (gateway keys + webhook secret) for the bot in the builder; the config itself holds only amount, currency and messages — never keys. Use payment_link instead when the owner only has a static payment URL.",
   "csat has five output ports, ratings 1 through 5.",
   "goodbye and human_handoff_resolver are terminal and have zero output ports.",
+  "Shopify action nodes use port 0=success and port 1=error; Shopify Trigger has one continuation output. Simulator supports cached List/Search Products only and never performs Shopify writes.",
   "Other single-path blocks use output port 0. A custom block has one output unless its final step is choice.",
   "Edges are {from, fromPort, to}; fromPort is zero-based and connects the exact output dot.",
   "Never include provider API keys or secrets in generated bot configs.",
