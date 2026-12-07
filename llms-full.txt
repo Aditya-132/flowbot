@@ -79,7 +79,7 @@ The same backend engine is used by the simulator and live provider webhook paths
 - Frontend: React 18 and Vite.
 - Backend: Node.js and Express 4, CommonJS modules.
 - Database: PostgreSQL via `pg`.
-- MCP: `@modelcontextprotocol/sdk` and Zod.
+- MCP: `@modelcontextprotocol/sdk` and Zod. Live schemas are sourced from `backend/block-catalog.js`; docs are indexed from `backend/docs.js`; integration behavior is described in `backend/plugins/mcp/knowledge.js`.
 - Email: Nodemailer.
 - Frontend package scripts: `dev`, `build`, `build:sidekick`, `preview`.
 - Backend package scripts: `start`, `dev`, `test`.
@@ -310,7 +310,7 @@ The native WhatsApp Mini Store remains separate from Shopify Admin sync. Store C
 
 ## 12. Remote MCP integration
 
-FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. The MCP implementation lives in `backend/plugins/mcp/`; the root `MCP.md` is the user-facing setup guide; the frontend integration is in `frontend/src/plugins/mcp/McpIntegration.jsx`.
+FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. The MCP implementation lives in `backend/plugins/mcp/`; the root `MCP.md` and `/docs/mcp` are the user-facing setup/workflow guides; the frontend integration is in `frontend/src/plugins/mcp/McpIntegration.jsx`.
 
 The documented integration uses OAuth 2.1 Authorization Code with PKCE S256 and account-scoped authorization. The tool surface includes:
 - `list_bots`
