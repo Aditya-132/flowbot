@@ -84,7 +84,8 @@ Important Shopify boundaries:
 - WhatsApp Mini Store: https://flochatbot.com/whatsapp-mini-store
 - Block reference: https://flochatbot.com/docs/blocks
 - Block functionality: https://flochatbot.com/docs/block-functionality
-- Claude MCP guide: https://flochatbot.com/docs/mcp\n- FlowBot Sidekick guide: https://flochatbot.com/docs/sidekick
+- Claude MCP guide: https://flochatbot.com/docs/mcp
+- FlowBot Sidekick guide: https://flochatbot.com/docs/sidekick
 - Getting started: https://flochatbot.com/docs/getting-started
 - Going live: https://flochatbot.com/docs/go-live
 - Payments: https://flochatbot.com/docs/payments
