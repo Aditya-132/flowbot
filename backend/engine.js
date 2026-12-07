@@ -1228,7 +1228,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       });
       delete session.aiShopPending;
       out.push(`✅ Added ${t} × ${product.name} to your cart.`);
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Find more products", "View cart", "Continue"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do next?", options: ["Find more products", "View cart", "Finish shopping"] })}`);
       session.state = `ai_shop|${nodeId}|after_add`;
       return out;
     }
