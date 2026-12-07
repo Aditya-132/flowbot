@@ -33,6 +33,7 @@ The native Mini Store is distinct from the Shopify Admin API integration. Automa
 
 - Remote endpoint: https://flochatbot.com/mcp
 - Setup and security: https://flochatbot.com/MCP.md
+- In-app documentation: https://flochatbot.com/docs/mcp
 - Claude uses OAuth 2.1 Authorization Code + PKCE and the signed-in user's own FlowBot account.
 - MCP tools include bot list/read/create/update/simulate, current block and integration discovery, documentation search/fetch, graph validation, connected Shopify store discovery and read-only search of synced Shopify products.
 - Recommended agent sequence: get_flowbot_knowledge -> get_block_reference / get_integration_reference -> search_flowbot_docs / get_flowbot_doc -> get_bot (when editing) -> validate_bot -> create_bot / update_bot -> simulate_bot.
@@ -71,6 +72,7 @@ Important Shopify boundaries:
 - WhatsApp Mini Store: https://flochatbot.com/whatsapp-mini-store
 - Block reference: https://flochatbot.com/docs/blocks
 - Block functionality: https://flochatbot.com/docs/block-functionality
+- Claude MCP guide: https://flochatbot.com/docs/mcp
 - Getting started: https://flochatbot.com/docs/getting-started
 - Going live: https://flochatbot.com/docs/go-live
 - Payments: https://flochatbot.com/docs/payments
