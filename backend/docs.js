@@ -959,6 +959,71 @@ const DOCS = [
   },
 
   {
+    slug: "sidekick",
+    navLabel: "AI Sidekick",
+    title: "FlowBot Sidekick — AI Guide & Workflow Builder",
+    desc: "How to use FlowBot Sidekick to understand FlowBot, create bot drafts, validate workflows, simulate conversations and safely edit existing bots.",
+    h1: "FlowBot Sidekick — your AI guide and workflow assistant",
+    body: `
+<p class="lead">FlowBot Sidekick is an AI assistant inside FlowBot. Ask questions in natural language, including Hindi or Hinglish. It can explain features, help plan workflows, create inactive bot drafts, validate graphs and simulate customer journeys using your account's current FlowBot tools.</p>
+<h2>1. Open Sidekick</h2>
+<ol class="steps">
+<li>Sign in to FlowBot and open the builder or a page where the Sidekick launcher is available.</li>
+<li>Click <strong>Ask Sidekick</strong> in the chat launcher.</li>
+<li>Ask a question or describe the business workflow you want to build. Example: <em>“Build a grocery store WhatsApp bot with categories, product catalog, shared cart and payment.”</em></li>
+<li>Share only the business details needed for the flow. Never paste provider passwords, API keys, access tokens or payment secrets into chat.</li>
+</ol>
+<h2>2. What Sidekick can do</h2>
+<ul>
+<li><strong>Explain FlowBot:</strong> answer questions about blocks, settings, providers, integrations and setup steps.</li>
+<li><strong>Build new bots:</strong> create a complete workflow as an inactive draft in your account.</li>
+<li><strong>Validate workflows:</strong> check block types, config, connections, output ports, reachability and missing branches.</li>
+<li><strong>Simulate:</strong> test the initial message, menu choices, fallbacks and supported integration preview paths without sending live WhatsApp messages.</li>
+<li><strong>Help edit existing bots:</strong> inspect the current flow, explain a proposed change and wait for your confirmation before saving.</li>
+<li><strong>Use current product knowledge:</strong> discover the live MCP tool catalog, exact block schemas and documentation rather than relying only on old model knowledge.</li>
+</ul>
+<h2>3. How it works</h2>
+<ol class="steps">
+<li>The chat panel sends your message to FlowBot's authenticated backend.</li>
+<li>FlowBot verifies your signed-in session and delegates temporary, account-scoped MCP access to Sidekick.</li>
+<li>The Sidekick Worker discovers the tools currently exposed by FlowBot MCP for your account.</li>
+<li>For FlowBot-specific questions it reads live knowledge, block references, integration rules and relevant documentation.</li>
+<li>For a build request it constructs a graph, validates it, saves an inactive draft and runs safe simulations where possible.</li>
+<li>It returns a readable explanation. Internal tool calls and credentials are not shown in chat.</li>
+</ol>
+<p>Sidekick's indexed documentation is supplementary. Live MCP schemas and docs are authoritative for current features; account-specific bots and connected store data are retrieved through your authenticated MCP access.</p>
+<h2>4. Recommended workflow</h2>
+<ol class="steps">
+<li>Describe the business, audience and desired customer journey.</li>
+<li>Ask Sidekick to create the bot. It should use current block schemas and integration references.</li>
+<li>Review the draft in the FlowBot builder. Ask Sidekick to explain any block or connection you do not understand.</li>
+<li>Ask it to validate and simulate important paths. Check errors and warnings before proceeding.</li>
+<li>Configure required provider credentials in FlowBot's secure settings, not in chat.</li>
+<li>Connect your WhatsApp provider and test using a test number/environment.</li>
+<li>Activate or publish the bot manually in FlowBot after reviewing it.</li>
+</ol>
+<h2>5. Editing an existing bot</h2>
+<p>Ask Sidekick for a specific change, such as adding a delivery-address step after Cart. It should inspect the existing bot first, preserve unrelated blocks and connections, show the proposed change and wait for your explicit confirmation before saving the edit.</p>
+<h2>6. Safety and limitations</h2>
+<ul>
+<li>Sidekick can create inactive drafts; it cannot activate a bot or send real WhatsApp messages.</li>
+<li>It must not modify provider credentials, expose secrets or run live Shopify write actions.</li>
+<li>Shopify simulation supports cached List/Search Products only; other Shopify actions are blocked during simulation.</li>
+<li>Native WhatsApp Mini Store and Shopify Admin sync are separate. Store Catalog products are not automatically imported from Shopify.</li>
+<li>Available channels and integrations are defined by the current live FlowBot catalog. Do not assume Instagram automation is supported unless it appears in the live catalog.</li>
+<li>Simulation does not prove that a provider webhook, live payment or real-world integration is configured correctly. Complete provider activation and live testing separately.</li>
+</ul>
+<h2>7. Troubleshooting</h2>
+<ul>
+<li><strong>Sidekick says MCP is unavailable:</strong> retry. If it continues, the FlowBot backend needs its Sidekick Worker URL and matching service secret configured server-side.</li>
+<li><strong>It cannot find a block:</strong> ask it to refresh the current block reference. It must use the live catalog, not invent a block name.</li>
+<li><strong>It creates a draft but does not activate:</strong> this is intentional. Review the draft, configure integrations and activate manually.</li>
+<li><strong>Documentation seems outdated:</strong> live MCP docs take precedence. The repository knowledge index refreshes after FlowBot changes merge to main and the GitHub webhook sync succeeds.</li>
+</ul>
+`,
+  },
+
+  {
     slug: "code-export",
     navLabel: "Code export",
     title: "Code Export: Self-Host Your Bot (Node.js) — FlowBot Docs",
