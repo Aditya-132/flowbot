@@ -481,9 +481,19 @@ module.exports = {
 
   // Atomically consume one AI request for this account's local calendar day.
   // A single-row upsert serializes concurrent requests across serverless instances.
-  consumeAiRequest: async (userId, limit = 20) => {
+  consumeAiRequest: async (userId, limit = null) => {
     const { rows } = await pool.query(
-      `WITH account_day AS (
+      `WITH plan_limit AS (
+         SELECT COALESCE(
+           $2::int,
+           (SELECT NULLIF(p.limits->>'aiDailyChats','')::int
+              FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+             WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+             ORDER BY s.created_at DESC LIMIT 1),
+           20
+         )::int AS max_chats
+       ),
+       account_day AS (
          SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
            (SELECT tz_offset_minutes FROM users WHERE id = $1), 0
          )))::date AS usage_date
@@ -500,7 +510,7 @@ module.exports = {
            END,
            updated_at = now()
          WHERE ai_usage_daily.usage_date <> EXCLUDED.usage_date
-            OR ai_usage_daily.request_count < $2
+            OR ai_usage_daily.request_count < (SELECT max_chats FROM plan_limit)
          RETURNING request_count
        )
        SELECT
@@ -509,10 +519,11 @@ module.exports = {
            (SELECT request_count FROM consumed),
            (SELECT request_count FROM ai_usage_daily WHERE user_id = $1),
            0
-         )::int AS used`,
+         )::int AS used,
+         (SELECT max_chats FROM plan_limit)::int AS limit`,
       [String(userId), limit]
     );
-    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit };
+    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.limit || 20) };
   },
 
   list: async (userId) => {
