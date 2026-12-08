@@ -165,6 +165,7 @@ async function init() {
     UPDATE plans SET limits = jsonb_set(limits, '{bots}', '3'::jsonb, true), updated_at=now()
       WHERE id='free' AND COALESCE((limits->>'bots')::int, 0) < 3;
     UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
+  `);
   // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
   // billing.js keeps it hidden and unpurchasable on Vercel Production.
   await pool.query(`
