@@ -151,6 +151,16 @@ async function init() {
     -- Channels and team-member counts are not capped on any plan.
     UPDATE plans SET limits = limits - 'channels' - 'teamMembers', updated_at=now()
       WHERE limits ? 'channels' OR limits ? 'teamMembers';
+    -- Existing Free plan rows also receive the limited Data Tab entitlement.
+    UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
+      WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
+    -- Keep the Scale feature label accurate after removing the member cap.
+    UPDATE plans SET features = (
+      SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)'::jsonb
+        THEN '"Team access"'::jsonb ELSE item END), '[]'::jsonb)
+      FROM jsonb_array_elements(features) AS item
+    ), updated_at=now()
+      WHERE features @> '["Team access (3 members)"]'::jsonb;
     -- Raise the existing Free plan bot allowance from 1 to 3.
     UPDATE plans SET limits = jsonb_set(limits, '{bots}', '3'::jsonb, true), updated_at=now()
       WHERE id='free' AND COALESCE((limits->>'bots')::int, 0) < 3;
