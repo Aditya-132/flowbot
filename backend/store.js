@@ -132,7 +132,7 @@ async function init() {
   await pool.query(`
     INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
       ('free', 'Free', 0, 0,
-       '{"bots":1,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3,"channels":1,"teamMembers":1}'::jsonb,
+       '{"bots":3,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3,"channels":1,"teamMembers":1}'::jsonb,
        '["Mini Store","Community support"]'::jsonb),
       ('starter', 'Starter', 499, 4990,
        '{"bots":5,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20,"channels":1,"teamMembers":1}'::jsonb,
@@ -148,6 +148,9 @@ async function init() {
     -- as well, so existing accounts immediately receive unlimited executions.
     UPDATE plans SET limits = limits - 'executions', updated_at=now()
       WHERE limits ? 'executions';
+    -- Raise the existing Free plan bot allowance from 1 to 3.
+    UPDATE plans SET limits = jsonb_set(limits, '{bots}', '3'::jsonb, true), updated_at=now()
+      WHERE id='free' AND COALESCE((limits->>'bots')::int, 0) < 3;
     UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
   // billing.js keeps it hidden and unpurchasable on Vercel Production.
