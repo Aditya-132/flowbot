@@ -24,6 +24,9 @@ function extractIncoming(body) {
   const buttonText = buttonReply.selectedDisplayText || buttonReply.selectedButtonText || buttonReply.buttonText;
   const buttonId = buttonReply.selectedId || buttonReply.selectedButtonId || buttonReply.buttonId;
   const buttonSelection = buttonText || (String(buttonId || "").match(/clickable_menu_(\d+)/)?.[1] || buttonId) || "";
+  const audio = messageData.audioMessageData || messageData.voiceMessageData || messageData.fileMessageData || {};
+  const audioUrl = audio.downloadUrl || audio.url || audio.directPath || "";
+  const isAudio = !!audioUrl && (/audio|voice|opus/i.test(String(audio.mimeType || audio.mime_type || audio.fileName || "")) || !!messageData.audioMessageData || !!messageData.voiceMessageData);
   const text =
     messageData.textMessageData?.textMessage ||
     messageData.extendedTextMessageData?.text ||
@@ -32,7 +35,8 @@ function extractIncoming(body) {
     "";
   const from = body.senderData?.chatId || body.senderData?.sender || "";
   if (!from) return null;
-  return { from, text, id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName };
+  if (isAudio) return { from, text: "", id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "audio", audioUrl, mimeType: audio.mimeType || audio.mime_type || "audio/ogg" };
+  return { from, text, id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "text" };
 }
 
 /** Send a native WhatsApp reply-button menu via Green API. */
