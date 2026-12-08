@@ -172,14 +172,12 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit_logs (created_at DESC);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit_logs (created_at DESC)`);
   // Admin list screens: support stable, index-backed pagination and date sorting.
   await pool.query(`CREATE INDEX IF NOT EXISTS admin_users_created_id ON users (created_at DESC,id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS admin_flows_updated_id ON flows (updated_at DESC,id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS admin_subscriptions_created_id ON subscriptions (created_at DESC,id)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS admin_payments_created_id ON payments (created_at DESC,id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS admin_ai_usage_date_user ON ai_usage_daily (usage_date DESC,user_id)`);
-`);
 
 
   // Shopify merchant connections use expiring offline tokens encrypted at rest.
@@ -277,8 +275,7 @@ async function init() {
       bot_id      TEXT NOT NULL,
       session_key TEXT NOT NULL,
       channel     TEXT NOT NULL DEFAULT '',
-      direction   TEXT NOT NULL,
-      body        TEXT NOT NULL,
+      direction   TEXT NOT NULL,      body        TEXT NOT NULL,
       ts          TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
@@ -352,6 +349,7 @@ async function init() {
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS payments_ref ON payments (bot_id, provider, provider_ref) WHERE provider_ref IS NOT NULL;`);
   await pool.query(`CREATE INDEX IF NOT EXISTS payments_bot_created ON payments (bot_id, created_at DESC);`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_payments_created_id ON payments (created_at DESC,id)`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS payment_events (
       bot_id     TEXT NOT NULL,
@@ -557,8 +555,7 @@ module.exports = {
     const { rows } = await pool.query(`SELECT id FROM flows WHERE public_key = $1`, [key]);
     if (!rows[0]) return null;
     keyToId.set(key, { id: rows[0].id, exp: Date.now() + FLOW_TTL_MS });
-    return getFlow(rows[0].id);
-  },
+    return getFlow(rows[0].id);  },
 
   setPublic: async (id, { publicKey, widgetEnabled, shareEnabled }) => {
     const { rows } = await pool.query(
@@ -837,7 +834,6 @@ module.exports = {
     );
     return rows[0];
   },
-
   listBroadcasts: async (botId, limit = 20) => {
     const { rows } = await pool.query(
       `SELECT id, message, status, total, sent_count, fail_count, last_error, created_at
