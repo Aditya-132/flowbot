@@ -1053,8 +1053,11 @@ async function replayThrough(flow, inbound) {
 app.post("/api/flows/:id/timemachine", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-  const err = validateFlow(req.body || {});
+  const plan = await planForUser(req.user.id);
+  const err = validateFlow(req.body || {}, Number(plan.limits?.catalogProductsPerBlock || 3));
   if (err) return res.status(400).json({ error: err });
+  const featureError = planFlowError(req.body.nodes, plan);
+  if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
   const draft = { nodes: req.body.nodes, edges: req.body.edges };
   const baseline = { nodes: f.nodes, edges: f.edges };
   const threads = await store.recentThreads(f.id, 20);
