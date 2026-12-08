@@ -859,7 +859,7 @@ app.get("/api/flows/:id/code", auth.requireAuth, wrap(async (req, res) => {
     // Free users can inspect a useful partial preview, but the full source is never sent.
     const previewLength = Math.max(1, Math.floor(fullCode.length * 0.45));
     const preview = fullCode.slice(0, previewLength);
-    const lastLineBreak = preview.lastIndexOf("\\n");
+    const lastLineBreak = preview.lastIndexOf("\n");
     res.set("X-FlowBot-Code-Preview", "true");
     return res.type("text/plain").send(
       preview.slice(0, lastLineBreak > 0 ? lastLineBreak : preview.length) +
