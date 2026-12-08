@@ -77,26 +77,14 @@ function readableMenuFallback(text) {
  * Download a WhatsApp Cloud API audio attachment and transcribe it with Groq.
  * Requires GROQ_API_KEY on the backend; audio is processed in memory and never persisted.
  */
-async function transcribeAudio(creds, mediaId) {
+async function transcribeBuffer(audio, mimeType = "audio/ogg") {
   const apiKey = String(process.env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("Voice transcription is not configured (missing GROQ_API_KEY).");
 
-  const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
-    headers: { Authorization: `Bearer ${creds.accessToken}` },
-  });
-  if (!metadataRes.ok) throw new Error(`WhatsApp media lookup failed (${metadataRes.status}).`);
-  const metadata = await metadataRes.json();
-  if (!metadata.url) throw new Error("WhatsApp did not return an audio download URL.");
-
-  const audioRes = await fetch(metadata.url, {
-    headers: { Authorization: `Bearer ${creds.accessToken}` },
-  });
-  if (!audioRes.ok) throw new Error(`WhatsApp audio download failed (${audioRes.status}).`);
-  const audio = Buffer.from(await audioRes.arrayBuffer());
-  if (!audio.length) throw new Error("The WhatsApp voice note was empty.");
+  if (!Buffer.isBuffer(audio) || !audio.length) throw new Error("The voice note was empty.");
   if (audio.length > 24 * 1024 * 1024) throw new Error("This voice note is too large to transcribe.");
 
-  const mimeType = String(metadata.mime_type || "audio/ogg").split(";")[0].trim().toLowerCase();
+  mimeType = String(mimeType || "audio/ogg").split(";")[0].trim().toLowerCase();
   const extension = ({ "audio/ogg": "ogg", "audio/opus": "opus", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr", "audio/wav": "wav", "audio/webm": "webm" })[mimeType] || "ogg";
   const form = new FormData();
   form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
@@ -118,6 +106,18 @@ async function transcribeAudio(creds, mediaId) {
   return transcript.slice(0, 4000);
 }
 
+
+async function transcribeAudio(creds, mediaId) {
+  const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
+    headers: { Authorization: `Bearer ${creds.accessToken}` },
+  });
+  if (!metadataRes.ok) throw new Error(`WhatsApp media lookup failed (${metadataRes.status}).`);
+  const metadata = await metadataRes.json();
+  if (!metadata.url) throw new Error("WhatsApp did not return an audio download URL.");
+  const audioRes = await fetch(metadata.url, { headers: { Authorization: `Bearer ${creds.accessToken}` } });
+  if (!audioRes.ok) throw new Error(`WhatsApp audio download failed (${audioRes.status}).`);
+  return transcribeBuffer(Buffer.from(await audioRes.arrayBuffer()), metadata.mime_type || "audio/ogg");
+}
 /** Send text, or native tappable reply buttons when a Clickable Menu fits. */
 async function sendText(creds, to, text) {
   const url = `${GRAPH_API_BASE}/${creds.phoneNumberId}/messages`;
@@ -171,4 +171,4 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
-module.exports = { extractIncoming, transcribeAudio, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+module.exports = { extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
