@@ -8,6 +8,8 @@ test("activeNode resolves normal and auto-collect engine states", () => {
   assert.equal(activeNode(flow, "ask|collect-1|size").id, "collect-1");
   assert.equal(activeNode(flow, "order|collect-1|select").id, "collect-1");
   assert.equal(activeNode(flow, "ai_shop|menu-1|chat").id, "menu-1");
+  assert.equal(activeNode(flow, "mini_store|collect-1|quantity").id, "collect-1");
+  assert.equal(activeNode(flow, "mini_cart|menu-1|action").id, "menu-1");
   assert.equal(activeNode(flow, null), null);
 });
 
