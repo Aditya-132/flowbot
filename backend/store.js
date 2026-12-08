@@ -172,7 +172,16 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit_logs (created_at DESC);`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit_logs (created_at DESC);
+  // Admin list screens: support stable, index-backed pagination and date sorting.
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_users_created_id ON users (created_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_users_updated_id ON users (updated_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_flows_updated_id ON flows (updated_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_flows_created_id ON flows (created_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_subscriptions_created_id ON subscriptions (created_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_payments_created_id ON payments (created_at DESC,id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_ai_usage_date_user ON ai_usage_daily (usage_date DESC,user_id)`);
+`);
 
 
   // Shopify merchant connections use expiring offline tokens encrypted at rest.
