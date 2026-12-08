@@ -116,6 +116,11 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // from the inbox (session.agentMode), the bot stays silent.
 async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const key = `${flow.id}|${from}`;
+  if (flow.userId) {
+    const plan = await planForUser(flow.userId);
+    const blockedFeature = planFlowError(flow.nodes, plan);
+    if (blockedFeature) return [blockedFeature + " Upgrade your FlowBot plan to resume this bot."];
+  }
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
   const live = channel !== "simulator";
   if (live) session.channel = channel;
@@ -448,7 +453,16 @@ async function planForUser(userId) {
   const free = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='free' LIMIT 1");
   return free.rows[0] || { id: "free", name: "Free", limits: { catalogProductsPerBlock: 3 }, features: [] };
 }
-const planHas = (plan, feature) => (Array.isArray(plan?.features) ? plan.features : []).some((value) => String(value).toLowerCase() === feature.toLowerCase() || String(value).toLowerCase() === "everything in starter");
+const planHas = (plan, feature) => {
+  const features = Array.isArray(plan?.features) ? plan.features : [];
+  const normalized = features.map((value) => String(value).toLowerCase());
+  if (normalized.includes(feature.toLowerCase())) return true;
+  if (normalized.includes("everything in starter")) {
+    const starter = ["ai takeover", "ai shopping assistant", "shopify integration", "data tab", "bot code export"];
+    return starter.includes(feature.toLowerCase());
+  }
+  return false;
+};
 const requirePlanFeature = (feature) => (req, res, next) => {
   planForUser(req.user.id).then((plan) => {
     if (!planHas(plan, feature)) return res.status(403).json({ error: feature + " is available on a paid FlowBot plan. Upgrade to continue.", code: "PLAN_FEATURE_REQUIRED" });
