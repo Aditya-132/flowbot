@@ -863,7 +863,7 @@ app.get("/api/flows/:id/code", auth.requireAuth, wrap(async (req, res) => {
     res.set("X-FlowBot-Code-Preview", "true");
     return res.type("text/plain").send(
       preview.slice(0, lastLineBreak > 0 ? lastLineBreak : preview.length) +
-      "\\n\\n// Preview ends here. Upgrade to Starter or Scale to unlock the complete bot code."
+      "\n\n// Preview ends here. Upgrade to Starter or Scale to unlock the complete bot code."
     );
   }
   res.type("text/plain").send(fullCode);
