@@ -107,5 +107,9 @@ export default function MiniStoreEditors({ type, config, onChange }) {
       </div>
     )}
     <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Your {planName} plan allows {catalogLimit} products per Store Catalog block. Add more Store Catalog blocks for other categories; all products go into the same customer cart. Upload images directly—no Cloudinary account details needed here.</p>
+    <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+      <span style={{ fontSize: 11, color: "#475569" }}>For more usage, upgrade your plan.</span>
+      <button type="button" onClick={() => window.location.assign("/billing")} style={{ padding: "7px 11px", border: 0, borderRadius: 7, background: "#0f766e", color: "#fff", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>Upgrade for more usage</button>
+    </div>
   </>;
 }
