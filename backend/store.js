@@ -132,19 +132,18 @@ async function init() {
   await pool.query(`
     INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
       ('free', 'Free', 0, 0,
-       '{"bots":1,"executions":500,"aiCredits":100,"channels":1,"teamMembers":1}'::jsonb,
+       '{"bots":1,"executions":500,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3,"channels":1,"teamMembers":1}'::jsonb,
        '["Mini Store","Community support"]'::jsonb),
       ('starter', 'Starter', 499, 4990,
-       '{"bots":5,"executions":5000,"aiCredits":500,"channels":1,"teamMembers":1}'::jsonb,
-       '["Multiple catalogs","No FlowBot branding","Basic analytics"]'::jsonb),
-      ('growth', 'Growth', 1499, 14990,
-       '{"bots":20,"executions":25000,"aiCredits":2000,"channels":2,"teamMembers":3}'::jsonb,
-       '["AI Shopping Assistant","Shopify integration","Advanced analytics"]'::jsonb),
-      ('pro', 'Pro', 2999, 29990,
-       '{"bots":-1,"executions":100000,"aiCredits":10000,"channels":-1,"teamMembers":10}'::jsonb,
-       '["All AI features","Priority support","Advanced integrations"]'::jsonb)
-    ON CONFLICT (id) DO NOTHING;
-  `);
+       '{"bots":5,"executions":5000,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20,"channels":1,"teamMembers":1}'::jsonb,
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb),
+      ('scale', 'Scale', 1999, 19990,
+       '{"bots":20,"executions":25000,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100,"channels":2,"teamMembers":3}'::jsonb,
+       '["Everything in Starter","Advanced analytics","Team access (3 members)","Priority support"]'::jsonb)
+    ON CONFLICT (id) DO UPDATE SET
+      name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
+      limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now();
+    UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
   // billing.js keeps it hidden and unpurchasable on Vercel Production.
   await pool.query(`
