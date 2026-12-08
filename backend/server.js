@@ -503,7 +503,13 @@ app.get("/api/blocks", wrap(async (req, res) => res.json(await store.listBlocks(
 app.post("/api/blocks", wrap(async (req, res) => {
   const b = cleanBlock(req.body);
   const err = validateSteps(b.steps);
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   if (!b.steps.length) return res.status(400).json({ error: "add at least one step" });
   const saved = await store.upsertBlock({ id: crypto.randomBytes(6).toString("hex"), userId: req.user.id, ...b });
   res.status(201).json(saved);
@@ -514,7 +520,13 @@ app.put("/api/blocks/:id", wrap(async (req, res) => {
   if (!existing) return res.status(404).json({ error: "not found" });
   const b = cleanBlock(req.body);
   const err = validateSteps(b.steps);
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   if (!b.steps.length) return res.status(400).json({ error: "add at least one step" });
   const saved = await store.upsertBlock({ id: existing.id, userId: req.user.id, ...b });
   res.json(saved);
@@ -549,7 +561,13 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
 app.post("/api/flows", wrap(async (req, res) => {
   const plan = await planForUser(req.user.id);
   const err = validateFlow(req.body, Number(plan.limits?.catalogProductsPerBlock || 3));
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
   const botCount = await store.pool.query("SELECT COUNT(*)::int AS count FROM flows WHERE user_id=$1", [req.user.id]);
@@ -571,7 +589,13 @@ app.put("/api/flows/:id", wrap(async (req, res) => {
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const plan = await planForUser(req.user.id);
   const err = validateFlow(req.body, Number(plan.limits?.catalogProductsPerBlock || 3));
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
   await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, userId: req.user.id });
@@ -1065,7 +1089,13 @@ app.post("/api/flows/:id/timemachine", wrap(async (req, res) => {
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const plan = await planForUser(req.user.id);
   const err = validateFlow(req.body || {}, Number(plan.limits?.catalogProductsPerBlock || 3));
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
   const draft = { nodes: req.body.nodes, edges: req.body.edges };
@@ -1111,7 +1141,13 @@ app.post("/api/flows/:id/timemachine", wrap(async (req, res) => {
    itself — the workload is fixed server-side and validateFlow caps flow size. */
 app.post("/api/chaos", wrap(async (req, res) => {
   const err = validateFlow(req.body || {});
-  if (err) return res.status(400).json({ error: err });
+  if (err) {
+    const catalogLimit = /^a Store Catalog needs 1-\\d+ products \\(maximum \\d+ per block on your plan\\)$/i.test(err);
+    return res.status(catalogLimit ? 403 : 400).json({
+      error: err,
+      ...(catalogLimit ? { code: "PLAN_LIMIT_REACHED" } : {}),
+    });
+  }
   if (!req.body.nodes.some((n) => n.type === "welcome"))
     return res.status(400).json({ error: "Add a Welcome block first — chaos customers need an entry point." });
   res.json(await runChaos({ nodes: req.body.nodes, edges: req.body.edges }));
