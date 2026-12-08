@@ -7,7 +7,9 @@ const SECRET_KEY = /token|secret|password|apikey|authorization|credential/i;
 
 function activeNode(flow, state) {
   const raw = String(state || "");
-  const id = raw.startsWith("ask|") ? raw.split("|")[1] : raw.split("|")[0];
+  const parts = raw.split("|");
+  const prefixedStates = new Set(["ask", "order", "ai_shop", "takeover", "step", "pay"]);
+  const id = prefixedStates.has(parts[0]) ? parts[1] : parts[0];
   return (flow.nodes || []).find((node) => node.id === id) || null;
 }
 
