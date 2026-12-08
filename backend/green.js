@@ -26,7 +26,7 @@ function extractIncoming(body) {
   const buttonSelection = buttonText || (String(buttonId || "").match(/clickable_menu_(\d+)/)?.[1] || buttonId) || "";
   const audio = messageData.audioMessageData || messageData.voiceMessageData || messageData.fileMessageData || {};
   const audioUrl = audio.downloadUrl || audio.url || audio.directPath || "";
-  const isAudio = !!audioUrl && (/audio|voice|opus/i.test(String(audio.mimeType || audio.mime_type || audio.fileName || "")) || !!messageData.audioMessageData || !!messageData.voiceMessageData);
+  const isAudio = !!audioUrl && (/audio|voice|opus/i.test(String(audio.mimeType || audio.mime_type || audio.fileName || "")) || /audioMessage|voiceMessage/i.test(String(messageData.typeMessage || "")) || !!messageData.audioMessageData || !!messageData.voiceMessageData);
   const text =
     messageData.textMessageData?.textMessage ||
     messageData.extendedTextMessageData?.text ||
