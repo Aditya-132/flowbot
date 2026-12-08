@@ -304,7 +304,22 @@ async function handleResolverCommand(f, incoming, sendFn) {
   return true; // authorized resolver commands never enter the engine
 }
 
+function voiceTranscriptionErrorMessage(error) {
+  if (error?.code === "VOICE_LIFETIME_LIMIT") {
+    return "You've used your 2 free WhatsApp voice conversations for this FlowBot account. Upgrade to a paid plan for unlimited voice input.";
+  }
+  return "Sorry, I couldn't understand that voice note. Please try again or type your message.";
+}
+
 async function transcribeProviderAudio(incoming, provider, creds, flow) {
+  if (flow?.userId) {
+    const allowance = await store.consumeVoiceConversation(flow.userId, `${flow.id}|${incoming.from}`, 2);
+    if (!allowance.allowed) {
+      const error = new Error("Free lifetime voice conversation allowance exhausted.");
+      error.code = "VOICE_LIFETIME_LIMIT";
+      throw error;
+    }
+  }
   const session = flow ? await store.getChatSession(`${flow.id}|${incoming.from}`).catch(() => null) : null;
   const voiceContext = buildVoiceContext(flow, session);
   if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId, voiceContext);
@@ -917,10 +932,10 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
         text = await transcribeProviderAudio({
           audioUrl: req.body.MediaUrl0,
           mimeType: req.body.MediaContentType0 || "audio/ogg",
-        }, "twilio", f.twilio);
+        }, "twilio", f.twilio, f);
       } catch (error) {
         console.error("Twilio voice transcription failed:", error.message);
-        await twilioApi.sendText(f.twilio, from, "Sorry, I couldn't understand that voice note. Please try again or type your message.");
+        await twilioApi.sendText(f.twilio, from, voiceTranscriptionErrorMessage(error));
         return;
       }
     }
@@ -965,7 +980,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
           (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
       } catch (error) {
         console.error("WhatsApp voice transcription failed:", error.message);
-        await sendText("Sorry, I couldn't understand that voice note. Please try sending it again or type your message.");
+        await sendText(voiceTranscriptionErrorMessage(error));
       }
     })().catch((error) => console.error("WhatsApp voice processing failed:", error.message));
     return;
@@ -992,7 +1007,7 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
         handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
       } catch (error) {
         console.error("Green API voice transcription failed:", error.message);
-        await sendText("Sorry, I couldn't understand that voice note. Please try again or type your message.");
+        await sendText(voiceTranscriptionErrorMessage(error));
       }
     })().catch((error) => console.error("Green API voice processing failed:", error.message));
     return;
@@ -1050,7 +1065,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
           (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
       } catch (error) {
         console.error("Whinta voice transcription failed:", error.message);
-        await whintaApi.sendText(f.whinta, incoming.from, "Sorry, I couldn't understand that voice note. Please try again or type your message.");
+        await whintaApi.sendText(f.whinta, incoming.from, voiceTranscriptionErrorMessage(error));
       }
     })().catch((error) => console.error("Whinta voice processing failed:", error.message));
     return;
