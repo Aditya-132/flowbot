@@ -953,19 +953,21 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   res.type("text/xml").send(twiml([]));
   (async () => {
     let text = incomingText;
+    let isVoice = false;
     if (hasAudio) {
       try {
         text = await transcribeProviderAudio({
           audioUrl: req.body.MediaUrl0,
           mimeType: req.body.MediaContentType0 || "audio/ogg",
         }, "twilio", f.twilio, f);
+        isVoice = true;
       } catch (error) {
         console.error("Twilio voice transcription failed:", error.message);
         await twilioApi.sendText(f.twilio, from, voiceTranscriptionErrorMessage(error));
         return;
       }
     }
-    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName);
+    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, { voiceInput: isVoice });
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
