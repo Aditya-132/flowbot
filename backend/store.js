@@ -103,6 +103,29 @@ async function init() {
       updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+
+  // Free accounts can start two distinct voice conversations across all bots, once per lifetime.
+  // The unique (user, bot + sender) key lets those same conversations continue without consuming
+  // another slot. Paid plans bypass this lifetime allowance.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS voice_conversations (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      conversation_key TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, conversation_key)
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS voice_conversations_user_created ON voice_conversations (user_id, created_at);`);
+  await pool.query(`
+    UPDATE plans
+       SET features = features || '["2 WhatsApp voice conversations (lifetime)"]'::jsonb,
+           updated_at = now()
+     WHERE id='free' AND NOT features @> '["2 WhatsApp voice conversations (lifetime)"]'::jsonb;
+    UPDATE plans
+       SET features = features || '["Unlimited WhatsApp voice input"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('starter','scale') AND NOT features @> '["Unlimited WhatsApp voice input"]'::jsonb;
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token      TEXT PRIMARY KEY,
@@ -495,6 +518,64 @@ module.exports = {
   ready,
   pool,
   dbTarget,
+
+  // Allow an existing bot/customer voice conversation forever, while limiting Free accounts
+  // to two distinct conversations for the lifetime of the account. A per-user advisory lock
+  // serializes first-time conversations across concurrent serverless webhook invocations.
+  consumeVoiceConversation: async (userId, conversationKey, freeLimit = 2) => {
+    if (!userId) return { allowed: true, premium: true, used: 0, limit: null };
+    const { rows } = await pool.query(
+      `WITH account_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtext($1))
+       ),
+       paid_plan AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1
+             FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+            WHERE s.user_id=$1 AND s.status='active'
+              AND s.starts_at<=now() AND s.ends_at>now() AND p.id<>'free'
+         ) AS premium
+         FROM account_lock
+       ),
+       existing_conversation AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1 FROM voice_conversations
+            WHERE user_id=$1 AND conversation_key=$2
+         ) AS already_used
+         FROM account_lock
+       ),
+       current_usage AS MATERIALIZED (
+         SELECT COUNT(*)::int AS used
+           FROM voice_conversations
+          WHERE user_id=$1
+       ),
+       decision AS MATERIALIZED (
+         SELECT paid_plan.premium, existing_conversation.already_used, current_usage.used
+           FROM paid_plan CROSS JOIN existing_conversation CROSS JOIN current_usage
+       ),
+       inserted AS (
+         INSERT INTO voice_conversations (user_id, conversation_key)
+         SELECT $1, $2 FROM decision
+          WHERE NOT premium AND NOT already_used AND used < $3
+         ON CONFLICT (user_id, conversation_key) DO NOTHING
+         RETURNING conversation_key
+       )
+       SELECT
+         premium,
+         (premium OR already_used OR EXISTS (SELECT 1 FROM inserted)) AS allowed,
+         (SELECT COUNT(*)::int FROM voice_conversations WHERE user_id=$1) AS used,
+         $3::int AS lifetime_limit
+       FROM decision`,
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
+    );
+    const row = rows[0] || {};
+    return {
+      allowed: row.allowed === true,
+      premium: row.premium === true,
+      used: Number(row.used || 0),
+      limit: Number(row.lifetime_limit ?? freeLimit),
+    };
+  },
 
   // Atomically consume one AI request for this account's local calendar day.
   // A single-row upsert serializes concurrent requests across serverless instances.
