@@ -456,7 +456,8 @@ async function planForUser(userId) {
 const planHas = (plan, feature) => {
   const features = Array.isArray(plan?.features) ? plan.features : [];
   const normalized = features.map((value) => String(value).toLowerCase());
-  if (normalized.includes(feature.toLowerCase())) return true;
+  if (normalized.includes(feature.toLowerCase()) ||
+      normalized.some((value) => value.startsWith(feature.toLowerCase() + " ("))) return true;
   if (normalized.includes("everything in starter")) {
     const starter = ["ai takeover", "ai shopping assistant", "shopify integration", "data tab", "bot code export"];
     return starter.includes(feature.toLowerCase());
@@ -971,7 +972,10 @@ const dataPayload = (rows, nodes) => {
 app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-  res.json({ ...dataPayload(await store.listBotVariables(f.id), f.nodes), shareKey: f.dataShareKey || null });
+  const plan = await planForUser(req.user.id);
+  const rowLimit = plan.id === "free" ? 4 : 500;
+  res.json({ ...dataPayload(await store.listBotVariables(f.id, rowLimit), f.nodes), shareKey: f.dataShareKey || null,
+    dataLimit: plan.id === "free" ? 4 : null });
 }));
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
@@ -991,7 +995,11 @@ app.get("/api/data/:key", auth.requireAuth, wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return res.status(404).json({ error: "not found" });
   const bot = await store.getByDataShareKey(key);
   if (!bot) return res.status(404).json({ error: "this data link is not available — the owner may have turned it off" });
-  res.json({ botName: bot.name, readOnly: true, ...dataPayload(await store.listBotVariables(bot.id), bot.nodes) });
+  const ownerFlow = await store.get(bot.id);
+  const ownerPlan = ownerFlow?.userId ? await planForUser(ownerFlow.userId) : null;
+  const rowLimit = ownerPlan?.id === "free" ? 4 : 500;
+  res.json({ botName: bot.name, readOnly: true, ...dataPayload(await store.listBotVariables(bot.id, rowLimit), bot.nodes),
+    dataLimit: ownerPlan?.id === "free" ? 4 : null });
 }));
 
 /* ------------------- Public bot surfaces: widget embed, chat page, share page ------------------- */
