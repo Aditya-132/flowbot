@@ -17,7 +17,7 @@ test("MCP knowledge exposes current commerce, AI, payments and channel integrati
   assert.match(shopify.simulator, /last synced product cache/i);
   const miniStore = integrations.find((item) => item.id === "whatsapp_mini_store");
   assert.ok(miniStore.workflowBlocks.includes("store_catalog"));
-  assert.ok(miniStore.howItWorks.some((rule) => /at most 3 products/i.test(rule)));
+  assert.ok(miniStore.howItWorks.some((rule) => /Catalog capacity is plan-based: Free supports 3 products.*Starter supports 20.*Scale supports 100/i.test(rule)));
   const shopping = integrations.find((item) => item.id === "ai_shopping_assistant");
   assert.ok(shopping.workflowBlocks.includes("ai_shopping_assistant"));
   assert.match(shopping.howItWorks.join(" "), /FlowBot-managed Groq/i);

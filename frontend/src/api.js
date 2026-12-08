@@ -23,9 +23,49 @@ export const setToken = (t) => {
   try { window.dispatchEvent(new Event("flowbot-auth-change")); } catch { /* non-browser test context */ }
 };
 
-const j = (r) => {
-  if (!r.ok) return r.json().then((d) => Promise.reject(new Error(d.error || r.statusText)));
-  return r.json();
+function showPlanLimitWarning(message) {
+  if (typeof window === "undefined" || window.location.pathname === "/billing") return;
+  if (window.__flowbotLimitRedirectPending) return;
+  window.__flowbotLimitRedirectPending = true;
+  const toast = document.createElement("div");
+  toast.setAttribute("role", "alert");
+  Object.assign(toast.style, {
+    position: "fixed", left: "50%", top: "18px", transform: "translateX(-50%)",
+    zIndex: "2147483647", width: "min(560px, calc(100vw - 32px))", boxSizing: "border-box",
+    padding: "14px 18px", borderRadius: "12px", background: "#fff7ed",
+    border: "1px solid #fb923c", color: "#9a3412", boxShadow: "0 12px 32px rgba(15,23,42,.2)",
+    font: "600 14px/1.5 system-ui, sans-serif", textAlign: "center"
+  });
+  const messageText = document.createElement("div");
+  messageText.textContent = message || "Your current plan limit has been reached.";
+  const upgrade = document.createElement("button");
+  upgrade.type = "button";
+  upgrade.textContent = "Please upgrade for more usage";
+  Object.assign(upgrade.style, {
+    display: "inline-block", marginTop: "10px", padding: "9px 16px",
+    border: "0", borderRadius: "8px", background: "#c2410c", color: "#fff",
+    font: "700 13px system-ui, sans-serif", cursor: "pointer"
+  });
+  upgrade.addEventListener("click", () => window.location.assign("/billing"));
+  toast.append(messageText, upgrade);
+  document.body.appendChild(toast);
+  window.setTimeout(() => { window.location.assign("/billing"); }, 5000);
+}
+
+const j = async (r) => {
+  let data;
+  try { data = await r.json(); }
+  catch { data = {}; }
+  if (!r.ok) {
+    const error = new Error(data.error || r.statusText || "Request failed.");
+    error.code = data.code || null;
+    error.status = r.status;
+    if (data.code === "PLAN_LIMIT_REACHED" || data.code === "PLAN_FEATURE_REQUIRED") {
+      showPlanLimitWarning(data.error);
+    }
+    throw error;
+  }
+  return data;
 };
 
 const headers = (extra = {}) => {

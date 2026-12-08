@@ -132,31 +132,43 @@ async function init() {
   await pool.query(`
     INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
       ('free', 'Free', 0, 0,
-       '{"bots":1,"executions":500,"aiCredits":100,"channels":1,"teamMembers":1}'::jsonb,
-       '["Mini Store","Community support"]'::jsonb),
+       '{"bots":-1,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3}'::jsonb,
+       '["Mini Store","Community support","Data Tab (last 4 records)"]'::jsonb),
       ('starter', 'Starter', 499, 4990,
-       '{"bots":5,"executions":5000,"aiCredits":500,"channels":1,"teamMembers":1}'::jsonb,
-       '["Multiple catalogs","No FlowBot branding","Basic analytics"]'::jsonb),
-      ('growth', 'Growth', 1499, 14990,
-       '{"bots":20,"executions":25000,"aiCredits":2000,"channels":2,"teamMembers":3}'::jsonb,
-       '["AI Shopping Assistant","Shopify integration","Advanced analytics"]'::jsonb),
-      ('pro', 'Pro', 2999, 29990,
-       '{"bots":-1,"executions":100000,"aiCredits":10000,"channels":-1,"teamMembers":10}'::jsonb,
-       '["All AI features","Priority support","Advanced integrations"]'::jsonb)
-    ON CONFLICT (id) DO NOTHING;
-  `);
-  // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
-  // billing.js keeps it hidden and unpurchasable on Vercel Production.
-  await pool.query(`
-    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features)
-    VALUES ('test_1rs', 'Test Plan', 1, 1,
-      '{"bots":1,"executions":500,"aiCredits":100,"channels":1,"teamMembers":1}'::jsonb,
-      '["Temporary Razorpay checkout test"]'::jsonb)
+       '{"bots":-1,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20}'::jsonb,
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb),
+      ('scale', 'Scale', 1999, 19990,
+       '{"bots":-1,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100}'::jsonb,
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","100 products per catalog","No FlowBot branding","Basic analytics","Advanced analytics","Team access","Priority support"]'::jsonb)
     ON CONFLICT (id) DO UPDATE SET
-      name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price,
-      yearly_price=EXCLUDED.yearly_price, limits=EXCLUDED.limits,
-      features=EXCLUDED.features, active=true, updated_at=now();
+      name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
+      limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now()
+    WHERE NOT (plans.limits ? 'aiDailyChats');
+    -- Execution quotas are not part of any FlowBot plan. Remove legacy values
+    -- as well, so existing accounts immediately receive unlimited executions.
+    UPDATE plans SET limits = limits - 'executions', updated_at=now()
+      WHERE limits ? 'executions';
+    -- Channels and team-member counts are not capped on any plan.
+    UPDATE plans SET limits = limits - 'channels' - 'teamMembers', updated_at=now()
+      WHERE limits ? 'channels' OR limits ? 'teamMembers';
+    -- Existing Free plan rows also receive the limited Data Tab entitlement.
+    UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
+      WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
+    -- Keep the Scale feature label accurate after removing the member cap.
+    UPDATE plans SET features = (
+      SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)"'::jsonb
+        THEN '"Team access"'::jsonb ELSE item END), '[]'::jsonb)
+      FROM jsonb_array_elements(features) AS expanded(item)
+    ), updated_at=now()
+      WHERE features @> '["Team access (3 members)"]'::jsonb;
+    -- Bot creation is unlimited on every plan.
+    UPDATE plans SET limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{bots}', '-1'::jsonb, true), updated_at=now()
+      WHERE COALESCE((limits->>'bots')::int, 0) <> -1;
+    UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   `);
+  // Retire the old ₹1 checkout test plan without deleting it, since historical
+  // subscriptions may still reference its plan row.
+  await pool.query("UPDATE plans SET active=false, updated_at=now() WHERE id='test_1rs' AND active=true");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id BIGSERIAL PRIMARY KEY,
@@ -172,6 +184,10 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS subscriptions_user_created ON subscriptions (user_id, created_at DESC);`);
+  // Move any still-active legacy Growth/Pro subscribers onto the new Scale tier
+  // without changing their existing paid-through end date.
+  await pool.query(`UPDATE subscriptions SET plan_id='scale', updated_at=now()
+    WHERE plan_id IN ('growth','pro') AND status='active' AND ends_at>now();`);
 
   // Platform checkout orders are separate from per-bot customer payments.
   // They link verified Razorpay payments to the existing subscriptions table.
@@ -482,9 +498,19 @@ module.exports = {
 
   // Atomically consume one AI request for this account's local calendar day.
   // A single-row upsert serializes concurrent requests across serverless instances.
-  consumeAiRequest: async (userId, limit = 20) => {
+  consumeAiRequest: async (userId, limit = null) => {
     const { rows } = await pool.query(
-      `WITH account_day AS (
+      `WITH plan_limit AS (
+         SELECT COALESCE(
+           $2::int,
+           (SELECT NULLIF(p.limits->>'aiDailyChats','')::int
+              FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+             WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+             ORDER BY s.created_at DESC LIMIT 1),
+           20
+         )::int AS max_chats
+       ),
+       account_day AS (
          SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
            (SELECT tz_offset_minutes FROM users WHERE id = $1), 0
          )))::date AS usage_date
@@ -501,7 +527,7 @@ module.exports = {
            END,
            updated_at = now()
          WHERE ai_usage_daily.usage_date <> EXCLUDED.usage_date
-            OR ai_usage_daily.request_count < $2
+            OR ai_usage_daily.request_count < (SELECT max_chats FROM plan_limit)
          RETURNING request_count
        )
        SELECT
@@ -510,10 +536,11 @@ module.exports = {
            (SELECT request_count FROM consumed),
            (SELECT request_count FROM ai_usage_daily WHERE user_id = $1),
            0
-         )::int AS used`,
+         )::int AS used,
+         (SELECT max_chats FROM plan_limit)::int AS daily_limit`,
       [String(userId), limit]
     );
-    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit };
+    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.daily_limit || 20) };
   },
 
   list: async (userId) => {

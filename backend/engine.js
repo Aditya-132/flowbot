@@ -660,7 +660,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           break;
 
         case "store_catalog": {
-          const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
+          const products = (Array.isArray(c.products) ? c.products : []).slice(0, 100);
           if (!products.length) {
             out.push("This Store Catalog has no products configured yet.");
             cur = next(cur.id, 0);
