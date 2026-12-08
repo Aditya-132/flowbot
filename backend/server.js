@@ -850,10 +850,23 @@ async function resumeAfterPayment(f, row, outcome) {
 }
 
 /* ------------------- Code export ------------------- */
-app.get("/api/flows/:id/code", requirePlanFeature("Bot code export"), wrap(async (req, res) => {
+app.get("/api/flows/:id/code", auth.requireAuth, wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-  res.type("text/plain").send(generateStandalone(f));
+  const plan = await planForUser(req.user.id);
+  const fullCode = generateStandalone(f);
+  if (!planHas(plan, "Bot code export")) {
+    // Free users can inspect a useful partial preview, but the full source is never sent.
+    const previewLength = Math.max(1, Math.floor(fullCode.length * 0.45));
+    const preview = fullCode.slice(0, previewLength);
+    const lastLineBreak = preview.lastIndexOf("\\n");
+    res.set("X-FlowBot-Code-Preview", "true");
+    return res.type("text/plain").send(
+      preview.slice(0, lastLineBreak > 0 ? lastLineBreak : preview.length) +
+      "\\n\\n// Preview ends here. Upgrade to Starter or Scale to unlock the complete bot code."
+    );
+  }
+  res.type("text/plain").send(fullCode);
 }));
 
 // full project (server.js + package.json + README + .env.example) as a ZIP
