@@ -156,9 +156,9 @@ async function init() {
       WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
     -- Keep the Scale feature label accurate after removing the member cap.
     UPDATE plans SET features = (
-      SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)'::jsonb
+      SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)"'::jsonb
         THEN '"Team access"'::jsonb ELSE item END), '[]'::jsonb)
-      FROM jsonb_array_elements(features) AS item
+      FROM jsonb_array_elements(features) AS expanded(item)
     ), updated_at=now()
       WHERE features @> '["Team access (3 members)"]'::jsonb;
     -- Raise the existing Free plan bot allowance from 1 to 3.
