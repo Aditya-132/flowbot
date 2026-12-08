@@ -157,10 +157,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
-  hooks.consumeAiQuota = () => store.consumeAiRequest(
-    flow.userId || `legacy-bot:${flow.id}`,
-    20
-  );
+  hooks.consumeAiQuota = () => store.consumeAiRequest(flow.userId || `legacy-bot:${flow.id}`);
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -363,7 +360,7 @@ const validateSteps = (steps) => {
   return null;
 };
 
-const validateFlow = (body) => {
+const validateFlow = (body, maxCatalogProducts = 3) => {
   if (!Array.isArray(body.nodes) || !Array.isArray(body.edges)) return "nodes and edges arrays required";
   if (body.nodes.length > NODE_LIMIT) return "too many blocks";
   if (body.edges.length > NODE_LIMIT * 8) return "too many connections";
@@ -377,8 +374,8 @@ const validateFlow = (body) => {
     }
     if (n.type === "store_catalog") {
       const products = n.config?.products;
-      if (!Array.isArray(products) || products.length < 1 || products.length > 3)
-        return "a Store Catalog needs 1-3 products (maximum 3 per block)";
+      if (!Array.isArray(products) || products.length < 1 || products.length > maxCatalogProducts)
+        return `a Store Catalog needs 1-${maxCatalogProducts} products (maximum ${maxCatalogProducts} per block on your plan)`;
       for (const product of products) {
         if (!product || typeof product.name !== "string" || !product.name.trim())
           return "every Store Catalog product needs a name";
@@ -401,13 +398,13 @@ const validateFlow = (body) => {
 
 /* ------------------- Shopify integration ------------------- */
 const shopify = require("./shopify");
-app.get("/api/shopify/connect", auth.requireAuth, wrap(shopify.begin));
+app.get("/api/shopify/connect", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.begin));
 app.get("/api/shopify/callback", wrap(shopify.callback));
-app.get("/api/shopify/status", auth.requireAuth, wrap(shopify.status));
-app.post("/api/shopify/:shop/products/sync", auth.requireAuth, wrap(shopify.syncProducts));
-app.post("/api/shopify/:shop/webhooks/register", auth.requireAuth, wrap(async (req, res) => res.json({ webhooks: await shopify.registerWebhooks(req.user.id, req.params.shop) })));
+app.get("/api/shopify/status", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.status));
+app.post("/api/shopify/:shop/products/sync", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.syncProducts));
+app.post("/api/shopify/:shop/webhooks/register", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(async (req, res) => res.json({ webhooks: await shopify.registerWebhooks(req.user.id, req.params.shop) })));
 app.post("/api/shopify/webhook/:shop", wrap(shopify.webhook));
-app.delete("/api/shopify/:shop", auth.requireAuth, wrap(shopify.disconnect));
+app.delete("/api/shopify/:shop", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.disconnect));
 
 /* ------------------- Auth ------------------- */
 app.post("/api/auth/signup", wrap(auth.signup));
@@ -437,6 +434,39 @@ app.use("/api/flows", auth.requireAuth);
 // a user can touch their own flows; pre-auth flows (no owner) stay reachable
 // and are claimed by whoever saves them next
 const owns = (f, req) => !f.userId || f.userId === req.user.id;
+
+// Resolve active paid entitlements on the server for every protected feature.
+async function planForUser(userId) {
+  const { rows } = await store.pool.query(
+    `SELECT p.id,p.name,p.limits,p.features
+       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+      WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+      ORDER BY s.created_at DESC LIMIT 1`,
+    [userId]
+  );
+  if (rows[0]) return rows[0];
+  const free = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='free' LIMIT 1");
+  return free.rows[0] || { id: "free", name: "Free", limits: { catalogProductsPerBlock: 3 }, features: [] };
+}
+const planHas = (plan, feature) => (Array.isArray(plan?.features) ? plan.features : []).some((value) => String(value).toLowerCase() === feature.toLowerCase() || String(value).toLowerCase() === "everything in starter");
+const requirePlanFeature = (feature) => (req, res, next) => {
+  planForUser(req.user.id).then((plan) => {
+    if (!planHas(plan, feature)) return res.status(403).json({ error: feature + " is available on a paid FlowBot plan. Upgrade to continue.", code: "PLAN_FEATURE_REQUIRED" });
+    req.flowbotPlan = plan;
+    next();
+  }).catch(next);
+};
+const planFlowError = (nodes, plan) => {
+  const features = [
+    ["ai_takeover", "AI Takeover"],
+    ["ai_shopping_assistant", "AI Shopping Assistant"],
+  ];
+  for (const node of nodes || []) {
+    const required = features.find(([type]) => node.type === type);
+    if (required && !planHas(plan, required[1])) return required[1] + " requires a paid plan.";
+  }
+  return null;
+};
 
 /* ------------------- Custom feature blocks (Block Lab) ------------------- */
 app.use("/api/blocks", auth.requireAuth);
@@ -498,8 +528,14 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
 }));
 
 app.post("/api/flows", wrap(async (req, res) => {
-  const err = validateFlow(req.body);
+  const plan = await planForUser(req.user.id);
+  const err = validateFlow(req.body, Number(plan.limits?.catalogProductsPerBlock || 3));
   if (err) return res.status(400).json({ error: err });
+  const featureError = planFlowError(req.body.nodes, plan);
+  if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
+  const botCount = await store.pool.query("SELECT COUNT(*)::int AS count FROM flows WHERE user_id=$1", [req.user.id]);
+  const maxBots = Number(plan.limits?.bots ?? 1);
+  if (maxBots !== -1 && botCount.rows[0].count >= maxBots) return res.status(403).json({ error: "Your plan allows " + maxBots + " bots. Upgrade to create more.", code: "PLAN_LIMIT_REACHED" });
   const flow = await store.upsert({
     id: crypto.randomBytes(6).toString("hex"),
     name: (req.body.name || "Untitled bot").slice(0, 60),
@@ -514,8 +550,11 @@ app.post("/api/flows", wrap(async (req, res) => {
 app.put("/api/flows/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-  const err = validateFlow(req.body);
+  const plan = await planForUser(req.user.id);
+  const err = validateFlow(req.body, Number(plan.limits?.catalogProductsPerBlock || 3));
   if (err) return res.status(400).json({ error: err });
+  const featureError = planFlowError(req.body.nodes, plan);
+  if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
   await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, userId: req.user.id });
   res.json({ ok: true });
 }));
@@ -780,14 +819,14 @@ async function resumeAfterPayment(f, row, outcome) {
 }
 
 /* ------------------- Code export ------------------- */
-app.get("/api/flows/:id/code", wrap(async (req, res) => {
+app.get("/api/flows/:id/code", requirePlanFeature("Bot code export"), wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   res.type("text/plain").send(generateStandalone(f));
 }));
 
 // full project (server.js + package.json + README + .env.example) as a ZIP
-app.get("/api/flows/:id/code.zip", wrap(async (req, res) => {
+app.get("/api/flows/:id/code.zip", requirePlanFeature("Bot code export"), wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const safe = (f.name || "flowbot").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "flowbot";
@@ -913,7 +952,7 @@ const dataPayload = (rows, nodes) => {
   };
 };
 
-app.get("/api/flows/:id/data", wrap(async (req, res) => {
+app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   res.json({ ...dataPayload(await store.listBotVariables(f.id), f.nodes), shareKey: f.dataShareKey || null });
@@ -921,7 +960,7 @@ app.get("/api/flows/:id/data", wrap(async (req, res) => {
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
 // (old link stops working), {enabled:false} turns it off.
-app.post("/api/flows/:id/data/share", wrap(async (req, res) => {
+app.post("/api/flows/:id/data/share", requirePlanFeature("Data Tab"), wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const b = req.body || {};
