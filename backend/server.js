@@ -558,9 +558,6 @@ app.post("/api/flows", wrap(async (req, res) => {
   }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
-  const botCount = await store.pool.query("SELECT COUNT(*)::int AS count FROM flows WHERE user_id=$1", [req.user.id]);
-  const maxBots = Number(plan.limits?.bots ?? 1);
-  if (maxBots !== -1 && botCount.rows[0].count >= maxBots) return res.status(403).json({ error: "Your plan allows " + maxBots + " bots. Upgrade to create more.", code: "PLAN_LIMIT_REACHED" });
   const flow = await store.upsert({
     id: crypto.randomBytes(6).toString("hex"),
     name: (req.body.name || "Untitled bot").slice(0, 60),
