@@ -464,13 +464,15 @@ const planHas = (plan, feature) => {
   }
   return false;
 };
-const requirePlanFeature = (feature) => (req, res, next) => {
+function requirePlanFeature(feature) {
+  return (req, res, next) => {
   planForUser(req.user.id).then((plan) => {
     if (!planHas(plan, feature)) return res.status(403).json({ error: feature + " is available on a paid FlowBot plan. Upgrade to continue.", code: "PLAN_FEATURE_REQUIRED" });
     req.flowbotPlan = plan;
     next();
   }).catch(next);
-};
+  };
+}
 const planFlowError = (nodes, plan) => {
   const features = [
     ["ai_takeover", "AI Takeover"],
