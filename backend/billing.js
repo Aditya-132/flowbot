@@ -88,7 +88,7 @@ async function createOrder(req, res) {
   if (!response.ok || !payload.id) {
     const gatewayMessage = String(payload?.error?.description || "");
     console.error("Razorpay rejected order creation:", response.status, gatewayMessage.slice(0, 180));
-    return res.status(response.status === 401 || response.status === 403 ? 502 : 502).json({
+    return res.status(500).json({
       error: "Razorpay could not create the order. Check the server API credentials and try again.",
     });
   }
