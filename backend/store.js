@@ -69,6 +69,7 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whapi JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS voice_input_enabled BOOLEAN NOT NULL DEFAULT false;`);
 
   // Numeric tickets for the separate resolver-based human handover block.
   await pool.query(`CREATE TABLE IF NOT EXISTS human_handoff_tickets (
@@ -466,6 +467,7 @@ const rowToFlow = (r) =>
     payments: r.payments,
     provider: r.provider,
     active: r.active,
+    voiceInputEnabled: r.voice_input_enabled === true,
     userId: r.user_id,
     updatedAt: r.updated_at,
     publicKey: r.public_key,
@@ -649,9 +651,9 @@ module.exports = {
 
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -664,6 +666,7 @@ module.exports = {
          provider   = COALESCE($9, flows.provider),
          active     = COALESCE($10, flows.active),
          user_id    = COALESCE($11, flows.user_id),
+         voice_input_enabled = COALESCE($13, flows.voice_input_enabled),
          updated_at = now()
        RETURNING *`,
       [
@@ -679,6 +682,7 @@ module.exports = {
         typeof flow.active === "boolean" ? flow.active : null,
         flow.userId ?? null,
         flow.whinta ? JSON.stringify(flow.whinta) : null,
+        typeof flow.voiceInputEnabled === "boolean" ? flow.voiceInputEnabled : null,
       ]
     );
     dropFlow(flow.id);
