@@ -28,6 +28,7 @@ const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
 const { buildVoiceContext } = require("./voice-context");
+const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
@@ -123,6 +124,20 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (blockedFeature) return [blockedFeature + " Upgrade your FlowBot plan to resume this bot."];
   }
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
+  if (opts.voiceInput && flow.voiceInputEnabled) {
+    const intent = await interpretVoiceIntent(flow, session, text);
+    Object.assign(session.vars, intent.variables || {});
+    if (intent.requiresConfirmation) {
+      const confirmation = intent.clarification || "This request may change an order or trigger a sensitive action. Please confirm in a text message before I continue.";
+      await store.saveChatSession(key, flow.id, session);
+      return [confirmation];
+    }
+    if (intent.clarification) {
+      await store.saveChatSession(key, flow.id, session);
+      return [intent.clarification];
+    }
+    text = intent.normalizedText || text;
+  }
   const live = channel !== "simulator";
   if (live) session.channel = channel;
   // opts.payOutcome: a gateway webhook resumes a customer who is waiting on a Payment Gateway block.
@@ -305,6 +320,7 @@ async function handleResolverCommand(f, incoming, sendFn) {
 }
 
 function voiceTranscriptionErrorMessage(error) {
+  if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Please send a text message.";
   if (error?.code === "VOICE_LIFETIME_LIMIT") {
     return "You've used your 2 free WhatsApp voice conversations for this FlowBot account. Upgrade to a paid plan for unlimited voice input.";
   }
@@ -312,6 +328,11 @@ function voiceTranscriptionErrorMessage(error) {
 }
 
 async function transcribeProviderAudio(incoming, provider, creds, flow) {
+  if (!flow?.voiceInputEnabled) {
+    const error = new Error("Voice input is disabled for this bot.");
+    error.code = "VOICE_DISABLED";
+    throw error;
+  }
   if (flow?.userId) {
     const allowance = await store.consumeVoiceConversation(flow.userId, `${flow.id}|${incoming.from}`, 2);
     if (!allowance.allowed) {
@@ -342,7 +363,7 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
     if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
-    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name);
+    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, { voiceInput: incoming.isVoice === true });
     const customerReplies = [];
     for (const reply of replies) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
@@ -598,6 +619,7 @@ app.post("/api/flows", wrap(async (req, res) => {
     name: (req.body.name || "Untitled bot").slice(0, 60),
     nodes: req.body.nodes,
     edges: req.body.edges,
+    voiceInputEnabled: req.body.voiceInputEnabled === true,
     active: false,
     userId: req.user.id,
   });
@@ -618,7 +640,7 @@ app.put("/api/flows/:id", wrap(async (req, res) => {
   }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
-  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, userId: req.user.id });
+  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, userId: req.user.id });
   res.json({ ok: true });
 }));
 
@@ -646,6 +668,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
       id: f.id,
       provider: "meta",
       meta: { accessToken: b.accessToken, phoneNumberId: b.phoneNumberId, verifyToken },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "meta", webhook: `/meta/webhook/${f.id}`, verifyToken });
@@ -663,6 +686,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         apiTokenInstance: b.apiTokenInstance,
         apiUrl: (b.apiUrl || greenApi.GREEN_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "green", webhook: `/green/webhook/${f.id}` });
@@ -678,6 +702,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         token: b.token,
         apiUrl: (b.apiUrl || whapi.WHAPI_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "whapi", webhook: `/whapi/webhook/${f.id}` });
@@ -693,6 +718,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         token: b.token,
         apiUrl: (b.apiUrl || whintaApi.WHINTA_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "whinta", webhook: `/whinta/webhook/${f.id}` });
@@ -701,7 +727,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
   // default: Twilio
   const { sid, token, number } = b;
   if (!sid || !token || !number) return res.status(400).json({ error: "sid, token and number are required" });
-  await store.upsert({ id: f.id, provider: "twilio", twilio: { sid, token, number }, active: true });
+  await store.upsert({ id: f.id, provider: "twilio", twilio: { sid, token, number }, voiceInputEnabled: b.voiceInputEnabled === true, active: true });
   res.json({ ok: true, provider: "twilio", webhook: `/whatsapp/${f.id}` });
 }));
 
@@ -974,6 +1000,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
     (async () => {
       try {
         incoming.text = await transcribeProviderAudio(incoming, "meta", f.meta, f);
+        incoming.isVoice = true;
         handleInbound(f, "meta", incoming,
           sendText,
           (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
