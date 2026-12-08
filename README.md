@@ -320,6 +320,7 @@ All optional except `DATABASE_URL` in production. See `backend/.env.example`.
 |---|---|
 | `DATABASE_URL` | Postgres connection string (default `postgres://flowbot:flowbot@localhost:5432/flowbot`) |
 | `PORT` | Backend port (default 3001) |
+| `FLOWBOT_ADMIN_EMAILS` | Comma-separated exact FlowBot login emails allowed to use `/admin` (backend only) |
 | `CRON_SECRET` | When set, `/api/cron/broadcasts` requires `Authorization: Bearer <CRON_SECRET>` |
 | `GRAPH_API_BASE`, `GREEN_API_BASE`, `WHAPI_API_BASE`, `WHINTA_API_BASE`, `TWILIO_API_BASE` | Provider base-URL overrides (local mocks/tests) |
 | `FLOWBOT_ALLOW_PRIVATE_URLS` | Allow HTTP Request / AI blocks to call localhost and private ranges (blocked by default) |
@@ -374,6 +375,10 @@ flowbot/
   supported by code export yet; a Whinta bot exports the Twilio variant.
 - Twilio replies use TwiML; Meta, Green API, Whapi.cloud, and Whinta receive JSON
   webhooks and send replies through their REST APIs.
+
+## Owner Admin Panel
+
+FlowBot includes a separate owner-only admin dashboard at `/admin`. Configure `FLOWBOT_ADMIN_EMAILS` in the backend deployment with the exact email used by the owner account (comma-separated values are supported). Admin APIs fail closed when this setting is missing and verify the owner email on every request. The panel covers platform overview, users and suspension, manual plan assignment, plans, subscriptions, gateway payment records, bot inventory, AI/automation usage, integration configuration, system health and audit logs. Subscription records are administrative/manual at this stage; this does not enable customer self-serve checkout or automatic renewals. See [docs/ADMIN.md](docs/ADMIN.md).
 
 ## Clickable Menu and Interactive List blocks
 

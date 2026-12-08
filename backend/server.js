@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const store = require("./store");
 const auth = require("./auth");
+const adminPlugin = require("./admin");
 const mcpPlugin = require("./plugins/mcp");
 const { handleMessage } = require("./engine");
 const payments = require("./payments");
@@ -406,6 +407,9 @@ app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
+
+// Owner-only administration APIs (backend email allowlist, fail-closed).
+app.use("/api/admin", adminPlugin.router);
 
 // OAuth discovery + authorization routes, then the remote MCP resource.
 app.use("/", mcpPlugin.oauthRouter);
@@ -1368,6 +1372,10 @@ if (fs.existsSync(frontendDist)) {
     })
   );
   app.get("/app", (_req, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(frontendDist, "index.html"));
+  });
+  app.get("/admin", (_req, res) => {
     res.set("Cache-Control", "no-cache");
     res.sendFile(path.join(frontendDist, "index.html"));
   });
