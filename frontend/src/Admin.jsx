@@ -14,6 +14,13 @@ const NAV = [
   ["audit", "≡", "Audit log"],
 ];
 const money = (v, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(v || 0));
+const ZERO_DECIMAL = new Set(["BIF","CLP","DJF","GNF","JPY","KMF","KRW","MGA","PYG","RWF","UGX","VND","VUV","XAF","XOF","XPF"]);
+const paymentsAmount = (minor, currency = "INR") => {
+  const code = String(currency || "INR").toUpperCase();
+  const major = ZERO_DECIMAL.has(code) ? Number(minor || 0) : Number(minor || 0) / 100;
+  try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: code }).format(major); }
+  catch { return String(major) + " " + code; }
+};
 const date = (v) => v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const number = (v) => new Intl.NumberFormat("en-IN").format(Number(v || 0));
 
@@ -72,7 +79,7 @@ export default function AdminApp() {
       setAdmin(result.admin);
     } catch (e) {
       setAdmin(null);
-      if (e.status === 401) setToken(null);
+      if (e.status === 401 || e.status === 403) setToken(null);
       setLoginError(e.message);
     } finally { setAuthChecked(true); }
   }, []);
@@ -125,7 +132,7 @@ export default function AdminApp() {
       const result = await request("/me");
       setAdmin(result.admin);
       setLoginError("");
-    } catch (e) { setLoginError(e.message); }
+    } catch (e) { setToken(null); setAdmin(null); setLoginError(e.message); }
     finally { setLoginBusy(false); setAuthChecked(true); }
   };
 
@@ -231,11 +238,11 @@ function Overview({ data, onNavigate }) {
   const metrics = [
     ["Registered users", number(data.users_total), "+" + number(data.users_new_7d) + " in 7 days", "♙"],
     ["Bots created", number(data.bots_total), number(data.bots_active) + " active", "▦"],
-    ["Conversations", number(data.conversations_30d), "Last 30 days", "◌"],
+    ["Customer sessions", number(data.conversations_30d), "Last 30 days", "◌"],
     ["AI requests", number(data.ai_requests_today), "Today · all accounts", "✧"],
     ["Active subscriptions", number(data.active_subscriptions), "Current manual assignments", "◇"],
     ["Estimated MRR", money(data.estimated_mrr), "Based on active plan assignments", "₹"],
-    ["Gateway payment volume", money(data.payment_volume), number(data.paid_transactions) + " successful non-test payments", "↗"],
+    ["Customer payment volume", money(data.payment_volume_inr), number(data.paid_transactions) + " successful non-test payments · INR only", "↗"],
     ["Suspended accounts", number(data.users_suspended), "Account access blocked", "⊘"],
   ];
   return <><SectionHead title="Platform overview" subtitle="A live snapshot of your FlowBot business and product activity." action={<span className="adm-live-dot">● LIVE DATABASE</span>}/><div className="adm-metrics-grid">{metrics.map((m) => <Metric key={m[0]} label={m[0]} value={m[1]} note={m[2]} icon={m[3]}/>)}</div>
@@ -281,7 +288,7 @@ function BillingView({ data }) {
   ];
   const payCols = [
     { key: "owner_email", label: "Customer" }, { key: "bot_name", label: "Bot" }, { key: "provider", label: "Gateway" },
-    { key: "amount", label: "Amount", render: (p) => money(Number(p.amount || 0) / 100, p.currency || "INR") },
+    { key: "amount", label: "Amount", render: (p) => paymentsAmount(p.amount, p.currency) },
     { key: "status", label: "Status", render: (p) => <Pill tone={p.status === "paid" ? "green" : p.status === "failed" ? "red" : "neutral"}>{p.status}</Pill> },
     { key: "is_test", label: "Mode", render: (p) => p.is_test ? <Pill>Test</Pill> : "Live" },
     { key: "created_at", label: "Created", render: (p) => date(p.created_at) },
@@ -306,7 +313,7 @@ function PlansView({ data, onSave }) {
     catch (e) { window.alert(e.message); }
     finally { setSaving(""); }
   };
-  return <><SectionHead title="Plans & pricing" subtitle="Edit the plan catalogue and default entitlements. Changes are saved to PostgreSQL."/><div className="adm-info-banner">Plan limits are stored as configuration. Existing runtime quotas and feature gates are not automatically enforced by this admin editor yet.</div><div className="adm-plan-grid">{plans.map((p) => { const d = drafts[p.id] || p; return <div className="adm-card adm-plan-card" key={p.id}><div className="adm-plan-top"><div><span className="adm-plan-id">{p.id.toUpperCase()}</span><h3>{d.name}</h3></div><Pill tone={d.active ? "green" : "red"}>{d.active ? "Active" : "Hidden"}</Pill></div><div className="adm-form-row"><label>Monthly price (₹)<input type="number" min="0" value={d.monthlyPrice ?? p.monthly_price} onChange={(e) => update(p.id, "monthlyPrice", e.target.value)}/></label><label>Yearly price (₹)<input type="number" min="0" value={d.yearlyPrice ?? p.yearly_price} onChange={(e) => update(p.id, "yearlyPrice", e.target.value)}/></label></div><label>Limits (JSON)<textarea rows="5" value={d.limitsText ?? JSON.stringify(p.limits || {}, null, 2)} onChange={(e) => update(p.id, "limitsText", e.target.value)}/></label><label>Features (one per line)<textarea rows="4" value={d.featuresText ?? (p.features || []).join("\n")} onChange={(e) => update(p.id, "featuresText", e.target.value)}/></label><label className="adm-check"><input type="checkbox" checked={!!d.active} onChange={(e) => update(p.id, "active", e.target.checked)}/> Available for assignment</label><button className="adm-primary" disabled={saving === p.id} onClick={() => save(p.id)}>{saving === p.id ? "Saving…" : "Save plan changes"}</button></div>; })}</div></>;
+  return <><SectionHead title="Plans & pricing" subtitle="Edit the plan catalogue and default entitlements. Changes are saved to PostgreSQL."/><div className="adm-info-banner">These are draft catalogue defaults, not published checkout prices. Plan limits are stored as configuration; runtime quotas and feature gates are not automatically enforced by this editor yet.</div><div className="adm-plan-grid">{plans.map((p) => { const d = drafts[p.id] || p; return <div className="adm-card adm-plan-card" key={p.id}><div className="adm-plan-top"><div><span className="adm-plan-id">{p.id.toUpperCase()}</span><h3>{d.name}</h3></div><Pill tone={d.active ? "green" : "red"}>{d.active ? "Active" : "Hidden"}</Pill></div><div className="adm-form-row"><label>Monthly price (₹)<input type="number" min="0" value={d.monthlyPrice ?? p.monthly_price} onChange={(e) => update(p.id, "monthlyPrice", e.target.value)}/></label><label>Yearly price (₹)<input type="number" min="0" value={d.yearlyPrice ?? p.yearly_price} onChange={(e) => update(p.id, "yearlyPrice", e.target.value)}/></label></div><label>Limits (JSON)<textarea rows="5" value={d.limitsText ?? JSON.stringify(p.limits || {}, null, 2)} onChange={(e) => update(p.id, "limitsText", e.target.value)}/></label><label>Features (one per line)<textarea rows="4" value={d.featuresText ?? (p.features || []).join("\n")} onChange={(e) => update(p.id, "featuresText", e.target.value)}/></label><label className="adm-check"><input type="checkbox" checked={!!d.active} onChange={(e) => update(p.id, "active", e.target.checked)}/> Available for assignment</label><button className="adm-primary" disabled={saving === p.id} onClick={() => save(p.id)}>{saving === p.id ? "Saving…" : "Save plan changes"}</button></div>; })}</div></>;
 }
 
 function UsageView({ data }) {
