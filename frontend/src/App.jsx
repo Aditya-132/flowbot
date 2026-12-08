@@ -1067,6 +1067,13 @@ function Builder({ user, onAuthed, onLogout }) {
         currentFlow: { nodes: nodes.map(({ id, type, config }) => ({ id, type, config })), edges },
       });
       if (r.flow?.nodes?.length) {
+        const lockedNode = !hasPremiumAccess && r.flow.nodes.find((node) => isPremiumBlock(node.type));
+        if (lockedNode) {
+          const lockedType = NODE_TYPES[lockedNode.type]?.label || "Premium block";
+          setPremiumPrompt(lockedType);
+          setAiMsgs((m) => [...m, { side: "bot", text: lockedType + " is a premium block. Upgrade to Starter or Scale to add it to your flow." }]);
+          return;
+        }
         aiUndo.current = { nodes, edges };
         setNodes(r.flow.nodes);
         setEdges(r.flow.edges);
@@ -2252,7 +2259,7 @@ function Builder({ user, onAuthed, onLogout }) {
               <button style={{ ...S.ghostBtn, width: "100%", marginBottom: 10 }} onClick={() => setShowPalette(false)}>✕ Close blocks</button>
             )}
             <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.icon} {BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
-            {activeBlockCategory === "integrations" && <ShopifyIntegration />}
+            {activeBlockCategory === "integrations" && <ShopifyIntegration hasPremiumAccess={hasPremiumAccess} />}
             {activeBlockCategory === "custom" ? (
               <>
                 <button style={{ ...S.addBtn, marginBottom: 8 }} onClick={() => setBlockLab({ name: "My block", icon: "🧪", color: "#9BE8C0", descr: "", steps: [stepDefaults.say()] })}>
