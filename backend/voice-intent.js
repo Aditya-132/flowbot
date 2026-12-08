@@ -8,7 +8,7 @@ const SECRET_KEY = /token|secret|password|apikey|authorization|credential/i;
 function activeNode(flow, state) {
   const raw = String(state || "");
   const parts = raw.split("|");
-  const prefixedStates = new Set(["ask", "order", "ai_shop", "takeover", "step", "pay"]);
+  const prefixedStates = new Set(["ask", "order", "ai_shop", "mini_store", "mini_cart", "takeover", "step", "pay"]);
   const id = prefixedStates.has(parts[0]) ? parts[1] : parts[0];
   return (flow.nodes || []).find((node) => node.id === id) || null;
 }
@@ -56,6 +56,8 @@ async function interpretVoiceIntent(flow, session, userText) {
     "Recent conversation and business context: " + buildVoiceContext(flow, session),
     "Current block: " + JSON.stringify(safeConfig(current)),
     "All existing flow blocks: " + JSON.stringify((flow.nodes || []).map((n) => safeConfig(n))),
+    "Active conversation state: " + String(session?.state || "starting"),
+    "Current Mini Store cart: " + JSON.stringify((session?.miniStoreCart || []).map((line) => ({ name: line.name, quantity: line.quantity, price: line.price }))),
     "Existing variables: " + JSON.stringify(session?.vars || {}),
   ].join("\n");
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
