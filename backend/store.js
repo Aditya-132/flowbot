@@ -132,13 +132,13 @@ async function init() {
   await pool.query(`
     INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
       ('free', 'Free', 0, 0,
-       '{"bots":3,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3}'::jsonb,
+       '{"bots":-1,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3}'::jsonb,
        '["Mini Store","Community support","Data Tab (last 4 records)"]'::jsonb),
       ('starter', 'Starter', 499, 4990,
-       '{"bots":5,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20}'::jsonb,
+       '{"bots":-1,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20}'::jsonb,
        '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb),
       ('scale', 'Scale', 1999, 19990,
-       '{"bots":20,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100}'::jsonb,
+       '{"bots":-1,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100}'::jsonb,
        '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","100 products per catalog","No FlowBot branding","Basic analytics","Advanced analytics","Team access","Priority support"]'::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
