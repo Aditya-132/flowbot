@@ -920,8 +920,24 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   const incoming = metaApi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200); // delivery/read status events — nothing to do
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  const sendText = (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await metaApi.transcribeAudio(f.meta, incoming.audioId);
+        handleInbound(f, "meta", incoming,
+          sendText,
+          (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
+          (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+      } catch (error) {
+        console.error("WhatsApp voice transcription failed:", error.message);
+        await sendText("Sorry, I couldn't understand that voice note. Please try sending it again or type your message.");
+      }
+    })().catch((error) => console.error("WhatsApp voice processing failed:", error.message));
+    return;
+  }
   handleInbound(f, "meta", incoming,
-    (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg),
+    sendText,
     (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
     (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
 }));
