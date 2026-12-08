@@ -77,7 +77,7 @@ function readableMenuFallback(text) {
  * Download a WhatsApp Cloud API audio attachment and transcribe it with Groq.
  * Requires GROQ_API_KEY on the backend; audio is processed in memory and never persisted.
  */
-async function transcribeBuffer(audio, mimeType = "audio/ogg") {
+async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
   const apiKey = String(process.env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("Voice transcription is not configured (missing GROQ_API_KEY).");
 
@@ -90,6 +90,8 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg") {
   form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
   form.append("model", "whisper-large-v3-turbo");
   form.append("response_format", "json");
+  const transcriptionPrompt = String(prompt || "").trim().slice(0, 900);
+  if (transcriptionPrompt) form.append("prompt", transcriptionPrompt);
 
   const transcriptionRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
@@ -107,7 +109,7 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg") {
 }
 
 
-async function transcribeAudio(creds, mediaId) {
+async function transcribeAudio(creds, mediaId, prompt = "") {
   const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
     headers: { Authorization: `Bearer ${creds.accessToken}` },
   });
@@ -116,7 +118,7 @@ async function transcribeAudio(creds, mediaId) {
   if (!metadata.url) throw new Error("WhatsApp did not return an audio download URL.");
   const audioRes = await fetch(metadata.url, { headers: { Authorization: `Bearer ${creds.accessToken}` } });
   if (!audioRes.ok) throw new Error(`WhatsApp audio download failed (${audioRes.status}).`);
-  return transcribeBuffer(Buffer.from(await audioRes.arrayBuffer()), metadata.mime_type || "audio/ogg");
+  return transcribeBuffer(Buffer.from(await audioRes.arrayBuffer()), metadata.mime_type || "audio/ogg", prompt);
 }
 /** Send text, or native tappable reply buttons when a Clickable Menu fits. */
 async function sendText(creds, to, text) {
