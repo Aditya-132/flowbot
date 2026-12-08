@@ -375,7 +375,7 @@ flowbot/
 - Twilio replies use TwiML; Meta, Green API, Whapi.cloud, and Whinta receive JSON
   webhooks and send replies through their REST APIs.
 
-## Clickable Menu and Interactive List blocks
+## Owner Admin Panel\n\nFlowBot includes a separate owner-only admin dashboard at `/admin`. Configure `FLOWBOT_ADMIN_EMAILS` in the backend deployment with the exact email used by the owner account (comma-separated values are supported). Admin APIs fail closed when this setting is missing and verify the owner email on every request. The panel covers platform overview, users and suspension, manual plan assignment, plans, subscriptions, gateway payment records, bot inventory, AI/automation usage, integration configuration, system health and audit logs. Subscription records are administrative/manual at this stage; this does not enable customer self-serve checkout or automatic renewals. See [ADMIN.md](ADMIN.md).\n\n## Clickable Menu and Interactive List blocks
 
 The **Interactive List** block sends a native tappable list of up to 10 options on Meta Cloud API
 (row titles up to 24 characters); other providers get a numbered text menu.
