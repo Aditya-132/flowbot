@@ -238,7 +238,7 @@ router.get("/bots", asyncRoute(async (req, res) => {
   const search = "%" + String(req.query.q || "").trim().slice(0,120) + "%";
   const sort = ({updated_at:"f.updated_at",name:"f.name",provider:"f.provider",active:"f.active",owner_email:"u.email",blocks:"jsonb_array_length(f.nodes)",conversations:"conversations"})[o.sortBy];
   const [result,count] = await Promise.all([
-    store.pool.query(`SELECT f.id,f.name,f.active,f.provider,f.created_at,f.updated_at,u.email AS owner_email,u.name AS owner_name,jsonb_array_length(f.nodes) AS blocks,
+    store.pool.query(`SELECT f.id,f.name,f.active,f.provider,f.updated_at,u.email AS owner_email,u.name AS owner_name,jsonb_array_length(f.nodes) AS blocks,
       (SELECT COUNT(DISTINCT session_key)::int FROM bot_events WHERE bot_id=f.id) AS conversations
       FROM flows f LEFT JOIN users u ON u.id=f.user_id WHERE ($1='%%' OR f.name ILIKE $1 OR u.email ILIKE $1 OR f.id ILIKE $1)
       ORDER BY ${sort} ${o.sortDir} NULLS LAST,f.id LIMIT $2 OFFSET $3`,[search,o.limit,o.offset]),
