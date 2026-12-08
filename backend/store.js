@@ -112,6 +112,68 @@ async function init() {
     );
   `);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE;`);
+  // Owner-only admin, customer account status, plan catalogue and manual subscriptions.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_reason TEXT;`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS plans (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      monthly_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      yearly_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      limits JSONB NOT NULL DEFAULT '{}'::jsonb,
+      features JSONB NOT NULL DEFAULT '[]'::jsonb,
+      active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
+      ('free', 'Free', 0, 0,
+       '{"bots":1,"executions":500,"aiCredits":100,"channels":1,"teamMembers":1}'::jsonb,
+       '["Mini Store","Community support"]'::jsonb),
+      ('starter', 'Starter', 499, 4990,
+       '{"bots":5,"executions":5000,"aiCredits":500,"channels":1,"teamMembers":1}'::jsonb,
+       '["Multiple catalogs","No FlowBot branding","Basic analytics"]'::jsonb),
+      ('growth', 'Growth', 1499, 14990,
+       '{"bots":20,"executions":25000,"aiCredits":2000,"channels":2,"teamMembers":3}'::jsonb,
+       '["AI Shopping Assistant","Shopify integration","Advanced analytics"]'::jsonb),
+      ('pro', 'Pro', 2999, 29990,
+       '{"bots":-1,"executions":100000,"aiCredits":10000,"channels":-1,"teamMembers":10}'::jsonb,
+       '["All AI features","Priority support","Advanced integrations"]'::jsonb)
+    ON CONFLICT (id) DO NOTHING;
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      id BIGSERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL REFERENCES plans(id),
+      status TEXT NOT NULL DEFAULT 'active',
+      billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+      starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      ends_at TIMESTAMPTZ NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS subscriptions_user_created ON subscriptions (user_id, created_at DESC);`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id BIGSERIAL PRIMARY KEY,
+      actor_user_id TEXT,
+      actor_email TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL DEFAULT '',
+      target_id TEXT NOT NULL DEFAULT '',
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_created ON admin_audit_logs (created_at DESC);`);
+
 
   // Shopify merchant connections use expiring offline tokens encrypted at rest.
   await pool.query(`
