@@ -62,12 +62,13 @@ async function requireAuth(req, res, next) {
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) return res.status(401).json({ error: "login required" });
     const { rows } = await store.pool.query(
-      `SELECT u.id, u.email, u.name FROM sessions s
+      `SELECT u.id, u.email, u.name, u.status FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = $1 AND s.expires_at > now()`,
       [token]
     );
     if (!rows[0]) return res.status(401).json({ error: "session expired, please log in again" });
+    if (rows[0].status === "suspended") return res.status(403).json({ error: "This account is suspended. Contact FlowBot support." });
     req.user = rows[0];
     req.token = token;
     next();
@@ -111,6 +112,7 @@ async function login(req, res) {
   // verify even when the user is missing so response timing doesn't leak which emails exist
   const ok = await verifyPassword(password, user ? user.password_hash : "x:00");
   if (!user || !ok) return res.status(401).json({ error: "invalid email or password" });
+  if (user.status === "suspended") return res.status(403).json({ error: "This account is suspended. Contact FlowBot support." });
   const token = await createSession(user.id);
   res.json({ token, user: publicUser(user) });
 }
