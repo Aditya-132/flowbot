@@ -356,9 +356,61 @@ const HOME = {
   <div class="ownbanner">
     <div>
       <div class="ownbig">🔑 The API can be anyone's. The bot is 100% yours.</div>
-      <p>Plug in Meta, Twilio, Green API or Whapi.cloud — your choice, your account. FlowBot never sits between you and your customers, and you can <a href="/export-whatsapp-bot-code">export the complete source code</a> any time. No lock-in, no monthly platform fee, no one holding your bot hostage.</p>
+      <p>Plug in Meta, Twilio, Green API or Whapi.cloud — your choice, your account. FlowBot never sits between you and your customers. Starter and Scale plans include generated bot code export, so you can keep a copy of your bot.</p>
     </div>
   </div>
+</section>
+
+<section id="pricing">
+  <h2>Simple plans for every stage</h2>
+  <p>Start free and upgrade when your business needs more AI usage, larger catalogs or premium integrations. <strong>Every plan includes unlimited bot creation.</strong></p>
+  <div class="grid">
+    <div class="card">
+      <h3>Free</h3>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">₹0 <span style="font-size:14px;font-weight:500">/ forever</span></p>
+      <p>For trying FlowBot and building your first automations.</p>
+      <ul>
+        <li>Unlimited bots</li>
+        <li>20 AI chats per day</li>
+        <li>3 products per Store Catalog block</li>
+        <li>Mini Store builder</li>
+        <li>Data Tab: latest 4 records</li>
+        <li>Community support</li>
+      </ul>
+      <a class="cta" href="/app">Start for free</a>
+    </div>
+    <div class="card" style="border:2px solid #059669">
+      <h3>⭐ Starter</h3>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">₹499 <span style="font-size:14px;font-weight:500">/ month</span></p>
+      <p>₹4,990/year · For growing businesses.</p>
+      <ul>
+        <li>Everything in Free</li>
+        <li>Unlimited bots</li>
+        <li>1,000 AI chats per day</li>
+        <li>20 products per Store Catalog block</li>
+        <li>AI Takeover &amp; AI Shopping Assistant</li>
+        <li>Shopify integration</li>
+        <li>Full Data Tab and generated bot code export</li>
+        <li>No FlowBot branding and basic analytics</li>
+      </ul>
+      <a class="cta" href="/billing">Choose Starter</a>
+    </div>
+    <div class="card">
+      <h3>Scale</h3>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">₹1,999 <span style="font-size:14px;font-weight:500">/ month</span></p>
+      <p>₹19,990/year · For teams and higher-volume stores.</p>
+      <ul>
+        <li>Everything in Starter</li>
+        <li>Unlimited bots</li>
+        <li>5,000 AI chats per day</li>
+        <li>100 products per Store Catalog block</li>
+        <li>Advanced analytics</li>
+        <li>Priority support</li>
+      </ul>
+      <a class="cta" href="/billing">Choose Scale</a>
+    </div>
+  </div>
+  <p class="sub">Need more details? <a href="/billing">Compare plans and choose your billing period</a>. WhatsApp provider fees are separate.</p>
 </section>
 
 <section>
@@ -368,11 +420,11 @@ const HOME = {
     <div class="card"><h3>🧩 Block Lab</h3><p>Invent your own blocks from simple steps — say, ask, set a variable, call an API, branch on a choice, or add an AI chat step. Your custom blocks appear in the palette like built-ins.</p></div>
     <div class="card"><h3>🤖 AI Builder</h3><p>Describe your bot in chat — "a bakery bot that takes cake orders" — and FlowBot drafts the whole flowchart for you. You stay in control and edit every block.</p></div>
     <div class="card"><h3>💬 Live simulator</h3><p>Chat with your bot inside the builder before you launch. Every menu, branch and variable works exactly like it will on WhatsApp.</p></div>
-    <div class="card"><h3>🔌 Four providers</h3><p>One-click activation on Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. Webhooks are set up for you.</p></div>
-    <div class="card"><h3>📦 Code export</h3><p>Download your entire bot as a ZIP of clean Node.js + Express code. Run it on your own server forever — no lock-in, no subscription.</p></div>
+    <div class="card"><h3>🔌 Four providers</h3><p>Activate on Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. Webhooks are set up for you.</p></div>
+    <div class="card"><h3>📦 Code export</h3><p>Starter and Scale users can download their generated bot as a ZIP of clean Node.js + Express code and run it on their own server.</p></div>
     <div class="card"><h3>🎯 Deterministic by default</h3><p>Flows run exactly as drawn — no AI guessing in the middle of your checkout. Add AI only where you want it, using your own Anthropic, OpenAI or Gemini key.</p></div>
     <div class="card"><h3>🌐 Website chat widget</h3><p>Paste one script tag and the same bot runs as a chat bubble on your own website — no WhatsApp account needed to get value on day one.</p></div>
-    <div class="card"><h3>📊 Built-in analytics</h3><p>See conversations, messages and channels for every bot over the last 30 days — right inside the builder.</p></div>
+    <div class="card"><h3>📊 Built-in analytics</h3><p>Starter includes basic analytics; Scale adds advanced analytics for deeper reporting.</p></div>
   </div>
 </section>
 
