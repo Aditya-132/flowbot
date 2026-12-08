@@ -142,7 +142,8 @@ async function init() {
        '["Everything in Starter","Advanced analytics","Team access (3 members)","Priority support"]'::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
-      limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now();
+      limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now()
+    WHERE NOT (plans.limits ? 'aiDailyChats');
     UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
   // billing.js keeps it hidden and unpurchasable on Vercel Production.
@@ -171,6 +172,10 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS subscriptions_user_created ON subscriptions (user_id, created_at DESC);`);
+  // Move any still-active legacy Growth/Pro subscribers onto the new Scale tier
+  // without changing their existing paid-through end date.
+  await pool.query(`UPDATE subscriptions SET plan_id='scale', updated_at=now()
+    WHERE plan_id IN ('growth','pro') AND status='active' AND ends_at>now();`);
 
   // Platform checkout orders are separate from per-bot customer payments.
   // They link verified Razorpay payments to the existing subscriptions table.
