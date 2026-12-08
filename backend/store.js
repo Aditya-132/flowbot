@@ -160,6 +160,27 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS subscriptions_user_created ON subscriptions (user_id, created_at DESC);`);
+
+  // Platform checkout orders are separate from per-bot customer payments.
+  // They link verified Razorpay payments to the existing subscriptions table.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS platform_payment_orders (
+      id BIGSERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL REFERENCES plans(id),
+      billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly','yearly')),
+      amount BIGINT NOT NULL CHECK (amount >= 100),
+      currency TEXT NOT NULL DEFAULT 'INR',
+      receipt TEXT NOT NULL UNIQUE,
+      razorpay_order_id TEXT NOT NULL UNIQUE,
+      razorpay_payment_id TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created','paid','failed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      paid_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS platform_payment_orders_user_created ON platform_payment_orders (user_id, created_at DESC);`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS admin_audit_logs (
       id BIGSERIAL PRIMARY KEY,

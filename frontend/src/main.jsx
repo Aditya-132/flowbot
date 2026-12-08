@@ -3,11 +3,14 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import SidekickWidget from "./SidekickWidget.jsx";
 import AdminApp from "./Admin.jsx";
+import BillingPage from "./Billing.jsx";
 
-const isAdminRoute = window.location.pathname === "/admin" || window.location.pathname.startsWith("/admin/");
+const path = window.location.pathname;
+const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
+const isBillingRoute = path === "/billing" || path.startsWith("/billing/");
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {isAdminRoute ? <AdminApp /> : <><App /><SidekickWidget /></>}
+    {isAdminRoute ? <AdminApp /> : isBillingRoute ? <BillingPage /> : <><App /><SidekickWidget /></>}
   </React.StrictMode>
 );

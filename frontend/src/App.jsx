@@ -1493,6 +1493,7 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => { window.location.href = "/billing"; }} title="Upgrade your FlowBot plan">💳 Plans & Billing</button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>

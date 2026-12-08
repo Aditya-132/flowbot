@@ -9,12 +9,19 @@ const cors = require("cors");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+
+// Load backend/.env for local Node 22 development; deployment environment variables take precedence.
+if (typeof process.loadEnvFile === "function") {
+  try { process.loadEnvFile(path.join(__dirname, ".env")); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+}
 const store = require("./store");
 const auth = require("./auth");
 const adminPlugin = require("./admin");
 const mcpPlugin = require("./plugins/mcp");
 const { handleMessage } = require("./engine");
 const payments = require("./payments");
+const billing = require("./billing");
 const { runChaos } = require("./chaos");
 const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
@@ -407,6 +414,12 @@ app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
+
+/* ------------------- FlowBot platform billing (Razorpay Standard Checkout) ------------------- */
+app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
+app.get("/api/billing/current", auth.requireAuth, wrap(billing.currentSubscription));
+app.post("/api/create-order", auth.requireAuth, wrap(billing.createOrder));
+app.post("/api/verify-payment", auth.requireAuth, wrap(billing.verifyPayment));
 
 // Owner-only administration APIs (backend email allowlist, fail-closed).
 app.use("/api/admin", adminPlugin.router);
@@ -1376,6 +1389,10 @@ if (fs.existsSync(frontendDist)) {
     res.sendFile(path.join(frontendDist, "index.html"));
   });
   app.get("/admin", (_req, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(frontendDist, "index.html"));
+  });
+  app.get("/billing", (_req, res) => {
     res.set("Cache-Control", "no-cache");
     res.sendFile(path.join(frontendDist, "index.html"));
   });

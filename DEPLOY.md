@@ -67,6 +67,8 @@ the first deploy (step 5).
 | `FLOW_CACHE_TTL_MS` | optional | Flow cache lifetime in ms (default 10000 on Vercel). |
 | `PAYMENT_ENC_KEY` | required for payments | 32+ random characters (`openssl rand -hex 32`). Encrypts each bot owner's Razorpay/Stripe keys. Without it the Payment settings panel refuses to save keys. |
 | `PUBLIC_BASE_URL` | recommended for payments | Your public https URL (e.g. `https://yourapp.vercel.app`) — used in webhook URLs and Stripe's return page. |
+| `RAZORPAY_KEY_ID` | required for FlowBot plan checkout | FlowBot platform Razorpay Standard Checkout Key ID. Keep this server-side; the backend returns only the public Key ID needed by Checkout. |
+| `RAZORPAY_KEY_SECRET` | required for FlowBot plan checkout | FlowBot platform Razorpay API secret. Server-side only; never add it to Vite/frontend variables or commit it. |
 
 `NODE_ENV=production` and `VERCEL=1` are set by the platform — don't add them
 yourself. Per-bot provider credentials are stored in the database via the app UI,

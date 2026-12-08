@@ -93,6 +93,10 @@ export const api = {
     }
     return send(`/api/flows/${encodeURIComponent(String(flowId))}/simulate`, "POST", payload).then(j);
   },
+  billingPlans: () => get("/api/billing/plans").then(j),
+  currentSubscription: () => get("/api/billing/current").then(j),
+  createOrder: (body) => send("/api/create-order", "POST", body).then(j),
+  verifyPayment: (body) => send("/api/verify-payment", "POST", body).then(j),
   paymentSettings: (id) => get(`/api/flows/${id}/payments/settings`).then(j),
   savePaymentSettings: (id, body) => send(`/api/flows/${id}/payments/settings`, "PUT", body).then(j),
   clearPaymentProvider: (id, provider) => fetch(`/api/flows/${id}/payments/settings/${provider}`, { method: "DELETE", headers: headers() }).then(j),
