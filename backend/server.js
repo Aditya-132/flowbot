@@ -303,6 +303,20 @@ async function handleResolverCommand(f, incoming, sendFn) {
   return true; // authorized resolver commands never enter the engine
 }
 
+async function transcribeProviderAudio(incoming, provider, creds) {
+  if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId);
+  let url = incoming.audioUrl;
+  const headers = {};
+  if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
+  if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
+  if (!url && provider === "whapi" && incoming.audioId) url = `https://gate.whapi.cloud/media/${encodeURIComponent(incoming.audioId)}`;
+  if (!url) throw new Error(`${provider} did not provide a downloadable voice-note URL.`);
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`${provider} audio download failed (${response.status}).`);
+  const contentType = response.headers.get("content-type") || incoming.mimeType || "audio/ogg";
+  return metaApi.transcribeBuffer(Buffer.from(await response.arrayBuffer()), contentType);
+}
+
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
@@ -964,10 +978,20 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   const incoming = greenApi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
-  handleInbound(f, "green", incoming,
-    (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg),
-    null,
-    (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
+  const sendText = (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "green", f.green);
+        handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
+      } catch (error) {
+        console.error("Green API voice transcription failed:", error.message);
+        await sendText("Sorry, I couldn't understand that voice note. Please try again or type your message.");
+      }
+    })().catch((error) => console.error("Green API voice processing failed:", error.message));
+    return;
+  }
+  handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
 }));
 
 /* ------------------- Whapi.cloud webhook ------------------- */
@@ -978,10 +1002,20 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   const incoming = whapi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
-  handleInbound(f, "whapi", incoming,
-    (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg),
-    null,
-    (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
+  const sendText = (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi);
+        handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
+      } catch (error) {
+        console.error("Whapi voice transcription failed:", error.message);
+        await sendText("Sorry, I couldn't understand that voice note. Please try again or type your message.");
+      }
+    })().catch((error) => console.error("Whapi voice processing failed:", error.message));
+    return;
+  }
+  handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
 }));
 
 /* ------------------- Whinta (app.whinta.com) webhook ------------------- */
@@ -998,8 +1032,23 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "whinta" || !f.whinta) return res.sendStatus(200);
   const incoming = whintaApi.extractIncoming(req.body);
-  if (!incoming || !incoming.text) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && incoming.type !== "audio")) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta);
+        handleInbound(f, "whinta", incoming,
+          (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
+          null,
+          (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
+      } catch (error) {
+        console.error("Whinta voice transcription failed:", error.message);
+        await whintaApi.sendText(f.whinta, incoming.from, "Sorry, I couldn't understand that voice note. Please try again or type your message.");
+      }
+    })().catch((error) => console.error("Whinta voice processing failed:", error.message));
+    return;
+  }
   handleInbound(f, "whinta", incoming,
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
