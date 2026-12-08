@@ -5,7 +5,7 @@ const card = { background: "#f8fafc", border: "1px solid #dbe3ee", borderRadius:
 const button = { border: 0, borderRadius: 8, padding: "8px 11px", background: "#128C7E", color: "#fff", fontWeight: 750, cursor: "pointer", fontSize: 12 };
 const input = { width: "100%", boxSizing: "border-box", padding: "9px 10px", border: "1px solid #cbd5e1", borderRadius: 8, margin: "7px 0", font: "inherit", fontSize: 12 };
 
-export default function ShopifyIntegration() {
+export default function ShopifyIntegration({ hasPremiumAccess = false }) {
   const [shop, setShop] = useState("");
   const [stores, setStores] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -88,6 +88,12 @@ export default function ShopifyIntegration() {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   };
+
+  if (!hasPremiumAccess) return <section style={{ ...card, background: "#fffbeb", borderColor: "#fbbf24" }}>
+    <div style={{ fontSize: 14, fontWeight: 850, color: "#92400e" }}>⭐ Shopify integration · Premium</div>
+    <p style={{ margin: "7px 0 12px", fontSize: 12, color: "#78350f", lineHeight: 1.55 }}>Connect Shopify and use Shopify workflow blocks with a Starter or Scale plan.</p>
+    <button type="button" style={button} onClick={() => window.location.assign("/billing")}>Please upgrade for more usage</button>
+  </section>;
 
   return <section style={{ marginBottom: 16 }}>
     <div style={{ ...card, background: "linear-gradient(135deg,#f0fdf4,#f8fafc)", borderColor: "#a7f3d0" }}>
