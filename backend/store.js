@@ -139,7 +139,7 @@ async function init() {
        '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb),
       ('scale', 'Scale', 1999, 19990,
        '{"bots":20,"executions":25000,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100,"channels":2,"teamMembers":3}'::jsonb,
-       '["Everything in Starter","Advanced analytics","Team access (3 members)","Priority support"]'::jsonb)
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics","Advanced analytics","Team access (3 members)","Priority support"]'::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
       limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now()
