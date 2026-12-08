@@ -29,7 +29,6 @@ function showPlanLimitWarning(message) {
   window.__flowbotLimitRedirectPending = true;
   const toast = document.createElement("div");
   toast.setAttribute("role", "alert");
-  toast.textContent = `${message || "Your current plan limit has been reached."} Redirecting you to Billing…`;
   Object.assign(toast.style, {
     position: "fixed", left: "50%", top: "18px", transform: "translateX(-50%)",
     zIndex: "2147483647", width: "min(560px, calc(100vw - 32px))", boxSizing: "border-box",
@@ -37,8 +36,20 @@ function showPlanLimitWarning(message) {
     border: "1px solid #fb923c", color: "#9a3412", boxShadow: "0 12px 32px rgba(15,23,42,.2)",
     font: "600 14px/1.5 system-ui, sans-serif", textAlign: "center"
   });
+  const messageText = document.createElement("div");
+  messageText.textContent = message || "Your current plan limit has been reached.";
+  const upgrade = document.createElement("button");
+  upgrade.type = "button";
+  upgrade.textContent = "Please upgrade for more usage";
+  Object.assign(upgrade.style, {
+    display: "inline-block", marginTop: "10px", padding: "9px 16px",
+    border: "0", borderRadius: "8px", background: "#c2410c", color: "#fff",
+    font: "700 13px system-ui, sans-serif", cursor: "pointer"
+  });
+  upgrade.addEventListener("click", () => window.location.assign("/billing"));
+  toast.append(messageText, upgrade);
   document.body.appendChild(toast);
-  window.setTimeout(() => { window.location.assign("/billing"); }, 1800);
+  window.setTimeout(() => { window.location.assign("/billing"); }, 5000);
 }
 
 const j = async (r) => {
