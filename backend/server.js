@@ -9,6 +9,12 @@ const cors = require("cors");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+
+// Load backend/.env for local Node 22 development; deployment environment variables take precedence.
+if (typeof process.loadEnvFile === "function") {
+  try { process.loadEnvFile(path.join(__dirname, ".env")); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+}
 const store = require("./store");
 const auth = require("./auth");
 const adminPlugin = require("./admin");
