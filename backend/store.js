@@ -117,16 +117,6 @@ async function init() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS voice_conversations_user_created ON voice_conversations (user_id, created_at);`);
   await pool.query(`
-    UPDATE plans
-       SET features = features || '["2 WhatsApp voice conversations (lifetime)"]'::jsonb,
-           updated_at = now()
-     WHERE id='free' AND NOT features @> '["2 WhatsApp voice conversations (lifetime)"]'::jsonb;
-    UPDATE plans
-       SET features = features || '["Unlimited WhatsApp voice input"]'::jsonb,
-           updated_at = now()
-     WHERE id IN ('starter','scale') AND NOT features @> '["Unlimited WhatsApp voice input"]'::jsonb;
-  `);
-  await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token      TEXT PRIMARY KEY,
       user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -192,6 +182,16 @@ async function init() {
   // Retire the old ₹1 checkout test plan without deleting it, since historical
   // subscriptions may still reference its plan row.
   await pool.query("UPDATE plans SET active=false, updated_at=now() WHERE id='test_1rs' AND active=true");
+  await pool.query(`
+    UPDATE plans
+       SET features = features || '["2 WhatsApp voice conversations (lifetime)"]'::jsonb,
+           updated_at = now()
+     WHERE id='free' AND NOT features @> '["2 WhatsApp voice conversations (lifetime)"]'::jsonb;
+    UPDATE plans
+       SET features = features || '["Unlimited WhatsApp voice input"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('starter','scale') AND NOT features @> '["Unlimited WhatsApp voice input"]'::jsonb;
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id BIGSERIAL PRIMARY KEY,
@@ -546,7 +546,7 @@ module.exports = {
        ),
        current_usage AS MATERIALIZED (
          SELECT COUNT(*)::int AS used
-           FROM voice_conversations
+           FROM voice_conversations, account_lock
           WHERE user_id=$1
        ),
        decision AS MATERIALIZED (
