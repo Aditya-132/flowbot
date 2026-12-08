@@ -862,7 +862,7 @@ const DOCS = [
 </ol>
 <p>Claude MCP follows the same safe simulation rule. Claude can call <code>list_shopify_stores</code> to see the stores connected to the signed-in FlowBot account, <code>search_shopify_products</code> to inspect synced catalog data, and <code>simulate_bot</code> to test List/Search Products. Other Shopify actions are blocked during MCP simulation. Shopify write actions must never be used as a test.</p>
 <p>Claude should call <code>get_flowbot_knowledge</code>, <code>get_integration_reference</code> with <code>shopify</code>, <code>get_block_reference</code> and <code>get_workflow_rules</code> before creating or editing a Shopify workflow. It should call <code>validate_bot</code> before saving and test each meaningful branch with <code>simulate_bot</code>.</p>
-<p><strong>Important:</strong> Shopify Admin product sync does not automatically populate the native WhatsApp Mini Store. Use <code>store_catalog</code> and <code>cart</code> for the native Mini Store; each Store Catalog block supports up to three products and multiple blocks share one customer cart.</p>
+<p><strong>Important:</strong> Shopify Admin product sync does not automatically populate the native WhatsApp Mini Store. Use <code>store_catalog</code> and <code>cart</code> for the native Mini Store; Free supports 3 products per catalog, Starter supports 20 and Scale supports 20. Multiple blocks share one customer cart.</p>
 
 <h2>8. Troubleshooting</h2>
 <ul>
