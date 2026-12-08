@@ -1124,7 +1124,7 @@ function Builder({ user, onAuthed, onLogout }) {
       if (id) {
         await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled });
       } else {
-        const created = await api.createFlow({ name: botName, nodes, edges });
+        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled });
         id = created.id;
         setBotId(id);
       }
