@@ -1031,7 +1031,7 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
         handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
       } catch (error) {
         console.error("Whapi voice transcription failed:", error.message);
-        await sendText("Sorry, I couldn't understand that voice note. Please try again or type your message.");
+        await sendText(voiceTranscriptionErrorMessage(error));
       }
     })().catch((error) => console.error("Whapi voice processing failed:", error.message));
     return;
