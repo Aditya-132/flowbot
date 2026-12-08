@@ -16,17 +16,30 @@ function paymentSignature(orderId, paymentId, secret) {
   return crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
 }
 
-function isTestPlanEnabled() {
+function isPreviewTestPlanEnabled() {
   // Vercel sets VERCEL_ENV to preview/production independently of NODE_ENV.
   return process.env.VERCEL_ENV !== "production";
 }
 
-async function listPlans(_req, res) {
+function isLiveOwnerTestPlanEnabled(user) {
+  // Production access is deliberately time-boxed and restricted to configured owner emails.
+  const owners = String(process.env.FLOWBOT_ADMIN_EMAILS || process.env.FLOWBOT_ADMIN_EMAIL || "")
+    .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  const expiresAt = Date.parse(String(process.env.FLOWBOT_LIVE_TEST_PLAN_UNTIL || ""));
+  return Number.isFinite(expiresAt) && Date.now() < expiresAt &&
+    owners.includes(String(user?.email || "").trim().toLowerCase());
+}
+
+function canUseTestPlan(req) {
+  return isPreviewTestPlanEnabled() || isLiveOwnerTestPlanEnabled(req.user);
+}
+
+async function listPlans(req, res) {
   const { rows } = await store.pool.query(
     `SELECT id,name,monthly_price,yearly_price,limits,features FROM plans
       WHERE active=true AND ($1::boolean OR id <> 'test_1rs')
       ORDER BY monthly_price ASC,id ASC`,
-    [isTestPlanEnabled()]
+    [canUseTestPlan(req)]
   );
   res.json({ plans: rows });
 }
@@ -49,7 +62,7 @@ async function createOrder(req, res) {
   if (!keyId || !keySecret) return res.status(503).json({ error: "FlowBot checkout is not configured yet." });
 
   const planId = String(req.body?.planId || "").trim().toLowerCase();
-  if (planId === "test_1rs" && !isTestPlanEnabled()) {
+  if (planId === "test_1rs" && !canUseTestPlan(req)) {
     return res.status(404).json({ error: "This plan is not available." });
   }
   const billingCycle = req.body?.billingCycle === "yearly" ? "yearly" : "monthly";
