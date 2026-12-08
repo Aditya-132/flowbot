@@ -1459,7 +1459,10 @@ function Builder({ user, onAuthed, onLogout }) {
     }).catch((e) => setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]));
   };
 
+  const requestCodeUpgrade = () => setPremiumPrompt("Full bot code viewing, copying and downloads are included with Starter and Scale.");
+
   const copyCode = () => {
+    if (!hasPremiumAccess) { requestCodeUpgrade(); return; }
     const ta = document.createElement("textarea");
     ta.value = code;
     document.body.appendChild(ta); ta.select();
@@ -1467,6 +1470,7 @@ function Builder({ user, onAuthed, onLogout }) {
     document.body.removeChild(ta);
   };
   const downloadZip = async () => {
+    if (!hasPremiumAccess) { requestCodeUpgrade(); return; }
     if (!userRef.current) { needAuth(downloadZip); return; }
     const id = await ensureSaved();
     if (!id) return;
@@ -1623,9 +1627,9 @@ function Builder({ user, onAuthed, onLogout }) {
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
-            <div style={{ fontSize: 22, marginBottom: 8 }}>⭐ Premium block</div>
+            <div style={{ fontSize: 22, marginBottom: 8 }}>⭐ Upgrade required</div>
             <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>{premiumPrompt}</div>
-            <p style={{ margin: "9px 0 16px", color: "#475569", fontSize: 13, lineHeight: 1.6 }}>This block is available on Starter and Scale plans. Upgrade your plan to add it to your flow.</p>
+            <p style={{ margin: "9px 0 16px", color: "#475569", fontSize: 13, lineHeight: 1.6 }}>This feature is available on Starter and Scale plans. Upgrade your plan to unlock it.</p>
             <button type="button" onClick={() => window.location.assign("/billing")} style={{ width: "100%", padding: "11px 14px", border: 0, borderRadius: 9, background: "#059669", color: "#fff", fontWeight: 800, cursor: "pointer" }}>Please upgrade for more usage</button>
             <button type="button" onClick={() => setPremiumPrompt("")} style={{ width: "100%", marginTop: 8, padding: 9, border: "1px solid #e2e8f0", borderRadius: 9, background: "#fff", color: "#475569", fontWeight: 700, cursor: "pointer" }}>Maybe later</button>
           </div>
@@ -3109,12 +3113,23 @@ function Builder({ user, onAuthed, onLogout }) {
                 Assembled on the server from fixed templates per block + your flow as JSON. Deterministic — zero AI. Runs standalone with just <code style={S.inlineCode}>npm install express</code>.
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button style={S.ghostBtn} onClick={copyCode}>Copy server.js</button>
-              <button style={S.primaryBtn} onClick={downloadZip}>📦 Download full code (ZIP)</button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {hasPremiumAccess ? (
+                <>
+                  <button style={S.ghostBtn} onClick={copyCode}>Copy full server.js</button>
+                  <button style={S.primaryBtn} onClick={downloadZip}>📦 Download full code (ZIP)</button>
+                </>
+              ) : (
+                <button style={S.primaryBtn} onClick={requestCodeUpgrade}>⭐ Unlock full code & download</button>
+              )}
             </div>
           </div>
           {!hasWelcome && <div style={S.warnBar}>⚠️ Your flow has no Welcome block, so the bot has no entry point yet.</div>}
+          {!hasPremiumAccess && (
+            <div style={{ marginBottom: 10, padding: "11px 13px", border: "1px solid #fbbf24", borderRadius: 9, background: "#fffbeb", color: "#92400e", fontSize: 12, lineHeight: 1.5 }}>
+              <strong>Code preview — limited access.</strong> You're seeing a partial preview. Upgrade to Starter or Scale to view, copy and download the complete bot code.
+            </div>
+          )}
           <pre style={S.codeBox}>{code || "// loading…"}</pre>
         </div>
       )}
