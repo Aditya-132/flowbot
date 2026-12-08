@@ -520,10 +520,10 @@ module.exports = {
            (SELECT request_count FROM ai_usage_daily WHERE user_id = $1),
            0
          )::int AS used,
-         (SELECT max_chats FROM plan_limit)::int AS limit`,
+         (SELECT max_chats FROM plan_limit)::int AS daily_limit`,
       [String(userId), limit]
     );
-    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.limit || 20) };
+    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.daily_limit || 20) };
   },
 
   list: async (userId) => {
