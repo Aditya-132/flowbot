@@ -66,9 +66,9 @@ export default function MiniStoreEditors({ type, config, onChange }) {
         </div>}
       </Field>
     </div>)}
-    <button type="button" disabled={products.length >= 20} style={{ width: "100%", padding: 9, border: "1px dashed #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 700, cursor: products.length >= 20 ? "not-allowed" : "pointer" }}
-      onClick={() => onChange({ products: [...products, { name: "", price: 0, specifications: "", description: "", image: "" }] })}>+ Add product ({products.length}/20)</button>
-    {products.length >= 20 && <p style={{ fontSize: 11, color: "#b45309", lineHeight: 1.45 }}>Maximum limit reached (20) on your Starter plan.</p>}
+    <button type="button" disabled={products.length >= 100} style={{ width: "100%", padding: 9, border: "1px dashed #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 700, cursor: products.length >= 100 ? "not-allowed" : "pointer" }}
+      onClick={() => onChange({ products: [...products, { name: "", price: 0, specifications: "", description: "", image: "" }] })}>+ Add product ({products.length}/100)</button>
+    {products.length >= 100 && <p style={{ fontSize: 11, color: "#b45309", lineHeight: 1.45 }}>Maximum limit reached for your plan.</p>}
     <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Starter supports up to 20 products in each Store Catalog block; Free supports 3. Add more Store Catalog blocks for other categories; all products go into the same customer cart. Upload images directly—no Cloudinary account details needed here.</p>
   </>;
 }
