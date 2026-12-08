@@ -86,7 +86,7 @@ router.get("/users", asyncRoute(async (req, res) => {
   const where = "($1 = '%%' OR u.email ILIKE $1 OR u.name ILIKE $1 OR u.phone ILIKE $1)";
   const [result, count] = await Promise.all([
     store.pool.query(`
-      SELECT u.id, u.email, u.name, u.phone, u.country_code, u.status, u.created_at, u.updated_at,
+      SELECT u.id, u.email, u.name, u.phone, u.country_code, u.status, u.created_at,
              COUNT(DISTINCT f.id)::int AS bot_count, COALESCE(au.request_count, 0)::int AS ai_requests_today,
              COALESCE(p.name, 'Free') AS plan_name, COALESCE(s.status, 'none') AS subscription_status
         FROM users u LEFT JOIN flows f ON f.user_id=u.id
@@ -137,7 +137,7 @@ router.post("/users/:id/status", asyncRoute(async (req, res) => {
 }));
 
 router.get("/plans", asyncRoute(async (req, res) => {
-  const o = listOptions(req, ["created_at","updated_at","name","monthly_price","yearly_price"], "monthly_price");
+  const o = listOptions(req, ["updated_at","name","monthly_price","yearly_price"], "monthly_price");
   const [result,count] = await Promise.all([
     store.pool.query(`SELECT id,name,monthly_price,yearly_price,limits,features,active,updated_at FROM plans ORDER BY ${o.sortBy} ${o.sortDir} NULLS LAST,id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
     store.pool.query("SELECT COUNT(*)::int AS total FROM plans")
@@ -234,9 +234,9 @@ router.get("/usage", asyncRoute(async (req, res) => {
 }));
 
 router.get("/bots", asyncRoute(async (req, res) => {
-  const o = listOptions(req, ["created_at","updated_at","name","provider","active","owner_email","blocks","conversations"], "updated_at");
+  const o = listOptions(req, ["updated_at","name","provider","active","owner_email","blocks","conversations"], "updated_at");
   const search = "%" + String(req.query.q || "").trim().slice(0,120) + "%";
-  const sort = ({created_at:"f.created_at",updated_at:"f.updated_at",name:"f.name",provider:"f.provider",active:"f.active",owner_email:"u.email",blocks:"jsonb_array_length(f.nodes)",conversations:"conversations"})[o.sortBy];
+  const sort = ({updated_at:"f.updated_at",name:"f.name",provider:"f.provider",active:"f.active",owner_email:"u.email",blocks:"jsonb_array_length(f.nodes)",conversations:"conversations"})[o.sortBy];
   const [result,count] = await Promise.all([
     store.pool.query(`SELECT f.id,f.name,f.active,f.provider,f.created_at,f.updated_at,u.email AS owner_email,u.name AS owner_name,jsonb_array_length(f.nodes) AS blocks,
       (SELECT COUNT(DISTINCT session_key)::int FROM bot_events WHERE bot_id=f.id) AS conversations
