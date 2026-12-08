@@ -14,7 +14,7 @@ test("free voice access is tracked per distinct bot/customer conversation", asyn
     assert.deepEqual(result, { allowed: true, premium: false, used: 2, limit: 2 });
     assert.deepEqual(captured.params, ["user-1", "bot-1|919876543210", 2]);
     assert.match(captured.sql, /pg_advisory_xact_lock/);
-    assert.match(captured.sql, /PRIMARY KEY/); // schema-level uniqueness is enforced by the table
+    assert.match(captured.sql, /ON CONFLICT \(user_id, conversation_key\)/);
   } finally {
     store.pool.query = originalQuery;
   }
