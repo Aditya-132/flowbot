@@ -1031,6 +1031,7 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
     (async () => {
       try {
         incoming.text = await transcribeProviderAudio(incoming, "green", f.green, f);
+        incoming.isVoice = true;
         handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
       } catch (error) {
         console.error("Green API voice transcription failed:", error.message);
@@ -1055,6 +1056,7 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
     (async () => {
       try {
         incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi, f);
+        incoming.isVoice = true;
         handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
       } catch (error) {
         console.error("Whapi voice transcription failed:", error.message);
@@ -1086,6 +1088,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
     (async () => {
       try {
         incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta, f);
+        incoming.isVoice = true;
         handleInbound(f, "whinta", incoming,
           (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
           null,
