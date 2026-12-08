@@ -161,9 +161,9 @@ async function init() {
       FROM jsonb_array_elements(features) AS expanded(item)
     ), updated_at=now()
       WHERE features @> '["Team access (3 members)"]'::jsonb;
-    -- Raise the existing Free plan bot allowance from 1 to 3.
-    UPDATE plans SET limits = jsonb_set(limits, '{bots}', '3'::jsonb, true), updated_at=now()
-      WHERE id='free' AND COALESCE((limits->>'bots')::int, 0) < 3;
+    -- Bot creation is unlimited on every plan.
+    UPDATE plans SET limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{bots}', '-1'::jsonb, true), updated_at=now()
+      WHERE COALESCE((limits->>'bots')::int, 0) <> -1;
     UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   `);
   // Retire the old ₹1 checkout test plan without deleting it, since historical
