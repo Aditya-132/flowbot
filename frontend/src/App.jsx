@@ -2138,6 +2138,11 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             )}
 
+            {dataInfo?.dataLimit === 4 && (
+              <div style={{ fontSize: 12, color: "#64748b", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 10px", margin: "10px 0" }}>
+                Free plan: showing the 4 most recently updated records. Upgrade for full data history.
+              </div>
+            )}
             {!dataInfo ? (
               <div style={{ padding: 30, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading…</div>
             ) : (
