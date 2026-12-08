@@ -2,6 +2,7 @@
 // it only normalizes the customer's utterance to the active block's configured input
 // and extracts bounded session variables for the deterministic engine.
 const MODEL = "openai/gpt-oss-120b";
+const { buildVoiceContext } = require("./voice-context");
 const SECRET_KEY = /token|secret|password|apikey|authorization|credential/i;
 
 function activeNode(flow, state) {
@@ -14,7 +15,7 @@ function safeConfig(node) {
   if (!node) return null;
   const c = node.config || {};
   const out = { type: node.type, id: node.id };
-  for (const key of ["label", "question", "prompt", "title", "field", "options", "items", "products", "lists", "variables"]) {
+  for (const key of ["label", "question", "prompt", "title", "field", "options", "items", "products", "lists", "variables", "context", "businessName", "businessDescription", "description", "message", "greeting", "ack", "name", "currency"]) {
     if (c[key] !== undefined) out[key] = c[key];
   }
   if (Array.isArray(out.products)) out.products = out.products.slice(0, 30).map((p) => ({ name: p?.name, specifications: p?.specifications }));
@@ -49,6 +50,8 @@ async function interpretVoiceIntent(flow, session, userText) {
     "For payment, cancellation, order mutation, Shopify writes, external API/email, or handoff intents, set requiresConfirmation=true and ask for confirmation; do not trigger the action.",
     "Return ONLY JSON: {\"normalizedText\":string,\"variables\":object,\"clarification\":string|null,\"requiresConfirmation\":boolean}.",
     "Only use variable keys from this allowlist: " + JSON.stringify([...allowedFields]),
+    "Bot: " + String(flow.name || "WhatsApp bot"),
+    "Recent conversation and business context: " + buildVoiceContext(flow, session),
     "Current block: " + JSON.stringify(safeConfig(current)),
     "All existing flow blocks: " + JSON.stringify((flow.nodes || []).map((n) => safeConfig(n))),
     "Existing variables: " + JSON.stringify(session?.vars || {}),
