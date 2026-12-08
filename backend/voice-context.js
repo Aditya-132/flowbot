@@ -40,7 +40,7 @@ function buildVoiceContext(flow, session) {
     const recent = entries.slice(-8).map((entry) => `${entry.role || "chat"}: ${String(entry.content || "").slice(0, 180)}`).filter((entry) => !entry.endsWith(": "));
     if (recent.length) parts.push(`Recent conversation: ${recent.join(" | ")}`);
   }
-  return parts.join(". ").replace(/\\s+/g, " ").slice(0, 900);
+  return parts.join(". ").replace(/\s+/g, " ").slice(0, 900);
 }
 
 module.exports = { buildVoiceContext };
