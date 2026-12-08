@@ -17,6 +17,8 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm install --no-audit --no-fund
+      - name: Backend syntax checks
+        run: node --check backend/server.js && node --check backend/admin.js && node --check backend/auth.js
       - name: Backend tests
         working-directory: backend
         run: npm test
