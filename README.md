@@ -394,3 +394,5 @@ The **Clickable Menu** block sends native WhatsApp reply buttons on supported pr
 - **Twilio:** add a Twilio WhatsApp `twilio/quick-reply` Content Template SID to the Clickable Menu block. The template's button labels/order must match the block options; use `{{1}}` in the template body for the prompt. Without a Content SID, the bot safely falls back to a numbered text menu.
 
 When a provider rejects an interactive menu or its option limits are exceeded, FlowBot falls back to a numbered text menu so the conversation can continue.
+
+<!-- Vercel deployment-limit check: README-only commit. -->
