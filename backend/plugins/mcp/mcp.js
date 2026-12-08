@@ -184,6 +184,31 @@ function cleanReplies(replies) {
 
 function buildServer(userId) {
   const server = new McpServer({ name: "flowbot", version: "1.0.0" });
+  const getPlan = async () => {
+    const active = await store.pool.query(
+      `SELECT p.id,p.limits,p.features FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+        WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+        ORDER BY s.created_at DESC LIMIT 1`,
+      [userId]
+    );
+    if (active.rows[0]) return active.rows[0];
+    const free = await store.pool.query("SELECT id,limits,features FROM plans WHERE id='free' LIMIT 1");
+    return free.rows[0] || { id: "free", limits: { catalogProductsPerBlock: 3, bots: 1 }, features: [] };
+  };
+  const checkEntitlements = (nodes, plan) => {
+    const features = (plan.features || []).map((value) => String(value).toLowerCase());
+    const inherited = features.includes("everything in starter");
+    const has = (name) => features.includes(name.toLowerCase()) || (inherited && ["ai takeover","ai shopping assistant","shopify integration","data tab","bot code export"].includes(name.toLowerCase()));
+    const maxCatalog = Number(plan.limits?.catalogProductsPerBlock || 3);
+    for (const node of nodes || []) {
+      if (node.type === "ai_takeover" && !has("AI Takeover")) return "AI Takeover requires a paid plan.";
+      if (node.type === "ai_shopping_assistant" && !has("AI Shopping Assistant")) return "AI Shopping Assistant requires a paid plan.";
+      if (String(node.type || "").startsWith("shopify_") && !has("Shopify integration")) return "Shopify integration requires a paid plan.";
+      if (node.type === "store_catalog" && Array.isArray(node.config?.products) && node.config.products.length > maxCatalog)
+        return "Your plan allows up to " + maxCatalog + " products per Store Catalog block.";
+    }
+    return null;
+  };
 
   server.tool("list_bots", "List bots owned by the authenticated FlowBot account.", {}, async () => {
     try {
@@ -211,6 +236,12 @@ function buildServer(userId) {
     edges: z.array(z.record(z.any())).max(1200),
   }, async ({ name, nodes, edges }) => {
     try {
+      const plan = await getPlan();
+      const botCount = await store.pool.query("SELECT COUNT(*)::int AS count FROM flows WHERE user_id=$1", [userId]);
+      const maxBots = Number(plan.limits?.bots ?? 1);
+      if (maxBots !== -1 && Number(botCount.rows[0]?.count || 0) >= maxBots) return fail("Your plan allows " + maxBots + " bots. Upgrade to create more.");
+      const entitlementError = checkEntitlements(nodes, plan);
+      if (entitlementError) return fail(entitlementError);
       const error = validateFlow(nodes, edges);
       if (error) return fail(error);
       // Repair missing AI-generated links before assigning canvas coordinates.
@@ -233,6 +264,9 @@ function buildServer(userId) {
       if ((nodes && !edges) || (!nodes && edges)) return fail("Provide both nodes and edges when replacing the flowchart.");
       const nextNodes = nodes || current.nodes;
       let nextEdges = edges || current.edges;
+      const plan = await getPlan();
+      const entitlementError = checkEntitlements(nextNodes, plan);
+      if (entitlementError) return fail(entitlementError);
       const error = validateFlow(nextNodes, nextEdges);
       if (error) return fail(error);
       // Repair missing links, then re-layout so MCP edits use the canvas properly.
