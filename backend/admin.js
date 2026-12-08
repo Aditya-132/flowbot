@@ -278,4 +278,4 @@ router.get("/audit", asyncRoute(async (_req, res) => {
   res.json({ events: rows });
 }));
 
-module.exports = { router, isOwnerEmail, configuredOwnerEmails };
+module.exports = { router, isOwnerEmail, configuredOwnerEmails, requireOwner };
