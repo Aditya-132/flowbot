@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api.js";
 
 const inputStyle = { width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 9px", fontSize: 12, color: "#0f172a", background: "#fff" };
@@ -12,6 +12,30 @@ function Field({ label, children }) {
 
 export default function MiniStoreEditors({ type, config, onChange }) {
   const [uploading, setUploading] = useState({});
+  const [catalogLimit, setCatalogLimit] = useState(3);
+  const [planName, setPlanName] = useState("Free");
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.billingPlans(), api.currentSubscription()])
+      .then(([planResult, currentResult]) => {
+        if (!active) return;
+        const plans = planResult.plans || [];
+        const subscription = currentResult.subscription;
+        const currentPlan = plans.find((plan) => plan.id === subscription?.plan_id)
+          || plans.find((plan) => Number(plan.monthly_price) === 0)
+          || plans.find((plan) => plan.id === "free");
+        const limit = Number(currentPlan?.limits?.catalogProductsPerBlock);
+        setCatalogLimit(Number.isFinite(limit) && limit > 0 ? limit : 3);
+        setPlanName(currentPlan?.name || "Free");
+      })
+      .catch(() => {
+        if (active) {
+          setCatalogLimit(3);
+          setPlanName("Free");
+        }
+      });
+    return () => { active = false; };
+  }, []);
   const products = Array.isArray(config.products) ? config.products : [];
   const updateProduct = (index, patch) => {
     const next = products.map((product, i) => i === index ? { ...product, ...patch } : product);
@@ -66,9 +90,22 @@ export default function MiniStoreEditors({ type, config, onChange }) {
         </div>}
       </Field>
     </div>)}
-    <button type="button" disabled={products.length >= 100} style={{ width: "100%", padding: 9, border: "1px dashed #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 700, cursor: products.length >= 100 ? "not-allowed" : "pointer" }}
-      onClick={() => onChange({ products: [...products, { name: "", price: 0, specifications: "", description: "", image: "" }] })}>+ Add product ({products.length}/100)</button>
-    {products.length >= 100 && <p style={{ fontSize: 11, color: "#b45309", lineHeight: 1.45 }}>Maximum limit reached for your plan.</p>}
-    <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Starter supports up to 20 products in each Store Catalog block; Free supports 3. Add more Store Catalog blocks for other categories; all products go into the same customer cart. Upload images directly—no Cloudinary account details needed here.</p>
+    {products.length < catalogLimit ? (
+      <button type="button" style={{ width: "100%", padding: 9, border: "1px dashed #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 700, cursor: "pointer" }}
+        onClick={() => onChange({ products: [...products, { name: "", price: 0, specifications: "", description: "", image: "" }] })}>+ Add product ({products.length}/{catalogLimit})</button>
+    ) : (
+      <div role="alert" style={{ marginTop: 8, padding: 12, border: "1px solid #fbbf24", borderRadius: 8, background: "#fffbeb", color: "#92400e" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.5 }}>
+          To add more than {catalogLimit} products, please upgrade your plan.
+        </div>
+        <div style={{ fontSize: 11, marginTop: 3, lineHeight: 1.45 }}>
+          Your {planName} plan supports {catalogLimit} products per Store Catalog block.
+        </div>
+        <button type="button" onClick={() => window.location.assign("/billing")} style={{ marginTop: 9, padding: "8px 12px", border: 0, borderRadius: 7, background: "#b45309", color: "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+          Please upgrade for more usage
+        </button>
+      </div>
+    )}
+    <p style={{ fontSize: 10, color: "#64748b", lineHeight: 1.45 }}>Your {planName} plan allows {catalogLimit} products per Store Catalog block. Add more Store Catalog blocks for other categories; all products go into the same customer cart. Upload images directly—no Cloudinary account details needed here.</p>
   </>;
 }
