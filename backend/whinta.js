@@ -80,7 +80,9 @@ function extractIncoming(body) {
       (typeof msg.text === "string" ? msg.text : "") ||
       digText(msg) || "";
     const name = value.contacts?.find((c) => c.wa_id === from)?.profile?.name ?? value.contacts?.[0]?.profile?.name;
-    if (from) return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text), name };
+    const audio = msg.audio || msg.voice || null;
+    if (from && audio) return { from: String(from).replace(/^whatsapp:/i, ""), text: "", name, type: "audio", audioId: audio.id || "", audioUrl: audio.url || audio.link || audio.download_url || "", mimeType: audio.mime_type || "audio/ogg" };
+    if (from) return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text), name, type: "text" };
   }
 
   // generic fallback for other/simpler shapes
@@ -94,7 +96,10 @@ function extractIncoming(body) {
   if (!from) from = digPhone(b.data?.contact) || digPhone(b.contact);
 
   if (!from) return null;
-  return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text || "") };
+  const message = b.message || b.data?.message || b.data?.data?.message || {};
+  const audio = message.audio || message.voice || b.audio || b.data?.audio;
+  if (audio) return { from: String(from).replace(/^whatsapp:/i, ""), text: "", type: "audio", audioId: audio.id || "", audioUrl: audio.url || audio.link || audio.download_url || "", mimeType: audio.mime_type || "audio/ogg" };
+  return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text || ""), type: "text" };
 }
 
 // FlowBot renders a menu as "<prompt>\n\n1. A\n2. B\n\nReply with a number."
