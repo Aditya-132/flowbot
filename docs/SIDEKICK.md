@@ -1,42 +1,79 @@
-# FlowBot Sidekick integration
+# FlowBot Sidekick — integration, usage and knowledge guide
 
-The FlowBot application owns the Sidekick launcher and chat panel. The Sidekick Worker remains a separate Cloudflare service.
+FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gateway. The independent Sidekick agent runs as a Cloudflare Worker in the `Aditya-132/FlowBot_Sidekick` repository. The agent uses the authenticated user's delegated FlowBot MCP access; it is not a shared admin agent.
 
-## Vercel environment variables
+## What Sidekick can do
 
-Add these variables to the FlowBot Vercel project for Production (and Preview if you want to test previews):
+- Explain FlowBot blocks, settings, supported providers, integrations and documentation in the user's language.
+- Help plan and troubleshoot a workflow using live FlowBot schemas and documentation.
+- Create a new bot as an inactive draft, validate its graph and safely simulate it.
+- Inspect an existing bot and propose changes. Existing-bot edits require explicit user confirmation before `update_bot`.
+- Discover the tools currently exposed by the FlowBot MCP server at request time. It must not assume a stale hard-coded tool list.
+- Search the indexed FlowBot repository docs and source as a secondary knowledge source; live MCP schemas and docs take precedence for current product behavior.
 
-- `SIDEKICK_WORKER_URL`: the base URL of the deployed Cloudflare Worker, without a path. Example format: `https://<worker>.<account-subdomain>.workers.dev`.
-- `SIDECAR_SERVICE_SECRET`: the exact same secret configured on the Cloudflare Worker with `wrangler secret put SIDECAR_SERVICE_SECRET`.
+## How a request works
 
-Do not put either value in frontend environment variables. The secret must only exist in the Vercel server environment and Cloudflare Worker secrets.
+1. The browser sends the chat message to same-origin `POST /api/sidekick/chat` with the normal FlowBot session.
+2. The FlowBot Vercel backend authenticates the user, creates a temporary user-scoped MCP credential and signs a short-lived assertion.
+3. The backend forwards the request to the Sidekick Worker. The browser never receives the service secret, assertion or MCP token.
+4. The Worker verifies the assertion, discovers live MCP tools and calls FlowBot using the delegated user's access.
+5. For product-specific requests, Sidekick first reads live FlowBot knowledge, block schemas and relevant documentation; it then performs allowed bot actions.
+6. The Worker returns a readable answer. Internal tool-call syntax and credentials must never be shown to the user.
 
-## Request flow
+## User guide
 
-1. The browser sends chat messages to the same-origin `POST /api/sidekick/chat` endpoint with the existing FlowBot session bearer token.
-2. The Vercel backend validates the FlowBot session.
-3. It creates a random, user-scoped MCP token, stores only its SHA-256 hash, and signs a 60-second Sidekick assertion.
-4. The backend calls the Worker at `/v1/chat`. The Worker uses the temporary MCP token to access only that FlowBot user's bots and tools.
-5. The Vercel backend revokes the temporary MCP token after the request completes, including error and timeout paths.
+- Open FlowBot and select **Ask Sidekick** from the launcher.
+- Ask in natural language, including Hindi or Hinglish. For example: “Mere grocery store ke liye WhatsApp bot bana, catalog aur cart ke saath.”
+- Give the business details that affect the workflow, such as product categories, customer questions and checkout steps.
+- Sidekick should create an inactive draft, validate it and simulate key paths. Review the draft in the builder.
+- Configure provider credentials and integrations only in their secure FlowBot settings.
+- Connect the WhatsApp provider, test with your own test number, then activate/publish manually in FlowBot.
+- For an existing bot, describe the requested change. Sidekick should inspect it, explain the proposed edit and wait for your confirmation before saving.
 
-The browser never receives the Sidekick service secret, signed assertion, or MCP token.
+## Current feature knowledge
+
+- The canonical block catalog is `backend/block-catalog.js`; MCP returns it dynamically through `get_flowbot_knowledge`, `get_block_reference`, `list_blocks`, `search_blocks` and `get_block_details`.
+- The full user-facing docs are defined in `backend/docs.js` and served through `search_flowbot_docs` and `get_flowbot_doc`.
+- Mini Store uses `store_catalog` + `cart`; each Store Catalog block has a maximum of 3 products and one image per product. Multiple catalog blocks share the same cart.
+- AI Shopping Assistant uses FlowBot-managed Groq, reads configured catalog products and adds selected items to the shared cart. It does not check live inventory or invent product details. Follow the current live integration reference for recommendation limits.
+- Order & Billing supports up to 100 items per list and distinguishes customer-facing `priceShown` from billing `priceUsed`.
+- Shopify is a separate OAuth-connected Admin API integration. Simulator supports cached List/Search Products only; other Shopify actions are blocked in simulation. Shopify sync does not populate the native Mini Store.
+- AI Takeover is optional AI-controlled flow navigation. Its live schema defines settings; sensitive actions are disabled by default.
+- FlowBot currently supports WhatsApp providers Meta Cloud API, Twilio, Green API, Whapi.cloud and Whinta. Instagram automation is not currently available as a FlowBot channel/MCP integration.
+
+## Safety and permissions
+
+Sidekick may explain FlowBot, create inactive drafts, validate graphs and run safe simulations. It must not activate a bot, send live WhatsApp messages, run live Shopify writes, change provider credentials or reveal secrets. Existing bot edits require explicit user confirmation. Keep all workflow operations behind FlowBot's per-user MCP authorization and ownership checks.
+
+## Vercel environment
+
+Set these variables in the FlowBot Vercel project (server-side only, Production and Preview as needed):
+
+- `SIDEKICK_WORKER_URL`: deployed Cloudflare Worker base URL, without a path.
+- `SIDECAR_SERVICE_SECRET`: the same high-entropy secret configured in Cloudflare Worker using `wrangler secret put SIDECAR_SERVICE_SECRET`.
+
+Never expose either value in frontend variables or source control.
 
 ## Deploy and verify
 
-1. Deploy the FlowBot branch to a Vercel preview.
-2. Set `SIDEKICK_WORKER_URL` and `SIDECAR_SERVICE_SECRET` in that Vercel project.
-3. Sign in to FlowBot and open the **Ask Sidekick** launcher in the bottom-right corner.
-4. Ask a documentation question, then ask it to explain a block.
-5. Confirm that the chat responds and that no secrets appear in browser network responses.
+1. Deploy the FlowBot application with the authenticated Sidekick gateway.
+2. Configure `SIDEKICK_WORKER_URL` and `SIDECAR_SERVICE_SECRET` in Vercel.
+3. In the Sidekick Worker, configure `SIDECAR_SERVICE_SECRET` and `GITHUB_WEBHOOK_SECRET`.
+4. Configure the FlowBot repository's push webhook to `POST https://<worker-domain>/webhooks/github`, with the matching webhook secret and push events for `main`.
+5. Deploy the Worker and verify `GET /health` reports the latest indexed FlowBot commit.
+6. Sign in, open Ask Sidekick, ask a documentation question, then ask it to explain a current block.
+7. Ask it to create a draft bot; confirm validation/simulation and verify no live bot is activated.
+8. Confirm browser network responses never contain MCP tokens, signed assertions or service secrets.
 
-The first integration version sends the current page path and bounded chat history. Flow selection and selected-block context can be added as a follow-up without changing the security boundary.
+## Keep knowledge current
 
-## Safety boundary
+When a feature changes:
+1. Update the canonical block entry and output-port behavior in `backend/block-catalog.js`.
+2. Update the actual user guide and detailed behavior in `backend/docs.js`; update `MCP.md` and `llms.txt` for AI clients.
+3. Update integration rules in `backend/plugins/mcp/knowledge.js` if the feature has special setup, simulation or safety constraints.
+4. Add/update engine and MCP tests.
+5. Merge the FlowBot change to `main`. Sidekick's GitHub webhook indexes the new commit and refreshes docs/source in D1.
+6. Confirm `/health` and authenticated `/v1/knowledge/status` show the expected commit and indexed file count.
+7. Sidekick should use live MCP schemas and docs first; D1 indexed source is supporting context, not a substitute for live account data.
 
-Sidekick may explain FlowBot, create inactive bot drafts, validate graphs and run safe simulations. It must not activate a bot, send live WhatsApp messages, alter provider credentials, or expose secrets. Keep all workflow operations behind the Sidekick agent's server-side per-user MCP authorization.
-
-## Block documentation and help community
-
-The user-facing block guide is served at `/docs/block-functionality`. It is generated from `backend/block-catalog.js`, so the guide stays aligned with the canonical list of built-in block types, configuration fields and output rules. When block behavior changes, update the catalog description and the relevant detailed documentation together, then deploy the FlowBot app and allow the Sidekick knowledge index to refresh from the updated docs.
-
-Every documentation page includes the FlowBot WhatsApp help community link: https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8. The docs invite users to share their issue and aim for resolution within one day; do not represent this as a guaranteed SLA.
+The knowledge index is not a live database of customer bots, credentials, orders or conversations. It stores public product documentation/source only. Account-specific information must be retrieved through the authenticated MCP tools.

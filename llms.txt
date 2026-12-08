@@ -21,7 +21,7 @@ Documentation: https://flochatbot.com/docs
 ## Commerce capabilities
 
 ### AI Shopping Assistant
-The AI Shopping Assistant is a visual builder block powered by FlowBot-managed Groq. It searches products configured in Store Catalog blocks, recommends all relevant matches using natural-language intent and budget, and adds selected products to the same session cart used by the Cart block. It never invents products or prices. Configure only greeting and business instructions; provider credentials and model are managed by FlowBot.
+The AI Shopping Assistant is a visual builder block powered by FlowBot-managed Groq. It searches products configured across all Store Catalog blocks and recommends all relevant matches using natural-language intent and budget, without a global three-product cap. Each Store Catalog block still supports at most 3 configured products. Product cards render image (if available) → name/price → description → specifications → individual Add to Cart action, one product at a time. Selected items enter the shared session cart; Find more products remains available and Finish shopping routes directly to Cart. It never invents products or prices. Configure only greeting and business instructions; provider credentials and model are managed by FlowBot.
 
 ### Native WhatsApp Mini Store
 
@@ -65,6 +65,15 @@ Important Shopify boundaries:
 - Shopify webhook-triggered workflows execute server-side; they do not automatically send outbound WhatsApp messages to customers.
 - The Shopify integration and native WhatsApp Mini Store are separate capabilities.
 
+## FlowBot Sidekick
+
+- In-app assistant: open **Ask Sidekick** in FlowBot.
+- Sidekick answers FlowBot questions in the user's language, discovers current MCP tools, reads live block schemas/docs, creates inactive drafts, validates workflows and runs safe simulations.
+- Existing-bot edits require explicit user confirmation. Sidekick cannot activate bots, send live WhatsApp messages, change credentials or reveal secrets.
+- User guide: https://flochatbot.com/docs/sidekick
+- Developer integration and knowledge sync: https://github.com/Aditya-132/flowbot/blob/main/docs/SIDEKICK.md
+- Sidekick service repository: https://github.com/Aditya-132/FlowBot_Sidekick
+
 ## Key pages
 
 - Home: https://flochatbot.com/
@@ -76,6 +85,7 @@ Important Shopify boundaries:
 - Block reference: https://flochatbot.com/docs/blocks
 - Block functionality: https://flochatbot.com/docs/block-functionality
 - Claude MCP guide: https://flochatbot.com/docs/mcp
+- FlowBot Sidekick guide: https://flochatbot.com/docs/sidekick
 - Getting started: https://flochatbot.com/docs/getting-started
 - Going live: https://flochatbot.com/docs/go-live
 - Payments: https://flochatbot.com/docs/payments

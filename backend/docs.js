@@ -56,7 +56,7 @@ function renderBlockGuide() {
     send_email: "Sends the configured email using SMTP or the configured email endpoint, then follows success or error output. Keep credentials in the server/provider settings, not in public bot text.",
     http_request: "Makes the configured HTTP request, interpolates session variables in supported request fields, optionally extracts a JSON value by dot path, saves the response and follows success or error output.",
     ai_reply: "Calls the selected AI provider using the API key supplied by the bot owner, configured model and context. This is optional BYOK AI; ordinary flow execution does not use AI unless this block is present.",
-    ai_shopping_assistant: "Uses FlowBot-managed Groq AI to understand a shopper's request, recommend all relevant matching products from every Store Catalog block in the flow, and add selected products to the shared Mini Store cart. Product names, prices and details come only from configured catalog entries; the customer can find more products or finish shopping directly at the Cart block.",
+    ai_shopping_assistant: "Uses FlowBot-managed Groq AI to understand a shopper's request, recommend all relevant matching products from every Store Catalog block in the flow without a global three-product cap, and add selected products to the shared Mini Store cart. Each product is rendered as image (if available), name/price, description, specifications and its own Add to Cart action before the next product. Product names, prices and details come only from configured catalog entries; Find more products remains available and Finish shopping routes directly to the Cart block.",
     payment_gateway: "Creates a payment link using the bot owner's connected Razorpay or Stripe settings, waits for the gateway webhook and routes paid or failed. Gateway secrets stay in Payment settings, not in the block configuration.",
     order_billing: "Shows product categories with each product’s customer-facing Price shown, collects selections and quantities using Price used for bill calculations, returns to category selection when customers choose Add items, and generates one combined itemised bill. Repeated selections of the same product increase its quantity.",
     payment_link: "Sends the configured static payment/checkout URL. It does not verify payment; use Payment Gateway when you need paid/failed webhook branches.",
@@ -933,7 +933,7 @@ const DOCS = [
 <h2>4. Shopify and Mini Store behavior</h2>
 <p>Claude can call <code>list_shopify_stores</code> to see the connected store domains and product-cache readiness. If the cache is empty, sync products in FlowBot Integrations. It can then call <code>search_shopify_products</code> to inspect product and variant details.</p>
 <p>In Simulator, Shopify List Products and Search Products read the last synced cache and return structured WhatsApp-style product-card data. All other Shopify actions are blocked in MCP simulation. Product creation/update, order note updates, order tagging and draft-order creation are live writes when used by an activated flow; never use these actions as tests.</p>
-<p>The native WhatsApp Mini Store is separate from Shopify Admin sync. Each Store Catalog block supports up to three products, and multiple Store Catalog blocks share one customer cart. Shopify products are not automatically mirrored into the native Mini Store.</p>
+<p>The native WhatsApp Mini Store is separate from Shopify Admin sync. Each Store Catalog block supports up to three products and one image per product; multiple Store Catalog blocks share one customer cart. Shopify products are not automatically mirrored into the native Mini Store.</p>\n<p>The <code>ai_shopping_assistant</code> block uses FlowBot-managed Groq to understand a shopper request, recommend products grounded in configured Store Catalog entries and add selected items to the same cart. It does not check live inventory or invent product details. The <code>ai_takeover</code> block is optional AI-controlled workflow navigation; read its live schema and keep sensitive actions disabled by default. Use <code>get_integration_reference</code> with <code>ai_shopping_assistant</code> or <code>ai_takeover</code> for current setup and limits.</p>
 
 <h2>5. MCP tool names</h2>
 <div class="tablewrap"><table>
@@ -955,6 +955,75 @@ const DOCS = [
 <li>Revoke Claude OAuth grants from FlowBot Integrations. Legacy MCP tokens can be revoked separately.</li>
 </ul>
 <p>For the full endpoint reference and legacy token details, see <a href="https://github.com/Aditya-132/flowbot/blob/main/MCP.md">MCP.md in the repository</a>.</p>
+`,
+  },
+
+  {
+    slug: "sidekick",
+    navLabel: "AI Sidekick",
+    title: "FlowBot Sidekick — AI Guide & Workflow Builder",
+    desc: "How to use FlowBot Sidekick to understand FlowBot, create bot drafts, validate workflows, simulate conversations and safely edit existing bots.",
+    h1: "FlowBot Sidekick — your AI guide and workflow assistant",
+    body: `
+<p class="lead">FlowBot Sidekick is an AI assistant inside FlowBot. Ask questions in natural language, including Hindi or Hinglish. It can explain features, help plan workflows, create inactive bot drafts, validate graphs and simulate customer journeys using your account's current FlowBot tools.</p>
+<h2>1. Open Sidekick</h2>
+<ol class="steps">
+<li>Sign in to FlowBot and open the builder or a page where the Sidekick launcher is available.</li>
+<li>Click <strong>Ask Sidekick</strong> in the chat launcher.</li>
+<li>Ask a question or describe the business workflow you want to build. Example: <em>“Build a grocery store WhatsApp bot with categories, product catalog, shared cart and payment.”</em></li>
+<li>Share only the business details needed for the flow. Never paste provider passwords, API keys, access tokens or payment secrets into chat.</li>
+</ol>
+<h2>2. What Sidekick can do</h2>
+<ul>
+<li><strong>Explain FlowBot:</strong> answer questions about blocks, settings, providers, integrations and setup steps.</li>
+<li><strong>Build new bots:</strong> create a complete workflow as an inactive draft in your account.</li>
+<li><strong>Validate workflows:</strong> check block types, config, connections, output ports, reachability and missing branches.</li>
+<li><strong>Simulate:</strong> test the initial message, menu choices, fallbacks and supported integration preview paths without sending live WhatsApp messages.</li>
+<li><strong>Help edit existing bots:</strong> inspect the current flow, explain a proposed change and wait for your confirmation before saving.</li>
+<li><strong>Use current product knowledge:</strong> discover the live MCP tool catalog, exact block schemas and documentation rather than relying only on old model knowledge.</li>
+</ul>
+<h2>3. How it works</h2>
+<ol class="steps">
+<li>The chat panel sends your message to FlowBot's authenticated backend.</li>
+<li>FlowBot verifies your signed-in session and delegates temporary, account-scoped MCP access to Sidekick.</li>
+<li>The Sidekick Worker discovers the tools currently exposed by FlowBot MCP for your account.</li>
+<li>For FlowBot-specific questions it reads live knowledge, block references, integration rules and relevant documentation.</li>
+<li>For a build request it constructs a graph, validates it, saves an inactive draft and runs safe simulations where possible.</li>
+<li>It returns a readable explanation. Internal tool calls and credentials are not shown in chat.</li>
+</ol>
+<p>Sidekick's indexed documentation is supplementary. Live MCP schemas and docs are authoritative for current features; account-specific bots and connected store data are retrieved through your authenticated MCP access.</p>
+<h2>4. Recommended workflow</h2>
+<ol class="steps">
+<li>Describe the business, audience and desired customer journey.</li>
+<li>Ask Sidekick to create the bot. It should use current block schemas and integration references.</li>
+<li>Review the draft in the FlowBot builder. Ask Sidekick to explain any block or connection you do not understand.</li>
+<li>Ask it to validate and simulate important paths. Check errors and warnings before proceeding.</li>
+<li>Configure required provider credentials in FlowBot's secure settings, not in chat.</li>
+<li>Connect your WhatsApp provider and test using a test number/environment.</li>
+<li>Activate or publish the bot manually in FlowBot after reviewing it.</li>
+</ol>
+<h2>5. Editing an existing bot</h2>
+<p>Ask Sidekick for a specific change, such as adding a delivery-address step after Cart. It should inspect the existing bot first, preserve unrelated blocks and connections, show the proposed change and wait for your explicit confirmation before saving the edit.</p>
+<h2>6. Example: Mini Store and AI Shopping Assistant</h2>
+<p>For a product-selling bot, configure one or more <code>store_catalog</code> blocks and connect them to the shared <code>cart</code>. Each catalog block can hold up to 3 products, but you can add more catalog blocks for more categories. The <code>ai_shopping_assistant</code> block searches the configured catalogs without a global three-product recommendation cap. It shows each product in order: image (if available), name and price, description, specifications, then that product's own Add to Cart action. The next product follows after the current card. Customers can Find more products or Finish shopping; Finish shopping routes directly to Cart.</p>
+<p>The assistant uses FlowBot-managed Groq and does not need the merchant to enter an AI key or model. It uses only configured catalog details and does not check live stock. After Cart, connect address/order steps and a Payment Gateway or Payment Link. For Shopify, use the separate Shopify Admin integration; Shopify products do not automatically populate the native Mini Store.</p>
+<p><code>ai_takeover</code> is a separate optional AI-controlled navigation feature. Use the current live block reference for its exact settings and keep sensitive actions disabled by default.</p>
+<h2>7. Safety and limitations</h2>
+<ul>
+<li>Sidekick can create inactive drafts; it cannot activate a bot or send real WhatsApp messages.</li>
+<li>It must not modify provider credentials, expose secrets or run live Shopify write actions.</li>
+<li>Shopify simulation supports cached List/Search Products only; other Shopify actions are blocked during simulation.</li>
+<li>Native WhatsApp Mini Store and Shopify Admin sync are separate. Store Catalog products are not automatically imported from Shopify.</li>
+<li>Available channels and integrations are defined by the current live FlowBot catalog. Do not assume Instagram automation is supported unless it appears in the live catalog.</li>
+<li>Simulation does not prove that a provider webhook, live payment or real-world integration is configured correctly. Complete provider activation and live testing separately.</li>
+</ul>
+<h2>8. Troubleshooting</h2>
+<ul>
+<li><strong>Sidekick says MCP is unavailable:</strong> retry. If it continues, the FlowBot backend needs its Sidekick Worker URL and matching service secret configured server-side.</li>
+<li><strong>It cannot find a block:</strong> ask it to refresh the current block reference. It must use the live catalog, not invent a block name.</li>
+<li><strong>It creates a draft but does not activate:</strong> this is intentional. Review the draft, configure integrations and activate manually.</li>
+<li><strong>Documentation seems outdated:</strong> live MCP docs take precedence. The repository knowledge index refreshes after FlowBot changes merge to main and the GitHub webhook sync succeeds.</li>
+</ul>
 `,
   },
 
