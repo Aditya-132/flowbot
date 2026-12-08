@@ -6,6 +6,8 @@ test("activeNode resolves normal and auto-collect engine states", () => {
   const flow = { nodes: [{ id: "menu-1", type: "menu" }, { id: "collect-1", type: "collect" }] };
   assert.equal(activeNode(flow, "menu-1").id, "menu-1");
   assert.equal(activeNode(flow, "ask|collect-1|size").id, "collect-1");
+  assert.equal(activeNode(flow, "order|collect-1|select").id, "collect-1");
+  assert.equal(activeNode(flow, "ai_shop|menu-1|chat").id, "menu-1");
   assert.equal(activeNode(flow, null), null);
 });
 
