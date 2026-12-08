@@ -36,6 +36,22 @@ const intParam = (value, fallback, max) => {
   return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : fallback;
 };
 
+
+// Safe server-side list controls. Column names are selected only from per-endpoint
+// allowlists; values remain parameterized. Every list has a stable tie-breaker.
+function listOptions(req, allowed, fallback = "created_at") {
+  const limit = Math.max(1, Math.min(100, intParam(req.query.limit, 25, 100) || 25));
+  const offset = intParam(req.query.offset, 0, 10000000);
+  const sortBy = allowed.includes(String(req.query.sortBy || "")) ? String(req.query.sortBy) : fallback;
+  const sortDir = String(req.query.sortDir || "desc").toLowerCase() === "asc" ? "ASC" : "DESC";
+  return { limit, offset, sortBy, sortDir };
+}
+function pageMeta(options, total) {
+  return { total: Number(total || 0), limit: options.limit, offset: options.offset,
+    sortBy: options.sortBy, sortDir: options.sortDir.toLowerCase(),
+    hasMore: options.offset + options.limit < Number(total || 0) };
+}
+
 router.get("/me", (req, res) => res.json({
   admin: { id: req.user.id, email: req.user.email, name: req.user.name }, role: "owner",
 }));
@@ -65,33 +81,24 @@ router.get("/overview", asyncRoute(async (_req, res) => {
 }));
 
 router.get("/users", asyncRoute(async (req, res) => {
-  const limit = intParam(req.query.limit, 25, 100) || 25;
-  const offset = intParam(req.query.offset, 0, 1000000);
+  const o = listOptions(req, ["created_at","email","name","status"], "created_at");
   const search = "%" + String(req.query.q || "").trim().slice(0, 120) + "%";
-  const { rows } = await store.pool.query(`
-    SELECT u.id, u.email, u.name, u.phone, u.country_code, u.status, u.created_at,
-           COUNT(DISTINCT f.id)::int AS bot_count,
-           COALESCE(au.request_count, 0)::int AS ai_requests_today,
-           COALESCE(p.name, 'Free') AS plan_name,
-           COALESCE(s.status, 'none') AS subscription_status
-      FROM users u
-      LEFT JOIN flows f ON f.user_id = u.id
-      LEFT JOIN ai_usage_daily au ON au.user_id = u.id AND au.usage_date >= current_date
-      LEFT JOIN LATERAL (
-        SELECT plan_id, status FROM subscriptions
-         WHERE user_id = u.id AND status = 'active' AND ends_at > now()
-         ORDER BY created_at DESC LIMIT 1
-      ) s ON true
-      LEFT JOIN plans p ON p.id = s.plan_id
-     WHERE ($1 = '%%' OR u.email ILIKE $1 OR u.name ILIKE $1 OR u.phone ILIKE $1)
-     GROUP BY u.id, au.request_count, p.name, s.status
-     ORDER BY u.created_at DESC LIMIT $2 OFFSET $3
-  `, [search, limit, offset]);
-  const count = await store.pool.query(
-    "SELECT COUNT(*)::int AS total FROM users WHERE ($1 = '%%' OR email ILIKE $1 OR name ILIKE $1 OR phone ILIKE $1)",
-    [search]
-  );
-  res.json({ users: rows, total: count.rows[0].total, limit, offset });
+  const where = "($1 = '%%' OR u.email ILIKE $1 OR u.name ILIKE $1 OR u.phone ILIKE $1)";
+  const [result, count] = await Promise.all([
+    store.pool.query(`
+      SELECT u.id, u.email, u.name, u.phone, u.country_code, u.status, u.created_at,
+             COUNT(DISTINCT f.id)::int AS bot_count, COALESCE(au.request_count, 0)::int AS ai_requests_today,
+             COALESCE(p.name, 'Free') AS plan_name, COALESCE(s.status, 'none') AS subscription_status
+        FROM users u LEFT JOIN flows f ON f.user_id=u.id
+        LEFT JOIN ai_usage_daily au ON au.user_id=u.id AND au.usage_date>=current_date
+        LEFT JOIN LATERAL (SELECT plan_id,status FROM subscriptions WHERE user_id=u.id AND status='active' AND ends_at>now() ORDER BY created_at DESC LIMIT 1) s ON true
+        LEFT JOIN plans p ON p.id=s.plan_id WHERE ${where}
+       GROUP BY u.id, au.request_count, p.name, s.status
+       ORDER BY u.${o.sortBy} ${o.sortDir} NULLS LAST, u.id ASC LIMIT $2 OFFSET $3
+    `, [search,o.limit,o.offset]),
+    store.pool.query(`SELECT COUNT(*)::int AS total FROM users u WHERE ${where}`,[search])
+  ]);
+  res.json({ users: result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
 router.get("/users/:id", asyncRoute(async (req, res) => {
@@ -129,9 +136,13 @@ router.post("/users/:id/status", asyncRoute(async (req, res) => {
   res.json({ user: rows[0] });
 }));
 
-router.get("/plans", asyncRoute(async (_req, res) => {
-  const { rows } = await store.pool.query("SELECT id, name, monthly_price, yearly_price, limits, features, active, updated_at FROM plans ORDER BY monthly_price ASC");
-  res.json({ plans: rows });
+router.get("/plans", asyncRoute(async (req, res) => {
+  const o = listOptions(req, ["updated_at","name","monthly_price","yearly_price"], "monthly_price");
+  const [result,count] = await Promise.all([
+    store.pool.query(`SELECT id,name,monthly_price,yearly_price,limits,features,active,updated_at FROM plans ORDER BY ${o.sortBy} ${o.sortDir} NULLS LAST,id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM plans")
+  ]);
+  res.json({ plans: result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
 router.put("/plans/:id", asyncRoute(async (req, res) => {
@@ -184,61 +195,56 @@ router.post("/users/:id/plan", asyncRoute(async (req, res) => {
   res.status(201).json({ subscription });
 }));
 
-router.get("/subscriptions", asyncRoute(async (_req, res) => {
-  const { rows } = await store.pool.query(`
-    SELECT s.id, s.user_id, u.email, u.name AS user_name, s.plan_id, p.name AS plan_name,
-           s.status, s.billing_cycle, s.starts_at, s.ends_at, s.created_at
+router.get("/subscriptions", asyncRoute(async (req, res) => {
+  const o = listOptions(req, ["created_at","starts_at","ends_at","status","billing_cycle","plan_name","email"], "created_at");
+  const [result,count] = await Promise.all([
+    store.pool.query(`SELECT s.id,s.user_id,u.email,u.name AS user_name,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,s.created_at,s.updated_at
       FROM subscriptions s JOIN users u ON u.id=s.user_id JOIN plans p ON p.id=s.plan_id
-     ORDER BY s.created_at DESC LIMIT 200
-  `);
-  res.json({ subscriptions: rows });
-}));
-
-router.get("/payments", asyncRoute(async (_req, res) => {
-  const { rows } = await store.pool.query(`
-    SELECT p.id, p.bot_id, f.name AS bot_name, u.email AS owner_email, p.provider, p.amount,
-           p.currency, p.status, p.is_test, p.created_at, p.paid_at
-      FROM payments p LEFT JOIN flows f ON f.id=p.bot_id
-      LEFT JOIN users u ON u.id=f.user_id
-     ORDER BY p.created_at DESC LIMIT 200
-  `);
-  res.json({ payments: rows });
-}));
-
-router.get("/usage", asyncRoute(async (_req, res) => {
-  const [ai, automation, daily] = await Promise.all([
-    store.pool.query(`
-      SELECT u.id AS user_id, u.email, u.name, a.usage_date, a.request_count
-        FROM ai_usage_daily a JOIN users u ON u.id=a.user_id
-       ORDER BY a.usage_date DESC, a.request_count DESC LIMIT 100
-    `),
-    store.pool.query(`
-      SELECT u.id AS user_id, u.email, COUNT(e.id)::int AS executions,
-             COUNT(DISTINCT e.session_key)::int AS conversations
-        FROM users u LEFT JOIN flows f ON f.user_id=u.id
-        LEFT JOIN bot_events e ON e.bot_id=f.id AND e.ts >= now()-interval '30 days'
-       GROUP BY u.id ORDER BY executions DESC LIMIT 100
-    `),
-    store.pool.query(`
-      SELECT to_char(date_trunc('day', ts), 'YYYY-MM-DD') AS day, COUNT(*)::int AS executions
-        FROM bot_events WHERE ts >= now()-interval '14 days'
-       GROUP BY 1 ORDER BY 1
-    `),
+      ORDER BY ${({"created_at":"s.created_at","starts_at":"s.starts_at","ends_at":"s.ends_at","status":"s.status","billing_cycle":"s.billing_cycle","plan_name":"p.name","email":"u.email"})[o.sortBy]} ${o.sortDir} NULLS LAST,s.id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM subscriptions")
   ]);
-  res.json({ aiUsage: ai.rows, automationUsage: automation.rows, daily: daily.rows });
+  res.json({ subscriptions: result.rows, ...pageMeta(o,count.rows[0].total) });
+}));
+
+router.get("/payments", asyncRoute(async (req, res) => {
+  const o = listOptions(req, ["created_at","paid_at","amount","status","provider","currency"], "created_at");
+  const sort = ({created_at:"p.created_at",paid_at:"p.paid_at",amount:"p.amount",status:"p.status",provider:"p.provider",currency:"p.currency"})[o.sortBy];
+  const [result,count] = await Promise.all([
+    store.pool.query(`SELECT p.id,p.bot_id,f.name AS bot_name,u.email AS owner_email,p.provider,p.amount,p.currency,p.status,p.is_test,p.created_at,p.paid_at
+      FROM payments p LEFT JOIN flows f ON f.id=p.bot_id LEFT JOIN users u ON u.id=f.user_id
+      ORDER BY ${sort} ${o.sortDir} NULLS LAST,p.id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM payments")
+  ]);
+  res.json({ payments: result.rows, ...pageMeta(o,count.rows[0].total) });
+}));
+
+router.get("/usage", asyncRoute(async (req, res) => {
+  const ai = listOptions(req, ["usage_date","request_count","email","name"], "usage_date");
+  const auto = listOptions({query:{...req.query,sortBy:req.query.autoSortBy||"executions",sortDir:req.query.autoSortDir||"desc",limit:req.query.autoLimit||25,offset:req.query.autoOffset||0}}, ["executions","conversations","email","name"], "executions");
+  const aiSort = ({usage_date:"a.usage_date",request_count:"a.request_count",email:"u.email",name:"u.name"})[ai.sortBy];
+  const autoSort = ({executions:"executions",conversations:"conversations",email:"u.email",name:"u.name"})[auto.sortBy];
+  const [aiRows,aiCount,autoRows,autoCount,daily] = await Promise.all([
+    store.pool.query(`SELECT u.id AS user_id,u.email,u.name,a.usage_date,a.request_count FROM ai_usage_daily a JOIN users u ON u.id=a.user_id ORDER BY ${aiSort} ${ai.sortDir} NULLS LAST,u.id LIMIT $1 OFFSET $2`,[ai.limit,ai.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM ai_usage_daily"),
+    store.pool.query(`SELECT u.id AS user_id,u.email,u.name,COUNT(e.id)::int AS executions,COUNT(DISTINCT e.session_key)::int AS conversations FROM users u LEFT JOIN flows f ON f.user_id=u.id LEFT JOIN bot_events e ON e.bot_id=f.id AND e.ts>=now()-interval '30 days' GROUP BY u.id ORDER BY ${autoSort} ${auto.sortDir} NULLS LAST,u.id LIMIT $1 OFFSET $2`,[auto.limit,auto.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM users"),
+    store.pool.query("SELECT to_char(date_trunc('day',ts),'YYYY-MM-DD') AS day,COUNT(*)::int AS executions FROM bot_events WHERE ts>=now()-interval '14 days' GROUP BY 1 ORDER BY 1")
+  ]);
+  res.json({ aiUsage:aiRows.rows, aiPage:pageMeta(ai,aiCount.rows[0].total), automationUsage:autoRows.rows, automationPage:pageMeta(auto,autoCount.rows[0].total), daily:daily.rows });
 }));
 
 router.get("/bots", asyncRoute(async (req, res) => {
-  const search = "%" + String(req.query.q || "").trim().slice(0, 120) + "%";
-  const { rows } = await store.pool.query(`
-    SELECT f.id, f.name, f.active, f.provider, f.updated_at, u.email AS owner_email, u.name AS owner_name,
-           jsonb_array_length(f.nodes) AS blocks,
-           (SELECT COUNT(DISTINCT session_key)::int FROM bot_events WHERE bot_id=f.id) AS conversations
-      FROM flows f LEFT JOIN users u ON u.id=f.user_id
-     WHERE ($1='%%' OR f.name ILIKE $1 OR u.email ILIKE $1 OR f.id ILIKE $1)
-     ORDER BY f.updated_at DESC LIMIT 200
-  `, [search]);
-  res.json({ bots: rows });
+  const o = listOptions(req, ["updated_at","name","provider","active","owner_email","blocks","conversations"], "updated_at");
+  const search = "%" + String(req.query.q || "").trim().slice(0,120) + "%";
+  const sort = ({updated_at:"f.updated_at",name:"f.name",provider:"f.provider",active:"f.active",owner_email:"u.email",blocks:"jsonb_array_length(f.nodes)",conversations:"conversations"})[o.sortBy];
+  const [result,count] = await Promise.all([
+    store.pool.query(`SELECT f.id,f.name,f.active,f.provider,f.updated_at,u.email AS owner_email,u.name AS owner_name,jsonb_array_length(f.nodes) AS blocks,
+      (SELECT COUNT(DISTINCT session_key)::int FROM bot_events WHERE bot_id=f.id) AS conversations
+      FROM flows f LEFT JOIN users u ON u.id=f.user_id WHERE ($1='%%' OR f.name ILIKE $1 OR u.email ILIKE $1 OR f.id ILIKE $1)
+      ORDER BY ${sort} ${o.sortDir} NULLS LAST,f.id LIMIT $2 OFFSET $3`,[search,o.limit,o.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM flows f LEFT JOIN users u ON u.id=f.user_id WHERE ($1='%%' OR f.name ILIKE $1 OR u.email ILIKE $1 OR f.id ILIKE $1)",[search])
+  ]);
+  res.json({ bots:result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
 router.get("/integrations", asyncRoute(async (_req, res) => {
@@ -272,11 +278,13 @@ router.get("/system", asyncRoute(async (_req, res) => {
   });
 }));
 
-router.get("/audit", asyncRoute(async (_req, res) => {
-  const { rows } = await store.pool.query(
-    "SELECT id, actor_email, action, target_type, target_id, details, created_at FROM admin_audit_logs ORDER BY created_at DESC LIMIT 200"
-  );
-  res.json({ events: rows });
+router.get("/audit", asyncRoute(async (req, res) => {
+  const o = listOptions(req, ["created_at","actor_email","action","target_type","target_id"], "created_at");
+  const [result,count] = await Promise.all([
+    store.pool.query(`SELECT id,actor_email,action,target_type,target_id,details,created_at FROM admin_audit_logs ORDER BY ${o.sortBy} ${o.sortDir} NULLS LAST,id DESC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
+    store.pool.query("SELECT COUNT(*)::int AS total FROM admin_audit_logs")
+  ]);
+  res.json({ events:result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
 module.exports = { router, isOwnerEmail, configuredOwnerEmails, requireOwner };
