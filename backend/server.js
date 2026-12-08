@@ -888,9 +888,23 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   if (!f || !f.active || f.provider !== "twilio") return res.type("text/xml").send(twiml(["This bot is not active."]));
   const from = req.body.From || "unknown";
   const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
+  const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
   res.type("text/xml").send(twiml([]));
   (async () => {
-    const replies = await runBot(f, "twilio", from, incomingText, req.body.ProfileName);
+    let text = incomingText;
+    if (hasAudio) {
+      try {
+        text = await transcribeProviderAudio({
+          audioUrl: req.body.MediaUrl0,
+          mimeType: req.body.MediaContentType0 || "audio/ogg",
+        }, "twilio", f.twilio);
+      } catch (error) {
+        console.error("Twilio voice transcription failed:", error.message);
+        await twilioApi.sendText(f.twilio, from, "Sorry, I couldn't understand that voice note. Please try again or type your message.");
+        return;
+      }
+    }
+    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName);
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
