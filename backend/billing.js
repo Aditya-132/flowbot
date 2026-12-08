@@ -22,12 +22,10 @@ function isPreviewTestPlanEnabled() {
 }
 
 function isLiveOwnerTestPlanEnabled(user) {
-  // Production access is deliberately time-boxed and restricted to configured owner emails.
+  // Production access remains enabled for configured FlowBot owner emails until explicitly disabled.
   const owners = String(process.env.FLOWBOT_ADMIN_EMAILS || process.env.FLOWBOT_ADMIN_EMAIL || "")
     .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
-  const expiresAt = Date.parse(String(process.env.FLOWBOT_LIVE_TEST_PLAN_UNTIL || ""));
-  return Number.isFinite(expiresAt) && Date.now() < expiresAt &&
-    owners.includes(String(user?.email || "").trim().toLowerCase());
+  return owners.includes(String(user?.email || "").trim().toLowerCase());
 }
 
 function canUseTestPlan(req) {
