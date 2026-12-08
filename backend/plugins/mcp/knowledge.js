@@ -48,7 +48,7 @@ function getIntegrationCatalog() {
       workflowBlocks: ["store_catalog", "cart", "order_billing", "ai_shopping_assistant", "payment_gateway", "payment_link"],
       howItWorks: [
         "Store Catalog sends product cards configured in the builder; it does not query a live inventory system.",
-        "Catalog capacity is plan-based: Free supports 3 products per Store Catalog block; Starter and Scale support 20. Each product supports one image, and multiple catalog blocks share the same cart.",
+        "Catalog capacity is plan-based: Free supports 3 products per Store Catalog block; Starter supports 20 and Scale supports 100. Each product supports one image, and multiple catalog blocks share the same cart.",
         "Multiple Store Catalog blocks and AI Shopping Assistant use the same customer session cart; Cart displays the shared cart and supports quantity changes/removal and checkout continuation.",
         "Connect Cart to address/order confirmation and then Payment Gateway or Payment Link as appropriate.",
         "Order & Billing is a separate itemised-list journey with up to 100 products per list and separate customer-facing priceShown and billing priceUsed values.",
