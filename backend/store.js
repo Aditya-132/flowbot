@@ -145,6 +145,18 @@ async function init() {
        '["All AI features","Priority support","Advanced integrations"]'::jsonb)
     ON CONFLICT (id) DO NOTHING;
   `);
+  // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
+  // billing.js keeps it hidden and unpurchasable on Vercel Production.
+  await pool.query(`
+    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features)
+    VALUES ('test_1rs', 'Test Plan', 1, 1,
+      '{"bots":1,"executions":500,"aiCredits":100,"channels":1,"teamMembers":1}'::jsonb,
+      '["Temporary Razorpay checkout test"]'::jsonb)
+    ON CONFLICT (id) DO UPDATE SET
+      name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price,
+      yearly_price=EXCLUDED.yearly_price, limits=EXCLUDED.limits,
+      features=EXCLUDED.features, active=true, updated_at=now();
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id BIGSERIAL PRIMARY KEY,
