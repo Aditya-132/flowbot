@@ -310,7 +310,7 @@ async function transcribeProviderAudio(incoming, provider, creds) {
   if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
   if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
   if (!url && provider === "whapi" && incoming.audioId) {
-    const base = String(creds.apiUrl || "https://gate.whapi.cloud").replace(/\\/+$/, "");
+    const base = String(creds.apiUrl || "https://gate.whapi.cloud").replace(/\/+$/, "");
     url = `${base}/media/${encodeURIComponent(incoming.audioId)}`;
   }
   if (!url) throw new Error(`${provider} did not provide a downloadable voice-note URL.`);
