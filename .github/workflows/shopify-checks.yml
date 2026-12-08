@@ -30,5 +30,7 @@ jobs:
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
+      - name: Install backend dependencies
+        run: npm install --prefix backend
       - name: Run backend tests
         run: node --test backend/test/*.test.js
