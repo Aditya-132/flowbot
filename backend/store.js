@@ -191,6 +191,11 @@ async function init() {
        SET features = features || '["Unlimited WhatsApp voice input"]'::jsonb,
            updated_at = now()
      WHERE id IN ('starter','scale') AND NOT features @> '["Unlimited WhatsApp voice input"]'::jsonb;
+    UPDATE plans
+       SET features = features || '["Voice transcription context: up to 900 characters"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('free','starter','scale')
+       AND NOT features @> '["Voice transcription context: up to 900 characters"]'::jsonb;
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
