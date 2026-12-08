@@ -166,18 +166,9 @@ async function init() {
       WHERE id='free' AND COALESCE((limits->>'bots')::int, 0) < 3;
     UPDATE plans SET active=false, updated_at=now() WHERE id IN ('growth','pro');
   `);
-  // Temporary ₹1 Razorpay checkout plan. It is seeded for Preview testing only;
-  // billing.js keeps it hidden and unpurchasable on Vercel Production.
-  await pool.query(`
-    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features)
-    VALUES ('test_1rs', 'Test Plan', 1, 1,
-      '{"bots":1,"aiCredits":100}'::jsonb,
-      '["Temporary Razorpay checkout test"]'::jsonb)
-    ON CONFLICT (id) DO UPDATE SET
-      name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price,
-      yearly_price=EXCLUDED.yearly_price, limits=EXCLUDED.limits,
-      features=EXCLUDED.features, active=true, updated_at=now();
-  `);
+  // Retire the old ₹1 checkout test plan without deleting it, since historical
+  // subscriptions may still reference its plan row.
+  await pool.query("UPDATE plans SET active=false, updated_at=now() WHERE id='test_1rs' AND active=true");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id BIGSERIAL PRIMARY KEY,
