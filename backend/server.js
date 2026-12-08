@@ -27,6 +27,7 @@ const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
+const { buildVoiceContext } = require("./voice-context");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
@@ -303,8 +304,10 @@ async function handleResolverCommand(f, incoming, sendFn) {
   return true; // authorized resolver commands never enter the engine
 }
 
-async function transcribeProviderAudio(incoming, provider, creds) {
-  if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId);
+async function transcribeProviderAudio(incoming, provider, creds, flow) {
+  const session = flow ? await store.getChatSession(`${flow.id}|${incoming.from}`).catch(() => null) : null;
+  const voiceContext = buildVoiceContext(flow, session);
+  if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId, voiceContext);
   let url = incoming.audioUrl;
   const headers = {};
   if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
@@ -317,7 +320,7 @@ async function transcribeProviderAudio(incoming, provider, creds) {
   const response = await fetch(url, { headers });
   if (!response.ok) throw new Error(`${provider} audio download failed (${response.status}).`);
   const contentType = response.headers.get("content-type") || incoming.mimeType || "audio/ogg";
-  return metaApi.transcribeBuffer(Buffer.from(await response.arrayBuffer()), contentType);
+  return metaApi.transcribeBuffer(Buffer.from(await response.arrayBuffer()), contentType, voiceContext);
 }
 
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
@@ -955,7 +958,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        incoming.text = await metaApi.transcribeAudio(f.meta, incoming.audioId);
+        incoming.text = await transcribeProviderAudio(incoming, "meta", f.meta, f);
         handleInbound(f, "meta", incoming,
           sendText,
           (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
@@ -985,7 +988,7 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        incoming.text = await transcribeProviderAudio(incoming, "green", f.green);
+        incoming.text = await transcribeProviderAudio(incoming, "green", f.green, f);
         handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
       } catch (error) {
         console.error("Green API voice transcription failed:", error.message);
@@ -1009,7 +1012,7 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi);
+        incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi, f);
         handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
       } catch (error) {
         console.error("Whapi voice transcription failed:", error.message);
@@ -1040,7 +1043,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta);
+        incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta, f);
         handleInbound(f, "whinta", incoming,
           (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
           null,
