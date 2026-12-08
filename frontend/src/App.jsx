@@ -713,6 +713,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
+  const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
@@ -1121,7 +1122,7 @@ function Builder({ user, onAuthed, onLogout }) {
     try {
       let id = botId;
       if (id) {
-        await api.updateFlow(id, { name: botName, nodes, edges });
+        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled });
       } else {
         const created = await api.createFlow({ name: botName, nodes, edges });
         id = created.id;
@@ -1151,6 +1152,7 @@ function Builder({ user, onAuthed, onLogout }) {
       const loadedEdges = (f.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to));
       setBotId(f.id); setBotName(f.name); setNodes(loadedNodes); setEdges(loadedEdges);
       setActivated(!!f.active);
+      setVoiceInputEnabled(f.voiceInputEnabled === true);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
       setMetaCreds({ accessToken: "", phoneNumberId: f.meta?.phoneNumberId || "" });
@@ -1168,7 +1170,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function newFlow() {
-    setBotId(null); setBotName("My WhatsApp Bot");
+    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false);
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
@@ -1370,6 +1372,7 @@ function Builder({ user, onAuthed, onLogout }) {
               : provider === "whinta"
                 ? { provider: "whinta", ...whintaCreds }
             : creds;
+      payload.voiceInputEnabled = voiceInputEnabled;
       const r = await api.activate(botId, payload);
       setActivated(true);
       setActivation({ webhook: r.webhook, verifyToken: r.verifyToken });
@@ -3137,6 +3140,15 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
+          <div style={{ ...S.credCard, marginBottom: 12 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 800, color: "#0f172a" }}>
+              <input type="checkbox" checked={voiceInputEnabled} onChange={(e) => { setVoiceInputEnabled(e.target.checked); setDirty(true); }} />
+              🎙️ Activate &amp; Test Voice Input
+            </label>
+            <div style={{ margin: "6px 0 0 26px", fontSize: 12, lineHeight: 1.55, color: "#64748b" }}>
+              When enabled, WhatsApp voice notes are transcribed with FlowBot’s Groq service and interpreted against this bot’s existing blocks, options and variables. No API key is needed from you.
+            </div>
+          </div>
           <div style={S.credCard}>
             <div style={S.paneTitle}>Connect a provider</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
