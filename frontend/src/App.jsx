@@ -3144,6 +3144,10 @@ function Builder({ user, onAuthed, onLogout }) {
                 <button key={p} onClick={() => setProvider(p)}
                   style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
               ))}
+              <button type="button" onClick={openShare}
+                style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap" }}>
+                🌐 Website Widget
+              </button>
             </div>
 
             {provider === "meta" && (<>
