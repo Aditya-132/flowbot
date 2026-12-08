@@ -478,6 +478,8 @@ const planFlowError = (nodes, plan) => {
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
     if (required && !planHas(plan, required[1])) return required[1] + " requires a paid plan.";
+    if (String(node.type || "").startsWith("shopify_") && !planHas(plan, "Shopify integration"))
+      return "Shopify integration requires a paid FlowBot plan.";
   }
   return null;
 };
