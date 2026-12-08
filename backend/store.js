@@ -568,7 +568,8 @@ module.exports = {
        SELECT
          premium,
          (premium OR already_used OR EXISTS (SELECT 1 FROM inserted)) AS allowed,
-         (SELECT COUNT(*)::int FROM voice_conversations WHERE user_id=$1) AS used,
+         (SELECT used FROM current_usage) +
+           CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 1 ELSE 0 END AS used,
          $3::int AS lifetime_limit
        FROM decision`,
       [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
