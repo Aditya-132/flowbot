@@ -54,13 +54,14 @@ router.get("/overview", asyncRoute(async (_req, res) => {
       (SELECT COALESCE(SUM(request_count), 0)::int FROM ai_usage_daily WHERE usage_date >= current_date) AS ai_requests_today,
       (SELECT COUNT(*)::int FROM payments WHERE status = 'paid' AND is_test = false) AS paid_transactions,
       (SELECT COALESCE(SUM(amount), 0)::numeric / 100 FROM payments WHERE status = 'paid' AND is_test = false AND upper(currency) = 'INR') AS payment_volume_inr,
+      (SELECT COUNT(*)::int FROM payments WHERE status = 'paid' AND is_test = false AND upper(currency) = 'INR') AS paid_transactions_inr,
       (SELECT COUNT(*)::int FROM subscriptions WHERE status = 'active' AND ends_at > now()) AS active_subscriptions,
       (SELECT COALESCE(SUM(CASE WHEN billing_cycle = 'yearly' THEN p.yearly_price / 12 ELSE p.monthly_price END), 0)::numeric
          FROM subscriptions s JOIN plans p ON p.id = s.plan_id
         WHERE s.status = 'active' AND s.ends_at > now() AND p.id <> 'free') AS estimated_mrr
   `);
   const r = rows[0];
-  res.json({ ...r, estimated_mrr: Number(r.estimated_mrr || 0), payment_volume_inr: Number(r.payment_volume_inr || 0) });
+  res.json({ ...r, estimated_mrr: Number(r.estimated_mrr || 0), payment_volume_inr: Number(r.payment_volume_inr || 0), paid_transactions_inr: Number(r.paid_transactions_inr || 0) });
 }));
 
 router.get("/users", asyncRoute(async (req, res) => {
