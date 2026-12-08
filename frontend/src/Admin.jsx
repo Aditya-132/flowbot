@@ -114,7 +114,7 @@ export default function AdminApp() {
     try {
       const result = await request("/users/" + encodeURIComponent(user.id));
       setDetail(result);
-      const current = result.subscriptions.find((s) => s.status === "active");
+      const current = result.subscriptions.find((s) => s.status === "active" && new Date(s.ends_at).getTime() > Date.now());
       if (current) { setPlanChoice(current.plan_id); setBillingCycle(current.billing_cycle); }
       else setPlanChoice("free");
     } catch (e) { setError(e.message); }
@@ -242,7 +242,7 @@ function Overview({ data, onNavigate }) {
     ["AI requests", number(data.ai_requests_today), "Today · all accounts", "✧"],
     ["Active subscriptions", number(data.active_subscriptions), "Current manual assignments", "◇"],
     ["Estimated MRR", money(data.estimated_mrr), "Based on active plan assignments", "₹"],
-    ["Customer payment volume", money(data.payment_volume_inr), number(data.paid_transactions) + " successful non-test payments · INR only", "↗"],
+    ["Customer payment volume", money(data.payment_volume_inr), number(data.paid_transactions_inr) + " successful non-test INR payments", "↗"],
     ["Suspended accounts", number(data.users_suspended), "Account access blocked", "⊘"],
   ];
   return <><SectionHead title="Platform overview" subtitle="A live snapshot of your FlowBot business and product activity." action={<span className="adm-live-dot">● LIVE DATABASE</span>}/><div className="adm-metrics-grid">{metrics.map((m) => <Metric key={m[0]} label={m[0]} value={m[1]} note={m[2]} icon={m[3]}/>)}</div>
