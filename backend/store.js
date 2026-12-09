@@ -201,12 +201,14 @@ async function init() {
        SET features = (SELECT COALESCE(jsonb_agg(item), '[]'::jsonb) FROM jsonb_array_elements(plans.features) AS expanded(item) WHERE item <> '"Unlimited WhatsApp voice input"'::jsonb) || '["200 WhatsApp voice inputs/day"]'::jsonb,
            limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{voiceInputsDaily}', '200'::jsonb, true),
            updated_at = now()
-     WHERE id='starter';
+     WHERE id='starter'
+       AND (features @> '["Unlimited WhatsApp voice input"]'::jsonb OR NOT features @> '["200 WhatsApp voice inputs/day"]'::jsonb);
     UPDATE plans
        SET features = (SELECT COALESCE(jsonb_agg(item), '[]'::jsonb) FROM jsonb_array_elements(plans.features) AS expanded(item) WHERE item <> '"Unlimited WhatsApp voice input"'::jsonb) || '["1,000 WhatsApp voice inputs/day"]'::jsonb,
            limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{voiceInputsDaily}', '1000'::jsonb, true),
            updated_at = now()
-     WHERE id='scale';
+     WHERE id='scale'
+       AND (features @> '["Unlimited WhatsApp voice input"]'::jsonb OR NOT features @> '["1,000 WhatsApp voice inputs/day"]'::jsonb);
     UPDATE plans
        SET features = features || '["Voice transcription context: up to 900 characters"]'::jsonb,
            updated_at = now()
