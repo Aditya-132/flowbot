@@ -2,6 +2,7 @@
 // This is separate from backend/payments.js, which handles bot owners' gateways.
 const crypto = require("crypto");
 const store = require("./store");
+const adminPlugin = require("./admin");
 
 const RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
 
@@ -26,6 +27,16 @@ async function listPlans(req, res) {
 }
 
 async function currentSubscription(req, res) {
+  if (adminPlugin.isOwnerEmail(req.user.email)) {
+    const starter = await store.pool.query("SELECT limits,features FROM plans WHERE id='starter' LIMIT 1");
+    if (starter.rows[0]) {
+      return res.json({ subscription: {
+        id: null, plan_id: "test_1rs", plan_name: "Test Plan", status: "active",
+        billing_cycle: "monthly", starts_at: null, ends_at: null,
+        limits: starter.rows[0].limits, features: starter.rows[0].features,
+      } });
+    }
+  }
   const { rows } = await store.pool.query(
     `SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,
             p.limits,p.features
