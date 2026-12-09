@@ -625,6 +625,7 @@ module.exports = {
        plan_limit AS MATERIALIZED (
          SELECT plan_id, CASE plan_id
            WHEN 'starter' THEN 200
+           WHEN 'test_1rs' THEN 200
            WHEN 'scale' THEN 1000
            ELSE 0
          END::int AS daily_limit
