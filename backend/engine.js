@@ -1040,11 +1040,23 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const purpose = c.question || c.prompt || c.message || c.label || c.description ||
         ({ appointment: "Appointment details", collect: "Collect customer detail", collect_phone: "Collect phone number",
           collect_email: "Collect email", booking_confirm: "Booking confirmation", http_request: "Connected booking/API action" }[node.type] || node.type);
+      const customQuestions = node.type === "custom" && Array.isArray(c.steps)
+        ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
+            field: String(step.field || "value").slice(0, 80),
+            question: String(step.question || "Please share the details").slice(0, 160),
+            required: step.required !== false && step.optional !== true,
+          }))
+        : undefined;
       return {
         id: node.id,
         type: node.type,
         purpose: String(purpose).slice(0, 110),
+        ...(collectConfig[node.type] ? {
+          collects: fieldName(node),
+          required: c.required !== false && c.optional !== true,
+        } : {}),
         ...(menuTypes.has(node.type) ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 100)) } : {}),
+        ...(customQuestions?.length ? { customQuestions } : {}),
         ...(node.type === "faq" && Array.isArray(c.pairs) ? {
           faqPairs: c.pairs.slice(0, 30).map((pair) => ({
             question: String(pair?.k || "").slice(0, 120),
