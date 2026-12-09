@@ -1,0 +1,150 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { handleMessage } = require("../engine");
+
+const makeFlow = (extraNodes = [], extraEdges = []) => ({
+  id: "autonomous-takeover-test",
+  nodes: [
+    { id: "welcome", type: "welcome", config: { message: "Welcome" } },
+    { id: "takeover", type: "ai_takeover", config: {
+      greeting: "Hi, what can I help you with?",
+      context: "You are the business's autonomous assistant."
+    } },
+    ...extraNodes,
+    { id: "goodbye", type: "goodbye", config: { message: "Thanks for contacting us. Goodbye!" } },
+  ],
+  edges: [
+    { from: "welcome", fromPort: 0, to: "takeover" },
+    ...extraEdges,
+  ],
+});
+
+async function withGroqMock(responses, run) {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  let calls = 0;
+  process.env.GROQ_API_KEY = "test-key";
+  global.fetch = async (url, options) => {
+    calls++;
+    assert.match(String(url), /api\.groq\.com/);
+    const body = JSON.parse(options.body);
+    assert.match(body.messages[0].content, /autonomous/);
+    const response = responses.shift();
+    assert.ok(response, "unexpected extra AI request");
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(response) } }] }),
+    };
+  };
+  try {
+    await run(() => calls);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+}
+
+test("AI Takeover finishes directly at the configured Goodbye block", async () => {
+  const flow = makeFlow();
+  await withGroqMock([{ action: "finish", reply: "All done!" }], async () => {
+    const session = { state: null, vars: { customerName: "Riya" } };
+    let replies = await handleMessage(flow, "Hello", session);
+    assert.match(replies.join("\\n"), /Hi, what can I help you with/);
+    assert.equal(session.state, "takeover|takeover");
+
+    replies = await handleMessage(flow, "That's all, thank you", session);
+    assert.match(replies.join("\\n"), /Thanks for contacting us\. Goodbye!/);
+    assert.equal(session.state, null);
+    assert.equal(session.aiTakeoverNodeId, undefined);
+    assert.equal(session.aiTakeoverHistory, undefined);
+    assert.deepEqual(session.vars, {});
+  });
+});
+
+test("AI Takeover can book an appointment through configured collect and confirmation blocks", async () => {
+  const flow = makeFlow([
+    { id: "appointment", type: "appointment", config: {
+      question: "What date and time would you like?",
+      ack: "I have your requested time: {appointmentTime}."
+    } },
+    { id: "booking-confirm", type: "booking_confirm", config: {
+      message: "Your appointment request has been received for {appointmentTime}."
+    } },
+  ], [
+    { from: "appointment", fromPort: 0, to: "booking-confirm" },
+    { from: "booking-confirm", fromPort: 0, to: "goodbye" },
+  ]);
+
+  await withGroqMock([
+    { action: "navigate", nodeId: "appointment" },
+    { action: "consume" },
+  ], async () => {
+    const session = { state: null, vars: {} };
+    await handleMessage(flow, "Hi", session);
+    let replies = await handleMessage(flow, "I want to book an appointment", session);
+    assert.match(replies.join("\\n"), /What date and time would you like/);
+    assert.equal(session.state, "appointment");
+
+    replies = await handleMessage(flow, "Tomorrow at 5 PM", session);
+    assert.match(replies.join("\\n"), /I have your requested time: Tomorrow at 5 PM/);
+    assert.match(replies.join("\\n"), /Your appointment request has been received/);
+    assert.match(replies.join("\\n"), /Thanks for contacting us\. Goodbye!/);
+    assert.equal(session.state, null);
+    assert.equal(session.aiTakeoverNodeId, undefined);
+    assert.equal(session.carryVars.appointmentTime, "Tomorrow at 5 PM");
+  });
+});
+
+test("AI Takeover can execute an explicitly configured HTTP integration", async () => {
+  const flow = makeFlow([
+    { id: "availability-api", type: "http_request", config: {
+      method: "GET",
+      url: "https://booking.example.test/availability",
+      saveAs: "availability",
+      jsonPath: "status",
+      successMessage: "Availability check completed."
+    } },
+    { id: "availability-result", type: "text", config: {
+      message: "The configured service returned: {availability}."
+    } },
+  ], [
+    { from: "availability-api", fromPort: 0, to: "availability-result" },
+    { from: "availability-result", fromPort: 0, to: "goodbye" },
+  ]);
+
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  let apiCalled = false;
+  global.fetch = async (url, options) => {
+    if (String(url).includes("api.groq.com")) {
+      return {
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: JSON.stringify({
+          action: "navigate",
+          nodeId: "availability-api"
+        }) } }] }),
+      };
+    }
+    apiCalled = true;
+    assert.equal(String(url), "https://booking.example.test/availability");
+    assert.equal(options.method, "GET");
+    return { ok: true, text: async () => JSON.stringify({ status: "available" }) };
+  };
+
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "Check appointment availability", session);
+    assert.equal(apiCalled, true);
+    assert.match(replies.join("\\n"), /Availability check completed/);
+    assert.match(replies.join("\\n"), /service returned: available/);
+    assert.match(replies.join("\\n"), /Thanks for contacting us\. Goodbye!/);
+    assert.equal(session.state, null);
+    assert.equal(session.aiTakeoverNodeId, undefined);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
