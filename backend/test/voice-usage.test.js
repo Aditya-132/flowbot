@@ -61,8 +61,7 @@ test("Starter voice quota is 200 inputs per account-local day", async () => {
     const result = await store.consumeVoiceInput("starter-user", "bot-1|simulator", 2);
     assert.deepEqual(result, { allowed: false, planId: "starter", used: 200, limit: 200 });
     assert.deepEqual(captured.params, ["starter-user", "bot-1|simulator", 2, 0]);
-    assert.match(captured.sql, /WHEN 'starter' THEN 200/);
-    assert.match(captured.sql, /WHEN 'test_1rs' THEN 200/);
+    assert.match(captured.sql, /plan_id IN \('starter','test_1rs'\) THEN 200/);
     assert.match(captured.sql, /voice_usage_daily/);
     assert.match(captured.sql, /request_count\s*<\s*\(SELECT daily_limit FROM plan_limit\)/);
   } finally {
