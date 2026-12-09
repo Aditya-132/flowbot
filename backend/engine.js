@@ -153,8 +153,8 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   );
   // AI Takeover includes route maps and block descriptions. Bound the prompt so
   // large bots cannot trigger Groq's 413 payload-too-large response.
-  const system = rawSystem.length > 24000
-    ? `${rawSystem.slice(0, 19000)}\n\n[Some less relevant flow context was omitted to keep this request compact.]\n\n${rawSystem.slice(-4000)}`
+  const system = rawSystem.length > 14000
+    ? `${rawSystem.slice(0, 10500)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-3000)}`
     : rawSystem;
   // Retain recent context, but avoid resending a huge transcript on every turn.
   const msgs = [
@@ -1053,70 +1053,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
       .map(([key, value]) => [key, String(value).slice(0, 500)])
   );
-  // Build short, grounded route maps so the controller can inspect complete
-  // customer journeys (e.g. appointment booking) before choosing the first step.
-  const flowRoutes = (() => {
-    const outgoing = new Map();
-    for (const edge of flow.edges || []) {
-      if (!outgoing.has(edge.from)) outgoing.set(edge.from, []);
-      outgoing.get(edge.from).push(edge);
-    }
-    const routes = [];
-    const describe = (node) => {
-      const c = node.config || {};
-      const purpose = c.question || c.prompt || c.message || c.label || c.description ||
-        ({ appointment: "Appointment details", collect: "Collect customer detail", collect_phone: "Collect phone number",
-          collect_email: "Collect email", booking_confirm: "Booking confirmation", http_request: "Connected booking/API action" }[node.type] || node.type);
-      const customQuestions = node.type === "custom" && Array.isArray(c.steps)
-        ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
-            field: String(step.field || "value").slice(0, 80),
-            question: String(step.question || "Please share the details").slice(0, 160),
-            required: step.required !== false && step.optional !== true,
-          }))
-        : undefined;
-      return {
-        id: node.id,
-        type: node.type,
-        purpose: String(purpose).slice(0, 110),
-        ...(collectConfig[node.type] ? {
-          collects: fieldName(node),
-          required: c.required !== false && c.optional !== true,
-        } : {}),
-        ...(menuTypes.has(node.type) ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 100)) } : {}),
-        ...(customQuestions?.length ? { customQuestions } : {}),
-        ...(node.type === "faq" && Array.isArray(c.pairs) ? {
-          faqPairs: c.pairs.slice(0, 30).map((pair) => ({
-            question: String(pair?.k || "").slice(0, 120),
-            answer: String(pair?.a || "").slice(0, 400),
-          })).filter((pair) => pair.question && pair.answer),
-        } : {}),
-      };
-    };
-    const walk = (node, chain, seen) => {
-      if (!node || chain.length >= 10 || routes.length >= 40 || seen.has(node.id)) return;
-      const nextEdges = outgoing.get(node.id) || [];
-      if (!nextEdges.length) {
-        if (chain.length > 1) routes.push(chain);
-        return;
-      }
-      for (const edge of nextEdges) {
-        const target = byId[edge.to];
-        if (!target || ["welcome", "shopify_trigger", "ai_takeover"].includes(target.type)) continue;
-        walk(target, [...chain, describe(target)], new Set([...seen, node.id]));
-      }
-    };
-    for (const node of flow.nodes) {
-      if (["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(node.type)) continue;
-      walk(node, [describe(node)], new Set());
-    }
-    const unique = new Map();
-    for (const route of routes) {
-      const key = route.map((step) => step.id).join(">");
-      if (!unique.has(key)) unique.set(key, route);
-    }
-    return [...unique.values()].slice(0, 40);
-  })();
-
   const takeoverSystemContext = (tc, currentNode) => [
     tc.context || "You are a capable, reliable employee of this business working on its WhatsApp customer desk.",
     "EMPLOYEE MINDSET: Own the customer's request from first message to a clear outcome. Be warm, professional, proactive and accountable. Do not behave like a generic FAQ bot or make the customer manage your workflow.",
@@ -1145,7 +1081,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
-    `Connected flow routes (ordered paths): ${JSON.stringify(flowRoutes)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
