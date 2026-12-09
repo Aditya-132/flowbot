@@ -181,7 +181,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
-  hooks.consumeAiQuota = () => store.consumeAiRequest(flow.userId || `legacy-bot:${flow.id}`);
+  hooks.consumeAiQuota = () => store.consumeAiRequest(
+    flow.userId || `legacy-bot:${flow.id}`,
+    Number(plan.limits?.aiDailyChats || 20)
+  );
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -506,6 +509,14 @@ const owns = (f, req) => !f.userId || f.userId === req.user.id;
 
 // Resolve active paid entitlements on the server for every protected feature.
 async function planForUser(userId) {
+  // The configured FlowBot owner gets a private Test Plan entitlement that mirrors
+  // Starter. This is an account-scoped override; it does not activate test_1rs
+  // globally or modify any customer's subscription.
+  const owner = await store.pool.query("SELECT email FROM users WHERE id=$1 LIMIT 1", [userId]);
+  if (adminPlugin.isOwnerEmail(owner.rows[0]?.email)) {
+    const starter = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='starter' LIMIT 1");
+    if (starter.rows[0]) return { ...starter.rows[0], id: "test_1rs", name: "Test Plan" };
+  }
   const { rows } = await store.pool.query(
     `SELECT p.id,p.name,p.limits,p.features
        FROM subscriptions s JOIN plans p ON p.id=s.plan_id
