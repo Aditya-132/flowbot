@@ -998,6 +998,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         collects: String(c.field || (n.type === "appointment" ? "appointmentTime" : "")).slice(0, 80),
       };
     });
+  const takeoverSafeVars = Object.fromEntries(
+    Object.entries(session.vars || {})
+      .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
+      .map(([key, value]) => [key, String(value).slice(0, 500)])
+  );
   const takeoverSystemContext = (tc, currentNode) => [
     tc.context || "You are a helpful, autonomous WhatsApp business assistant for this company.",
     "You are responsible for completing the customer's request, not merely suggesting which block they should use.",
@@ -1009,7 +1014,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Use consume when the customer's latest message answers the currently waiting block. Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
-    `Conversation variables: ${JSON.stringify(session.vars || {})}`,
+    `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
     "Be proactive: ask only for information required by the next configured step, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
