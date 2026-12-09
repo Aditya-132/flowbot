@@ -939,6 +939,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
         case "goodbye":
           out.push(interp(c.message, session.vars));
+          // A Goodbye reached through the normal flow must also end autonomous takeover.
+          delete session.aiTakeoverNodeId;
+          delete session.aiTakeoverHistory;
+          delete session.aiTakeoverSteps;
           session.state = null;
           // Goodbye wipes the conversation, but what the customer gave this turn must still reach
           // the data table. runBot reads and removes carryVars right after the turn (never persisted).
