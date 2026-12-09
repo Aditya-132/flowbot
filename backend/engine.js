@@ -1067,7 +1067,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
           session.state = null;
           await runFrom(target);
-          if (!session.state) session.state = `takeover|${takeoverNode.id}`;
+          if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverNode.id}`;
           return out;
         }
         if (decision.action !== "consume") { out.push("Could you clarify what you'd like me to help with?"); return out; }
@@ -1124,7 +1124,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
     session.state = null; await runFrom(target);
-    if (!session.state) session.state = `takeover|${takeoverId}`;
+    if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
     return out;
   }
 
