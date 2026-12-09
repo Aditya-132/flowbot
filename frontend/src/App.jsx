@@ -717,6 +717,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
+  const [micRecording, setMicRecording] = useState(false);
+  const [micBusy, setMicBusy] = useState(false);
+  const [voiceUsage, setVoiceUsage] = useState(null);
+  const micRecorderRef = useRef(null);
+  const micStreamRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [customBlocks, setCustomBlocks] = useState([]);
@@ -1442,6 +1447,68 @@ function Builder({ user, onAuthed, onLogout }) {
       setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
     } catch (e) {
       setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]);
+    }
+  }
+
+  async function toggleSimulatorMic() {
+    if (micBusy) return;
+    if (micRecorderRef.current?.state === "recording") {
+      micRecorderRef.current.stop();
+      setMicRecording(false);
+      return;
+    }
+    if (!botId) { flash("Save the flow first to test voice input.", true); return; }
+    if (!voiceInputEnabled) { flash("Turn on Voice Input in Activate & Test first.", true); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      flash("Microphone recording is not supported in this browser. Try the latest Chrome.", true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      micRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data?.size) chunks.push(event.data); };
+      recorder.onerror = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        micStreamRef.current = null;
+        micRecorderRef.current = null;
+        setMicRecording(false);
+        flash("Microphone recording failed. Please try again.", true);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        micStreamRef.current = null;
+        micRecorderRef.current = null;
+        setMicRecording(false);
+        const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
+        const audio = new Blob(chunks, { type });
+        if (!audio.size) { flash("No audio was captured. Try recording again.", true); return; }
+        if (audio.size > 24 * 1024 * 1024) { flash("Voice recording is too large. Keep it under 24 MB.", true); return; }
+        setMicBusy(true);
+        try {
+          const result = await api.simulateVoice(botId, audio, type);
+          setVoiceUsage(result.usage || null);
+          setChat((messages) => [
+            ...messages,
+            { side: "me", text: "🎙️ " + result.transcript },
+            ...(result.replies || []).map(parseSimulatorReply),
+          ]);
+        } catch (error) {
+          setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Voice input failed.") }]);
+        } finally {
+          setMicBusy(false);
+        }
+      };
+      recorder.start(250);
+      setMicRecording(true);
+    } catch (error) {
+      micStreamRef.current?.getTracks().forEach((track) => track.stop());
+      micStreamRef.current = null;
+      flash(error?.name === "NotAllowedError" ? "Allow microphone access in your browser to record a test voice note." : "Could not start the microphone. Please try again.", true);
     }
   }
 
@@ -3403,12 +3470,33 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             )}
             <div style={S.phoneInput}>
+              <button
+                type="button"
+                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Activate & Test"}
+                aria-label={micRecording ? "Stop voice recording" : "Record voice message"}
+                disabled={!botId || micBusy}
+                onClick={toggleSimulatorMic}
+                style={{
+                  width: 38, height: 38, flexShrink: 0, borderRadius: "50%",
+                  border: micRecording ? "1px solid #dc2626" : "1px solid #cbd5e1",
+                  background: micRecording ? "#fee2e2" : "#ffffff",
+                  color: micRecording ? "#b91c1c" : voiceInputEnabled ? "#0f766e" : "#94a3b8",
+                  cursor: !botId || micBusy ? "not-allowed" : "pointer",
+                  fontSize: 17, opacity: !botId || micBusy ? 0.5 : 1,
+                }}>
+                {micBusy ? "…" : micRecording ? "■" : "🎙️"}
+              </button>
               <input style={{ ...S.input, flex: 1, borderRadius: 20 }}
-                placeholder={botId ? "Type a message…" : "Save the flow first"}
-                disabled={!botId} value={chatInput}
+                placeholder={micRecording ? "Recording… tap ■ to send" : micBusy ? "Transcribing voice…" : botId ? "Type a message…" : "Save the flow first"}
+                disabled={!botId || micRecording || micBusy} value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && sendChat()} />
-              <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: botId ? 1 : 0.45 }} disabled={!botId} onClick={sendChat}>➤</button>
+              <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: botId ? 1 : 0.45 }} disabled={!botId || micRecording || micBusy} onClick={sendChat}>➤</button>
+            </div>
+            <div style={{ padding: "4px 12px 8px", fontSize: 10, color: "#94a3b8", textAlign: "center" }}>
+              {micRecording ? "Recording voice note · tap ■ when finished" : voiceUsage?.limit
+                ? `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
+                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Activate & Test to use the mic"}
             </div>
           </div>
         </div>
