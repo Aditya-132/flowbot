@@ -118,9 +118,10 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // from the inbox (session.agentMode), the bot stays silent.
 async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const key = `${flow.id}|${from}`;
+  let effectivePlan = null;
   if (flow.userId) {
-    const plan = await planForUser(flow.userId);
-    const blockedFeature = planFlowError(flow.nodes, plan);
+    effectivePlan = await planForUser(flow.userId);
+    const blockedFeature = planFlowError(flow.nodes, effectivePlan);
     if (blockedFeature) return [blockedFeature + " Upgrade your FlowBot plan to resume this bot."];
   }
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
@@ -183,7 +184,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = () => store.consumeAiRequest(
     flow.userId || `legacy-bot:${flow.id}`,
-    Number(plan.limits?.aiDailyChats || 20)
+    Number(effectivePlan?.limits?.aiDailyChats || 20)
   );
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
@@ -343,7 +344,13 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
     throw error;
   }
   if (flow?.userId) {
-    const allowance = await store.consumeVoiceInput(flow.userId, `${flow.id}|${incoming.from}`, 2);
+    const voicePlan = await planForUser(flow.userId);
+    const ownerDailyLimit = voicePlan.id === "test_1rs"
+      ? Number(voicePlan.limits?.voiceInputsDaily || 200)
+      : 0;
+    const allowance = await store.consumeVoiceInput(
+      flow.userId, `${flow.id}|${incoming.from}`, 2, ownerDailyLimit
+    );
     if (!allowance.allowed) {
       const error = new Error("Voice input allowance exhausted.");
       error.code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
