@@ -1003,9 +1003,54 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
       .map(([key, value]) => [key, String(value).slice(0, 500)])
   );
+  // Build short, grounded route maps so the controller can inspect complete
+  // customer journeys (e.g. appointment booking) before choosing the first step.
+  const flowRoutes = (() => {
+    const outgoing = new Map();
+    for (const edge of flow.edges || []) {
+      if (!outgoing.has(edge.from)) outgoing.set(edge.from, []);
+      outgoing.get(edge.from).push(edge);
+    }
+    const routes = [];
+    const describe = (node) => {
+      const c = node.config || {};
+      const purpose = c.question || c.prompt || c.message || c.label || c.description ||
+        ({ appointment: "Appointment details", collect: "Collect customer detail", collect_phone: "Collect phone number",
+          collect_email: "Collect email", booking_confirm: "Booking confirmation", http_request: "Connected booking/API action" }[node.type] || node.type);
+      return { id: node.id, type: node.type, purpose: String(purpose).slice(0, 110) };
+    };
+    const walk = (node, chain, seen) => {
+      if (!node || chain.length >= 10 || routes.length >= 40 || seen.has(node.id)) return;
+      const nextEdges = outgoing.get(node.id) || [];
+      if (!nextEdges.length) {
+        if (chain.length > 1) routes.push(chain);
+        return;
+      }
+      for (const edge of nextEdges) {
+        const target = byId[edge.to];
+        if (!target || ["welcome", "shopify_trigger", "ai_takeover"].includes(target.type)) continue;
+        walk(target, [...chain, describe(target)], new Set([...seen, node.id]));
+      }
+    };
+    for (const node of flow.nodes) {
+      if (["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(node.type)) continue;
+      walk(node, [describe(node)], new Set());
+    }
+    const unique = new Map();
+    for (const route of routes) {
+      const key = route.map((step) => step.id).join(">");
+      if (!unique.has(key)) unique.set(key, route);
+    }
+    return [...unique.values()].slice(0, 40);
+  })();
+
   const takeoverSystemContext = (tc, currentNode) => [
     tc.context || "You are a capable, reliable employee of this business working on its WhatsApp customer desk.",
     "EMPLOYEE MINDSET: Own the customer's request from first message to a clear outcome. Be warm, professional, proactive and accountable. Do not behave like a generic FAQ bot or make the customer manage your workflow.",
+    "Understand the real goal behind the customer's words. Before asking anything, inspect the configured flow routes and choose the complete route that best matches the request. Start at its first relevant step; do not jump into the middle or ask for details out of sequence.",
+    "CRITICAL INPUT RULE: Once you have navigated to a block that is waiting for customer input, the next customer message is the answer to that block. The engine will consume it and continue along its connected path automatically. Never ask the AI to reinterpret that answer, never navigate to another collection block while one is waiting, and never repeat a question that was just answered.",
+    "For appointment booking, follow the connected appointment path in order. Ask each configured question exactly once; accept the customer's answer as the current field value; let menus accept the selected option; continue until the configured booking/API/confirmation action has run.",
+    "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
     "Understand the real goal behind the customer's words. Ask focused questions, one at a time where practical, and collect only the details needed to complete the task.",
     "Act like a trained sales and operations employee: answer product/service questions using configured business knowledge, help customers compare suitable options, explain policies, qualify genuine leads, handle support requests and guide customers through the next practical step.",
     "Keep track of what the customer has already told you. Never ask again for information already present in conversation history or safe conversation variables. If information conflicts, politely confirm the correct value.",
@@ -1023,13 +1068,20 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Use consume when the customer's latest message answers the currently waiting block. Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
+    `Connected flow routes (ordered paths): ${JSON.stringify(flowRoutes)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
     "Be proactive: ask only for information required by the next configured step, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
   // AI Takeover owns routing while active. The deterministic engine executes
   // the selected configured blocks; the AI only chooses the next step.
+  // A selected flow block owns its next customer reply. Do not call the LLM
+  // again while a collect/menu/custom/API/payment block is waiting; let the
+  // deterministic interpreter consume the answer and follow the saved edges.
   if (session.aiTakeoverNodeId && session.state && !String(session.state).startsWith("takeover|")) {
+    // Intentionally fall through to the normal state handlers below.
+  }
+  if (false && session.aiTakeoverNodeId && session.state && !String(session.state).startsWith("takeover|")) {
     const takeoverNode = byId[session.aiTakeoverNodeId];
     if (!takeoverNode || takeoverNode.type !== "ai_takeover") {
       delete session.aiTakeoverNodeId;
