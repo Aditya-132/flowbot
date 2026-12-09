@@ -19,7 +19,10 @@ function extractIncoming(body) {
     msg.button?.text ??
     "";
   const name = value?.contacts?.find((c) => c.wa_id === msg.from)?.profile?.name ?? value?.contacts?.[0]?.profile?.name;
-  return { from: msg.from, text, id: msg.id, name };
+  if (msg.type === "audio" && msg.audio?.id) {
+    return { from: msg.from, text: "", id: msg.id, name, type: "audio", audioId: msg.audio.id, mimeType: msg.audio.mime_type || "audio/ogg" };
+  }
+  return { from: msg.from, text, id: msg.id, name, type: msg.type || "text" };
 }
 
 // Convert the dedicated Clickable Menu marker into Meta-native interactive UI.
@@ -70,6 +73,54 @@ function readableMenuFallback(text) {
   } catch { return raw.replace(/^\u2063/, ""); }
 }
 
+/**
+ * Download a WhatsApp Cloud API audio attachment and transcribe it with Groq.
+ * Requires GROQ_API_KEY on the backend; audio is processed in memory and never persisted.
+ */
+async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
+  const apiKey = String(process.env.GROQ_API_KEY || "").trim();
+  if (!apiKey) throw new Error("Voice transcription is not configured (missing GROQ_API_KEY).");
+
+  if (!Buffer.isBuffer(audio) || !audio.length) throw new Error("The voice note was empty.");
+  if (audio.length > 24 * 1024 * 1024) throw new Error("This voice note is too large to transcribe.");
+
+  mimeType = String(mimeType || "audio/ogg").split(";")[0].trim().toLowerCase();
+  const extension = ({ "audio/ogg": "ogg", "audio/opus": "opus", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr", "audio/wav": "wav", "audio/webm": "webm" })[mimeType] || "ogg";
+  const form = new FormData();
+  form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("response_format", "json");
+  // Keep below Groq Whisper's 896-character prompt limit.
+  const safeWhisperPrompt = String(prompt || "").trim().slice(0, 850);
+  if (safeWhisperPrompt) form.append("prompt", safeWhisperPrompt);
+
+  const transcriptionRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+  });
+  const result = await transcriptionRes.json().catch(() => ({}));
+  if (!transcriptionRes.ok) {
+    const detail = String(result.error?.message || result.message || transcriptionRes.statusText).slice(0, 250);
+    throw new Error(`Groq transcription failed: ${detail}`);
+  }
+  const transcript = String(result.text || "").trim();
+  if (!transcript) throw new Error("Groq could not recognize speech in this voice note.");
+  return transcript.slice(0, 4000);
+}
+
+
+async function transcribeAudio(creds, mediaId, prompt = "") {
+  const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
+    headers: { Authorization: `Bearer ${creds.accessToken}` },
+  });
+  if (!metadataRes.ok) throw new Error(`WhatsApp media lookup failed (${metadataRes.status}).`);
+  const metadata = await metadataRes.json();
+  if (!metadata.url) throw new Error("WhatsApp did not return an audio download URL.");
+  const audioRes = await fetch(metadata.url, { headers: { Authorization: `Bearer ${creds.accessToken}` } });
+  if (!audioRes.ok) throw new Error(`WhatsApp audio download failed (${audioRes.status}).`);
+  return transcribeBuffer(Buffer.from(await audioRes.arrayBuffer()), metadata.mime_type || "audio/ogg", prompt);
+}
 /** Send text, or native tappable reply buttons when a Clickable Menu fits. */
 async function sendText(creds, to, text) {
   const url = `${GRAPH_API_BASE}/${creds.phoneNumberId}/messages`;
@@ -123,4 +174,4 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
-module.exports = { extractIncoming, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+module.exports = { extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };

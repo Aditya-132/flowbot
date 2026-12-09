@@ -27,6 +27,8 @@ const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
+const { buildVoiceContext } = require("./voice-context");
+const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
@@ -116,12 +118,30 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // from the inbox (session.agentMode), the bot stays silent.
 async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const key = `${flow.id}|${from}`;
+  let effectivePlan = null;
   if (flow.userId) {
-    const plan = await planForUser(flow.userId);
-    const blockedFeature = planFlowError(flow.nodes, plan);
+    effectivePlan = await planForUser(flow.userId);
+    const blockedFeature = planFlowError(flow.nodes, effectivePlan);
     if (blockedFeature) return [blockedFeature + " Upgrade your FlowBot plan to resume this bot."];
   }
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
+  // Older persisted sessions may predate the vars object; voice intent extraction
+  // must not fail when resuming one of those conversations.
+  if (!session.vars || typeof session.vars !== "object" || Array.isArray(session.vars)) session.vars = {};
+  if (opts.voiceInput && flow.voiceInputEnabled) {
+    const intent = await interpretVoiceIntent(flow, session, text);
+    Object.assign(session.vars, intent.variables || {});
+    if (intent.requiresConfirmation) {
+      const confirmation = intent.clarification || "This request may change an order or trigger a sensitive action. Please confirm in a text message before I continue.";
+      await store.saveChatSession(key, flow.id, session);
+      return [confirmation];
+    }
+    if (intent.clarification) {
+      await store.saveChatSession(key, flow.id, session);
+      return [intent.clarification];
+    }
+    text = intent.normalizedText || text;
+  }
   const live = channel !== "simulator";
   if (live) session.channel = channel;
   // opts.payOutcome: a gateway webhook resumes a customer who is waiting on a Payment Gateway block.
@@ -162,7 +182,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
-  hooks.consumeAiQuota = () => store.consumeAiRequest(flow.userId || `legacy-bot:${flow.id}`);
+  hooks.consumeAiQuota = () => store.consumeAiRequest(
+    flow.userId || `legacy-bot:${flow.id}`,
+    Number(effectivePlan?.limits?.aiDailyChats || 20)
+  );
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -303,11 +326,62 @@ async function handleResolverCommand(f, incoming, sendFn) {
   return true; // authorized resolver commands never enter the engine
 }
 
+function voiceTranscriptionErrorMessage(error) {
+  if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Enable it in Activate & Test to use the simulator microphone.";
+  if (error?.code === "VOICE_DAILY_LIMIT") {
+    return `You've used all ${error.limit || "your"} voice inputs for today (${error.used || error.limit}/${error.limit}). Your limit resets tomorrow.`;
+  }
+  if (error?.code === "VOICE_LIFETIME_LIMIT") {
+    return "You've used your 2 free lifetime voice conversations for this FlowBot account. Upgrade to Starter for 200 voice inputs/day.";
+  }
+  return "Sorry, I couldn't understand that voice note. Please try again or type your message.";
+}
+
+async function transcribeProviderAudio(incoming, provider, creds, flow) {
+  if (!flow?.voiceInputEnabled) {
+    const error = new Error("Voice input is disabled for this bot.");
+    error.code = "VOICE_DISABLED";
+    throw error;
+  }
+  if (flow?.userId) {
+    const voicePlan = await planForUser(flow.userId);
+    const ownerDailyLimit = voicePlan.id === "test_1rs"
+      ? Number(voicePlan.limits?.voiceInputsDaily || 200)
+      : 0;
+    const allowance = await store.consumeVoiceInput(
+      flow.userId, `${flow.id}|${incoming.from}`, 2, ownerDailyLimit
+    );
+    if (!allowance.allowed) {
+      const error = new Error("Voice input allowance exhausted.");
+      error.code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
+      error.used = allowance.used;
+      error.limit = allowance.limit;
+      throw error;
+    }
+  }
+  const session = flow ? await store.getChatSession(`${flow.id}|${incoming.from}`).catch(() => null) : null;
+  const voiceContext = buildVoiceContext(flow, session);
+  if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId, voiceContext);
+  let url = incoming.audioUrl;
+  const headers = {};
+  if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
+  if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
+  if (!url && provider === "whapi" && incoming.audioId) {
+    const base = String(creds.apiUrl || "https://gate.whapi.cloud").replace(/\/+$/, "");
+    url = `${base}/media/${encodeURIComponent(incoming.audioId)}`;
+  }
+  if (!url) throw new Error(`${provider} did not provide a downloadable voice-note URL.`);
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`${provider} audio download failed (${response.status}).`);
+  const contentType = response.headers.get("content-type") || incoming.mimeType || "audio/ogg";
+  return metaApi.transcribeBuffer(Buffer.from(await response.arrayBuffer()), contentType, voiceContext);
+}
+
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
     if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
-    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name);
+    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, { voiceInput: incoming.isVoice === true });
     const customerReplies = [];
     for (const reply of replies) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
@@ -442,6 +516,14 @@ const owns = (f, req) => !f.userId || f.userId === req.user.id;
 
 // Resolve active paid entitlements on the server for every protected feature.
 async function planForUser(userId) {
+  // The configured FlowBot owner gets a private Test Plan entitlement that mirrors
+  // Starter. This is an account-scoped override; it does not activate test_1rs
+  // globally or modify any customer's subscription.
+  const owner = await store.pool.query("SELECT email FROM users WHERE id=$1 LIMIT 1", [userId]);
+  if (adminPlugin.isOwnerEmail(owner.rows[0]?.email)) {
+    const starter = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='starter' LIMIT 1");
+    if (starter.rows[0]) return { ...starter.rows[0], id: "test_1rs", name: "Test Plan" };
+  }
   const { rows } = await store.pool.query(
     `SELECT p.id,p.name,p.limits,p.features
        FROM subscriptions s JOIN plans p ON p.id=s.plan_id
@@ -563,6 +645,7 @@ app.post("/api/flows", wrap(async (req, res) => {
     name: (req.body.name || "Untitled bot").slice(0, 60),
     nodes: req.body.nodes,
     edges: req.body.edges,
+    voiceInputEnabled: req.body.voiceInputEnabled === true,
     active: false,
     userId: req.user.id,
   });
@@ -583,7 +666,7 @@ app.put("/api/flows/:id", wrap(async (req, res) => {
   }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
-  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, userId: req.user.id });
+  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, userId: req.user.id });
   res.json({ ok: true });
 }));
 
@@ -611,6 +694,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
       id: f.id,
       provider: "meta",
       meta: { accessToken: b.accessToken, phoneNumberId: b.phoneNumberId, verifyToken },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "meta", webhook: `/meta/webhook/${f.id}`, verifyToken });
@@ -628,6 +712,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         apiTokenInstance: b.apiTokenInstance,
         apiUrl: (b.apiUrl || greenApi.GREEN_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "green", webhook: `/green/webhook/${f.id}` });
@@ -643,6 +728,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         token: b.token,
         apiUrl: (b.apiUrl || whapi.WHAPI_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "whapi", webhook: `/whapi/webhook/${f.id}` });
@@ -658,6 +744,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
         token: b.token,
         apiUrl: (b.apiUrl || whintaApi.WHINTA_API_BASE).replace(/\/+$/, ""),
       },
+      voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
     return res.json({ ok: true, provider: "whinta", webhook: `/whinta/webhook/${f.id}` });
@@ -666,7 +753,7 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
   // default: Twilio
   const { sid, token, number } = b;
   if (!sid || !token || !number) return res.status(400).json({ error: "sid, token and number are required" });
-  await store.upsert({ id: f.id, provider: "twilio", twilio: { sid, token, number }, active: true });
+  await store.upsert({ id: f.id, provider: "twilio", twilio: { sid, token, number }, voiceInputEnabled: b.voiceInputEnabled === true, active: true });
   res.json({ ok: true, provider: "twilio", webhook: `/whatsapp/${f.id}` });
 }));
 
@@ -713,6 +800,75 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: simulatorReplies(replies) });
 }));
+
+// Simulator voice notes use the same transcription + intent pipeline and account-wide
+// quotas as real WhatsApp voice messages. The browser streams audio bytes, never API keys.
+app.post("/api/flows/:id/simulate-voice",
+  express.raw({ type: "audio/*", limit: "24mb" }),
+  wrap(async (req, res) => {
+    let stage = "loading flow";
+    try {
+      const f = await store.get(req.params.id);
+      if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+      if (!f.voiceInputEnabled) return res.status(403).json({
+        error: voiceTranscriptionErrorMessage({ code: "VOICE_DISABLED" }), code: "VOICE_DISABLED",
+      });
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        return res.status(400).json({ error: "Record a voice message before sending." });
+      const mimeType = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim().toLowerCase();
+      if (!/^audio\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
+        return res.status(415).json({ error: "This browser audio format is not supported. Try Chrome or Firefox." });
+      const from = "simulator";
+      const key = `${f.id}|${from}`;
+      let allowance = { allowed: true, used: 0, limit: null, planId: "free" };
+      if (f.userId) {
+        stage = "checking voice usage quota";
+        allowance = await store.consumeVoiceInput(f.userId, key, 2);
+        if (!allowance.allowed) {
+          const code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
+          const error = { code, used: allowance.used, limit: allowance.limit };
+          return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
+        }
+      }
+      stage = "loading conversation context";
+      const session = await store.getChatSession(key).catch(() => null);
+      const context = buildVoiceContext(f, session);
+      stage = "transcribing audio with Groq";
+      const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
+      stage = "processing voice intent and running the bot";
+      const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
+      res.json({
+        transcript,
+        replies: simulatorReplies(replies),
+        usage: { used: allowance.used, limit: allowance.limit, planId: allowance.planId },
+      });
+    } catch (error) {
+      // Catch flow lookup, quota/database, transcription and intent errors so the browser
+      // receives a useful safe message instead of the generic Express 500 response.
+      console.error(`Simulator voice failed while ${stage}:`, error?.stack || error?.message || error);
+      const message = /GROQ_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
+        ? "Voice AI is not configured on the FlowBot server. Please contact support."
+        : /Groq.*\(401\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
+          ? "FlowBot's voice AI authentication failed. Please contact support."
+          : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
+            ? "Voice AI is temporarily rate-limited. Please try again later."
+            : stage === "transcribing audio with Groq"
+              ? (() => {
+                  const detail = String(error?.message || "")
+                    .replace(/^Groq transcription failed:\s*/i, "")
+                    .replace(/(?:Bearer|token|api[_ -]?key)\s*[:=]?\s*\S+/ig, "[redacted]")
+                    .slice(0, 220);
+                  return detail
+                    ? `Audio transcription failed: ${detail}`
+                    : "Audio transcription failed. Please try a shorter recording or type your message.";
+                })()
+              : stage === "checking voice usage quota" || stage === "loading flow"
+                ? "Unable to load this bot or check voice usage right now. Please refresh and try again."
+                : "Voice processing failed. Please try again or type your message.";
+      return res.status(502).json({ error: message, code: "VOICE_PROCESSING_FAILED", stage });
+    }
+  })
+);
 
 /* ------------------- Payments (bring-your-own gateway) -------------------
    Every owner connects their own Razorpay / Stripe account: keys + webhook secret are saved per bot
@@ -888,9 +1044,25 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   if (!f || !f.active || f.provider !== "twilio") return res.type("text/xml").send(twiml(["This bot is not active."]));
   const from = req.body.From || "unknown";
   const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
+  const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
   res.type("text/xml").send(twiml([]));
   (async () => {
-    const replies = await runBot(f, "twilio", from, incomingText, req.body.ProfileName);
+    let text = incomingText;
+    let isVoice = false;
+    if (hasAudio) {
+      try {
+        text = await transcribeProviderAudio({
+          audioUrl: req.body.MediaUrl0,
+          mimeType: req.body.MediaContentType0 || "audio/ogg",
+        }, "twilio", f.twilio, f);
+        isVoice = true;
+      } catch (error) {
+        console.error("Twilio voice transcription failed:", error.message);
+        await twilioApi.sendText(f.twilio, from, voiceTranscriptionErrorMessage(error));
+        return;
+      }
+    }
+    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, { voiceInput: isVoice });
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
@@ -920,8 +1092,25 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   const incoming = metaApi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200); // delivery/read status events — nothing to do
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  const sendText = (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "meta", f.meta, f);
+        incoming.isVoice = true;
+        handleInbound(f, "meta", incoming,
+          sendText,
+          (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
+          (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+      } catch (error) {
+        console.error("WhatsApp voice transcription failed:", error.message);
+        await sendText(voiceTranscriptionErrorMessage(error));
+      }
+    })().catch((error) => console.error("WhatsApp voice processing failed:", error.message));
+    return;
+  }
   handleInbound(f, "meta", incoming,
-    (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg),
+    sendText,
     (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
     (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
 }));
@@ -934,10 +1123,21 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   const incoming = greenApi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
-  handleInbound(f, "green", incoming,
-    (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg),
-    null,
-    (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
+  const sendText = (msg, to = incoming.from) => greenApi.sendText(f.green, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "green", f.green, f);
+        incoming.isVoice = true;
+        handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
+      } catch (error) {
+        console.error("Green API voice transcription failed:", error.message);
+        await sendText(voiceTranscriptionErrorMessage(error));
+      }
+    })().catch((error) => console.error("Green API voice processing failed:", error.message));
+    return;
+  }
+  handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
 }));
 
 /* ------------------- Whapi.cloud webhook ------------------- */
@@ -948,10 +1148,21 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   const incoming = whapi.extractIncoming(req.body);
   if (!incoming) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
-  handleInbound(f, "whapi", incoming,
-    (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg),
-    null,
-    (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
+  const sendText = (msg, to = incoming.from) => whapi.sendText(f.whapi, to, msg);
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi, f);
+        incoming.isVoice = true;
+        handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
+      } catch (error) {
+        console.error("Whapi voice transcription failed:", error.message);
+        await sendText(voiceTranscriptionErrorMessage(error));
+      }
+    })().catch((error) => console.error("Whapi voice processing failed:", error.message));
+    return;
+  }
+  handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
 }));
 
 /* ------------------- Whinta (app.whinta.com) webhook ------------------- */
@@ -968,8 +1179,24 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "whinta" || !f.whinta) return res.sendStatus(200);
   const incoming = whintaApi.extractIncoming(req.body);
-  if (!incoming || !incoming.text) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && incoming.type !== "audio")) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  if (incoming.type === "audio") {
+    (async () => {
+      try {
+        incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta, f);
+        incoming.isVoice = true;
+        handleInbound(f, "whinta", incoming,
+          (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
+          null,
+          (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
+      } catch (error) {
+        console.error("Whinta voice transcription failed:", error.message);
+        await whintaApi.sendText(f.whinta, incoming.from, voiceTranscriptionErrorMessage(error));
+      }
+    })().catch((error) => console.error("Whinta voice processing failed:", error.message));
+    return;
+  }
   handleInbound(f, "whinta", incoming,
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,

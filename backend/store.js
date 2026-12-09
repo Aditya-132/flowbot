@@ -69,6 +69,7 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whapi JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS voice_input_enabled BOOLEAN NOT NULL DEFAULT false;`);
 
   // Numeric tickets for the separate resolver-based human handover block.
   await pool.query(`CREATE TABLE IF NOT EXISTS human_handoff_tickets (
@@ -101,6 +102,28 @@ async function init() {
       usage_date    DATE NOT NULL,
       request_count INT NOT NULL DEFAULT 0,
       updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+
+  // Free accounts can start two distinct voice conversations across all bots, once per lifetime.
+  // The unique (user, bot + sender) key lets those same conversations continue without consuming
+  // another slot. Paid plans bypass this lifetime allowance.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS voice_conversations (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      conversation_key TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, conversation_key)
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS voice_conversations_user_created ON voice_conversations (user_id, created_at);`);
+  // Daily voice transcription allowance shared by WhatsApp webhooks and simulator.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS voice_usage_daily (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      usage_date DATE NOT NULL,
+      request_count INT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
   await pool.query(`
@@ -169,6 +192,29 @@ async function init() {
   // Retire the old ₹1 checkout test plan without deleting it, since historical
   // subscriptions may still reference its plan row.
   await pool.query("UPDATE plans SET active=false, updated_at=now() WHERE id='test_1rs' AND active=true");
+  await pool.query(`
+    UPDATE plans
+       SET features = features || '["2 WhatsApp voice conversations (lifetime)"]'::jsonb,
+           updated_at = now()
+     WHERE id='free' AND NOT features @> '["2 WhatsApp voice conversations (lifetime)"]'::jsonb;
+    UPDATE plans
+       SET features = (SELECT COALESCE(jsonb_agg(item), '[]'::jsonb) FROM jsonb_array_elements(plans.features) AS expanded(item) WHERE item <> '"Unlimited WhatsApp voice input"'::jsonb) || '["200 WhatsApp voice inputs/day"]'::jsonb,
+           limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{voiceInputsDaily}', '200'::jsonb, true),
+           updated_at = now()
+     WHERE id='starter'
+       AND (features @> '["Unlimited WhatsApp voice input"]'::jsonb OR NOT features @> '["200 WhatsApp voice inputs/day"]'::jsonb);
+    UPDATE plans
+       SET features = (SELECT COALESCE(jsonb_agg(item), '[]'::jsonb) FROM jsonb_array_elements(plans.features) AS expanded(item) WHERE item <> '"Unlimited WhatsApp voice input"'::jsonb) || '["1,000 WhatsApp voice inputs/day"]'::jsonb,
+           limits = jsonb_set(COALESCE(limits, '{}'::jsonb), '{voiceInputsDaily}', '1000'::jsonb, true),
+           updated_at = now()
+     WHERE id='scale'
+       AND (features @> '["Unlimited WhatsApp voice input"]'::jsonb OR NOT features @> '["1,000 WhatsApp voice inputs/day"]'::jsonb);
+    UPDATE plans
+       SET features = features || '["Voice transcription context: up to 900 characters"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('free','starter','scale')
+       AND NOT features @> '["Voice transcription context: up to 900 characters"]'::jsonb;
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id BIGSERIAL PRIMARY KEY,
@@ -438,6 +484,7 @@ const rowToFlow = (r) =>
     payments: r.payments,
     provider: r.provider,
     active: r.active,
+    voiceInputEnabled: r.voice_input_enabled === true,
     userId: r.user_id,
     updatedAt: r.updated_at,
     publicKey: r.public_key,
@@ -495,6 +542,161 @@ module.exports = {
   ready,
   pool,
   dbTarget,
+
+  // Allow an existing bot/customer voice conversation forever, while limiting Free accounts
+  // to two distinct conversations for the lifetime of the account. A per-user advisory lock
+  // serializes first-time conversations across concurrent serverless webhook invocations.
+  consumeVoiceConversation: async (userId, conversationKey, freeLimit = 2) => {
+    if (!userId) return { allowed: true, premium: true, used: 0, limit: null };
+    const { rows } = await pool.query(
+      `WITH account_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtext($1))
+       ),
+       paid_plan AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1
+             FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+            WHERE s.user_id=$1 AND s.status='active'
+              AND s.starts_at<=now() AND s.ends_at>now() AND p.id<>'free'
+         ) AS premium
+         FROM account_lock
+       ),
+       existing_conversation AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1 FROM voice_conversations
+            WHERE user_id=$1 AND conversation_key=$2
+         ) AS already_used
+         FROM account_lock
+       ),
+       current_usage AS MATERIALIZED (
+         SELECT COUNT(*)::int AS used
+           FROM voice_conversations, account_lock
+          WHERE user_id=$1
+       ),
+       decision AS MATERIALIZED (
+         SELECT paid_plan.premium, existing_conversation.already_used, current_usage.used
+           FROM paid_plan CROSS JOIN existing_conversation CROSS JOIN current_usage
+       ),
+       inserted AS (
+         INSERT INTO voice_conversations (user_id, conversation_key)
+         SELECT $1, $2 FROM decision
+          WHERE NOT premium AND NOT already_used AND used < $3
+         ON CONFLICT (user_id, conversation_key) DO NOTHING
+         RETURNING conversation_key
+       )
+       SELECT
+         premium,
+         (premium OR already_used OR EXISTS (SELECT 1 FROM inserted)) AS allowed,
+         (SELECT used FROM current_usage) +
+           CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 1 ELSE 0 END AS used,
+         $3::int AS lifetime_limit
+       FROM decision`,
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
+    );
+    const row = rows[0] || {};
+    return {
+      allowed: row.allowed === true,
+      premium: row.premium === true,
+      used: Number(row.used || 0),
+      limit: Number(row.lifetime_limit ?? freeLimit),
+    };
+  },
+
+  // Consume one voice input. Free accounts keep the two lifetime conversation allowance;
+  // Starter gets 200 voice inputs/day and Scale gets 1,000/day (account timezone).
+  // The daily upsert is atomic across concurrent serverless requests.
+  consumeVoiceInput: async (userId, conversationKey, freeLimit = 2, dailyLimitOverride = 0) => {
+    if (!userId) return { allowed: false, planId: "free", used: 0, limit: freeLimit };
+    const { rows } = await pool.query(
+      `WITH account_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtext($1))
+       ),
+       active_plan AS MATERIALIZED (
+         SELECT p.id AS plan_id
+           FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+          WHERE s.user_id=$1 AND s.status='active'
+            AND s.starts_at<=now() AND s.ends_at>now()
+          ORDER BY s.created_at DESC LIMIT 1
+       ),
+       selected_plan AS MATERIALIZED (
+         SELECT 'test_1rs'::text AS plan_id WHERE $4::int > 0
+         UNION ALL SELECT plan_id FROM active_plan WHERE $4::int <= 0
+         UNION ALL SELECT 'free' WHERE $4::int <= 0 AND NOT EXISTS (SELECT 1 FROM active_plan)
+       ),
+       plan_limit AS MATERIALIZED (
+         SELECT plan_id, CASE
+           WHEN $4::int > 0 THEN $4::int
+           WHEN plan_id IN ('starter','test_1rs') THEN 200
+           WHEN plan_id='scale' THEN 1000
+           ELSE 0
+         END::int AS daily_limit
+         FROM selected_plan
+       ),
+       account_day AS MATERIALIZED (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
+         )))::date AS usage_date
+       ),
+       free_state AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1 FROM voice_conversations
+            WHERE user_id=$1 AND conversation_key=$2
+         ) AS already_used,
+         COUNT(*)::int AS used
+         FROM voice_conversations, account_lock
+         WHERE user_id=$1
+       ),
+       free_inserted AS (
+         INSERT INTO voice_conversations (user_id, conversation_key)
+         SELECT $1, $2
+           FROM plan_limit, free_state
+          WHERE plan_id='free' AND NOT already_used AND used < $3
+         ON CONFLICT (user_id, conversation_key) DO NOTHING
+         RETURNING conversation_key
+       ),
+       daily_consumed AS (
+         INSERT INTO voice_usage_daily (user_id, usage_date, request_count)
+         SELECT $1, account_day.usage_date, 1
+           FROM account_day, plan_limit, account_lock
+          WHERE plan_limit.plan_id<>'free' AND plan_limit.daily_limit>0
+         ON CONFLICT (user_id) DO UPDATE SET
+           usage_date=EXCLUDED.usage_date,
+           request_count=CASE
+             WHEN voice_usage_daily.usage_date=EXCLUDED.usage_date
+               THEN voice_usage_daily.request_count+1
+             ELSE 1
+           END,
+           updated_at=now()
+         WHERE voice_usage_daily.usage_date<>EXCLUDED.usage_date
+            OR voice_usage_daily.request_count<(SELECT daily_limit FROM plan_limit)
+         RETURNING request_count
+       )
+       SELECT
+         plan_limit.plan_id,
+         CASE WHEN plan_limit.plan_id='free' THEN $3::int ELSE plan_limit.daily_limit END AS usage_limit,
+         CASE WHEN plan_limit.plan_id='free'
+           THEN free_state.used + CASE WHEN EXISTS (SELECT 1 FROM free_inserted) THEN 1 ELSE 0 END
+           ELSE COALESCE(
+             (SELECT request_count FROM daily_consumed),
+             (SELECT request_count FROM voice_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),
+             0
+           )
+         END::int AS used,
+         CASE WHEN plan_limit.plan_id='free'
+           THEN free_state.already_used OR EXISTS (SELECT 1 FROM free_inserted)
+           ELSE EXISTS (SELECT 1 FROM daily_consumed)
+         END AS allowed
+       FROM plan_limit CROSS JOIN free_state CROSS JOIN account_day`,
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0), Math.max(0, Number(dailyLimitOverride) || 0)]
+    );
+    const row = rows[0] || {};
+    return {
+      allowed: row.allowed === true,
+      planId: row.plan_id || "free",
+      used: Number(row.used || 0),
+      limit: Number(row.usage_limit ?? freeLimit),
+    };
+  },
 
   // Atomically consume one AI request for this account's local calendar day.
   // A single-row upsert serializes concurrent requests across serverless instances.
@@ -562,9 +764,9 @@ module.exports = {
 
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -577,6 +779,7 @@ module.exports = {
          provider   = COALESCE($9, flows.provider),
          active     = COALESCE($10, flows.active),
          user_id    = COALESCE($11, flows.user_id),
+         voice_input_enabled = COALESCE($13, flows.voice_input_enabled),
          updated_at = now()
        RETURNING *`,
       [
@@ -592,6 +795,7 @@ module.exports = {
         typeof flow.active === "boolean" ? flow.active : null,
         flow.userId ?? null,
         flow.whinta ? JSON.stringify(flow.whinta) : null,
+        typeof flow.voiceInputEnabled === "boolean" ? flow.voiceInputEnabled : null,
       ]
     );
     dropFlow(flow.id);

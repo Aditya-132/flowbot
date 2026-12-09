@@ -36,7 +36,10 @@ function extractIncoming(body) {
   if (!msg) return null;
   const from = msg.chat_id || msg.from || "";
   if (!from) return null;
-  return { from, text: extractText(msg), id: msg.id, name: msg.from_name };
+  const audio = msg.audio || msg.voice || null;
+  const audioUrl = audio?.link || audio?.url || audio?.download_url || audio?.downloadUrl || "";
+  if (audio) return { from, text: "", id: msg.id, name: msg.from_name, type: "audio", audioUrl, audioId: audio.id || msg.id, mimeType: audio.mime_type || audio.mimeType || "audio/ogg" };
+  return { from, text: extractText(msg), id: msg.id, name: msg.from_name, type: "text" };
 }
 
 /** Send a plain text message via Whapi.cloud. */

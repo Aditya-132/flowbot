@@ -686,7 +686,7 @@ function Builder({ user, onAuthed, onLogout }) {
     api.currentSubscription()
       .then(({ subscription }) => {
         if (active) setHasPremiumAccess(
-          !!subscription && ["starter", "scale"].includes(String(subscription.plan_id).toLowerCase())
+          !!subscription && ["starter", "scale", "test_1rs"].includes(String(subscription.plan_id).toLowerCase())
         );
       })
       .catch(() => { if (active) setHasPremiumAccess(false); });
@@ -713,9 +713,15 @@ function Builder({ user, onAuthed, onLogout }) {
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
+  const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
+  const [micRecording, setMicRecording] = useState(false);
+  const [micBusy, setMicBusy] = useState(false);
+  const [voiceUsage, setVoiceUsage] = useState(null);
+  const micRecorderRef = useRef(null);
+  const micStreamRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [customBlocks, setCustomBlocks] = useState([]);
@@ -1121,9 +1127,9 @@ function Builder({ user, onAuthed, onLogout }) {
     try {
       let id = botId;
       if (id) {
-        await api.updateFlow(id, { name: botName, nodes, edges });
+        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled });
       } else {
-        const created = await api.createFlow({ name: botName, nodes, edges });
+        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled });
         id = created.id;
         setBotId(id);
       }
@@ -1151,6 +1157,8 @@ function Builder({ user, onAuthed, onLogout }) {
       const loadedEdges = (f.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to));
       setBotId(f.id); setBotName(f.name); setNodes(loadedNodes); setEdges(loadedEdges);
       setActivated(!!f.active);
+      setVoiceInputEnabled(f.voiceInputEnabled === true);
+      setVoiceUsage(null);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
       setMetaCreds({ accessToken: "", phoneNumberId: f.meta?.phoneNumberId || "" });
@@ -1168,7 +1176,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function newFlow() {
-    setBotId(null); setBotName("My WhatsApp Bot");
+    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false);
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
@@ -1370,6 +1378,7 @@ function Builder({ user, onAuthed, onLogout }) {
               : provider === "whinta"
                 ? { provider: "whinta", ...whintaCreds }
             : creds;
+      payload.voiceInputEnabled = voiceInputEnabled;
       const r = await api.activate(botId, payload);
       setActivated(true);
       setActivation({ webhook: r.webhook, verifyToken: r.verifyToken });
@@ -1439,6 +1448,69 @@ function Builder({ user, onAuthed, onLogout }) {
       setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
     } catch (e) {
       setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]);
+    }
+  }
+
+  async function toggleSimulatorMic() {
+    if (micBusy) return;
+    if (micRecorderRef.current?.state === "recording") {
+      micRecorderRef.current.stop();
+      setMicRecording(false);
+      return;
+    }
+    if (!voiceInputEnabled) { flash("Turn on Voice Input in Activate & Test first.", true); return; }
+    const flowId = await ensureSaved();
+    if (!flowId) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      flash("Microphone recording is not supported in this browser. Try the latest Chrome.", true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      micRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data?.size) chunks.push(event.data); };
+      recorder.onerror = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        micStreamRef.current = null;
+        micRecorderRef.current = null;
+        setMicRecording(false);
+        flash("Microphone recording failed. Please try again.", true);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        micStreamRef.current = null;
+        micRecorderRef.current = null;
+        setMicRecording(false);
+        const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
+        const audio = new Blob(chunks, { type });
+        if (!audio.size) { flash("No audio was captured. Try recording again.", true); return; }
+        if (audio.size > 24 * 1024 * 1024) { flash("Voice recording is too large. Keep it under 24 MB.", true); return; }
+        setMicBusy(true);
+        try {
+          const result = await api.simulateVoice(flowId, audio, type);
+          setVoiceUsage(result.usage || null);
+          setChat((messages) => [
+            ...messages,
+            { side: "me", text: "🎙️ " + result.transcript },
+            ...(result.replies || []).map(parseSimulatorReply),
+          ]);
+        } catch (error) {
+          setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Voice input failed.") }]);
+        } finally {
+          setMicBusy(false);
+        }
+      };
+      recorder.start(250);
+      setMicRecording(true);
+    } catch (error) {
+      micStreamRef.current?.getTracks().forEach((track) => track.stop());
+      micStreamRef.current = null;
+      flash(error?.name === "NotAllowedError" ? "Allow microphone access in your browser to record a test voice note." : "Could not start the microphone. Please try again.", true);
     }
   }
 
@@ -3137,6 +3209,15 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
+          <div style={{ ...S.credCard, marginBottom: 12 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 800, color: "#0f172a" }}>
+              <input type="checkbox" checked={voiceInputEnabled} onChange={(e) => { setVoiceInputEnabled(e.target.checked); setDirty(true); }} />
+              🎙️ Activate &amp; Test Voice Input
+            </label>
+            <div style={{ margin: "6px 0 0 26px", fontSize: 12, lineHeight: 1.55, color: "#64748b" }}>
+              When enabled, WhatsApp voice notes are transcribed with FlowBot’s Groq service and interpreted against this bot’s existing blocks, options and variables. No API key is needed from you.
+            </div>
+          </div>
           <div style={S.credCard}>
             <div style={S.paneTitle}>Connect a provider</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
@@ -3391,12 +3472,35 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             )}
             <div style={S.phoneInput}>
+              <button
+                type="button"
+                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Activate & Test"}
+                aria-label={micRecording ? "Stop voice recording" : "Record voice message"}
+                disabled={!botId || micBusy}
+                onClick={toggleSimulatorMic}
+                style={{
+                  width: 38, height: 38, flexShrink: 0, borderRadius: "50%",
+                  border: micRecording ? "1px solid #dc2626" : "1px solid #cbd5e1",
+                  background: micRecording ? "#fee2e2" : "#ffffff",
+                  color: micRecording ? "#b91c1c" : voiceInputEnabled ? "#0f766e" : "#94a3b8",
+                  cursor: !botId || micBusy ? "not-allowed" : "pointer",
+                  fontSize: 17, opacity: !botId || micBusy ? 0.5 : 1,
+                }}>
+                {micBusy ? "…" : micRecording ? "■" : "🎙️"}
+              </button>
               <input style={{ ...S.input, flex: 1, borderRadius: 20 }}
-                placeholder={botId ? "Type a message…" : "Save the flow first"}
-                disabled={!botId} value={chatInput}
+                placeholder={micRecording ? "Recording… tap ■ to send" : micBusy ? "Transcribing voice…" : botId ? "Type a message…" : "Save the flow first"}
+                disabled={!botId || micRecording || micBusy} value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && sendChat()} />
-              <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: botId ? 1 : 0.45 }} disabled={!botId} onClick={sendChat}>➤</button>
+              <button style={{ ...S.primaryBtn, borderRadius: 20, padding: "8px 16px", opacity: botId ? 1 : 0.45 }} disabled={!botId || micRecording || micBusy} onClick={sendChat}>➤</button>
+            </div>
+            <div style={{ padding: "4px 12px 8px", fontSize: 10, color: "#94a3b8", textAlign: "center" }}>
+              {micRecording ? "Recording voice note · tap ■ when finished" : voiceUsage?.limit
+                ? voiceUsage.planId === "free"
+                  ? `Free lifetime voice conversations: ${voiceUsage.used}/${voiceUsage.limit}`
+                  : `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
+                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Activate & Test to use the mic"}
             </div>
           </div>
         </div>

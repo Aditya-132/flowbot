@@ -132,7 +132,8 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
-  const msgs = [...history.slice(-10), { role: "user", content: String(userText).slice(0, 2000) }];
+  // Keep every turn retained in the active session so voice and typed messages share the same full AI context.
+  const msgs = [...history.slice(-20), { role: "user", content: String(userText).slice(0, 2000) }];
   let url, headers, body, pick;
   if (provider === "groq") {
     const token = String(process.env.GROQ_API_KEY || "").trim();
