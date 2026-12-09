@@ -78,8 +78,7 @@ test("AI Takeover can book an appointment through configured collect and confirm
 
   await withGroqMock([
     { action: "navigate", nodeId: "appointment" },
-    { action: "consume" },
-  ], async () => {
+  ], async (getCalls) => {
     const session = { state: null, vars: {} };
     await handleMessage(flow, "Hi", session);
     let replies = await handleMessage(flow, "I want to book an appointment", session);
@@ -93,6 +92,7 @@ test("AI Takeover can book an appointment through configured collect and confirm
     assert.equal(session.state, null);
     assert.equal(session.aiTakeoverNodeId, undefined);
     assert.equal(session.carryVars.appointmentTime, "Tomorrow at 5 PM");
+    assert.equal(getCalls(), 1, "the customer's answer must be consumed by the active block without another AI routing call");
   });
 });
 
