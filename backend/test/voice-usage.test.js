@@ -60,11 +60,28 @@ test("Starter voice quota is 200 inputs per account-local day", async () => {
   try {
     const result = await store.consumeVoiceInput("starter-user", "bot-1|simulator", 2);
     assert.deepEqual(result, { allowed: false, planId: "starter", used: 200, limit: 200 });
-    assert.deepEqual(captured.params, ["starter-user", "bot-1|simulator", 2]);
+    assert.deepEqual(captured.params, ["starter-user", "bot-1|simulator", 2, 0]);
     assert.match(captured.sql, /WHEN 'starter' THEN 200/);
     assert.match(captured.sql, /WHEN 'test_1rs' THEN 200/);
     assert.match(captured.sql, /voice_usage_daily/);
     assert.match(captured.sql, /request_count\s*<\s*\(SELECT daily_limit FROM plan_limit\)/);
+  } finally {
+    store.pool.query = originalQuery;
+  }
+});
+
+test("owner Test Plan can override the daily voice quota without changing the public Starter quota", async () => {
+  const originalQuery = store.pool.query;
+  let captured;
+  store.pool.query = async (sql, params) => {
+    captured = { sql, params };
+    return { rows: [{ plan_id: "test_1rs", usage_limit: 200, used: 199, allowed: true }] };
+  };
+  try {
+    const result = await store.consumeVoiceInput("owner-user", "bot-1|simulator", 2, 200);
+    assert.deepEqual(result, { allowed: true, planId: "test_1rs", used: 199, limit: 200 });
+    assert.deepEqual(captured.params, ["owner-user", "bot-1|simulator", 2, 200]);
+    assert.match(captured.sql, /WHEN \$4::int > 0 THEN \$4::int/);
   } finally {
     store.pool.query = originalQuery;
   }
