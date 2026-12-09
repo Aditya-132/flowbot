@@ -990,12 +990,35 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           human_handoff: "Escalate the conversation to a human agent",
           shopify_action: "Run the configured Shopify action",
         }[n.type] || `Execute the configured ${n.type} block`);
+      const isMenu = menuTypes.has(n.type);
+      const isCollector = Boolean(collectConfig[n.type]) || n.type === "csat" ||
+        (n.type === "custom" && Array.isArray(c.steps) && c.steps.some((step) => step?.kind === "ask"));
+      const faqPairs = n.type === "faq" && Array.isArray(c.pairs)
+        ? c.pairs.slice(0, 40).map((pair) => ({
+            question: String(pair?.k || "").slice(0, 160),
+            answer: String(pair?.a || "").slice(0, 600),
+          })).filter((pair) => pair.question && pair.answer)
+        : undefined;
+      const customQuestions = n.type === "custom" && Array.isArray(c.steps)
+        ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
+            field: String(step.field || "value").slice(0, 80),
+            question: String(step.question || "Please share the details").slice(0, 180),
+            required: step.required !== false && step.optional !== true,
+          }))
+        : undefined;
       return {
         id: n.id,
         type: n.type,
         label: c.label || n.type,
         purpose: String(purpose).slice(0, 240),
         collects: String(c.field || (n.type === "appointment" ? "appointmentTime" : "")).slice(0, 80),
+        ...(isCollector ? {
+          question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
+          required: c.required !== false && c.optional !== true,
+        } : {}),
+        ...(isMenu ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 120)) } : {}),
+        ...(faqPairs?.length ? { faqPairs } : {}),
+        ...(customQuestions?.length ? { customQuestions } : {}),
       };
     });
   const takeoverSafeVars = Object.fromEntries(
@@ -1017,7 +1040,18 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const purpose = c.question || c.prompt || c.message || c.label || c.description ||
         ({ appointment: "Appointment details", collect: "Collect customer detail", collect_phone: "Collect phone number",
           collect_email: "Collect email", booking_confirm: "Booking confirmation", http_request: "Connected booking/API action" }[node.type] || node.type);
-      return { id: node.id, type: node.type, purpose: String(purpose).slice(0, 110) };
+      return {
+        id: node.id,
+        type: node.type,
+        purpose: String(purpose).slice(0, 110),
+        ...(menuTypes.has(node.type) ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 100)) } : {}),
+        ...(node.type === "faq" && Array.isArray(c.pairs) ? {
+          faqPairs: c.pairs.slice(0, 30).map((pair) => ({
+            question: String(pair?.k || "").slice(0, 120),
+            answer: String(pair?.a || "").slice(0, 400),
+          })).filter((pair) => pair.question && pair.answer),
+        } : {}),
+      };
     };
     const walk = (node, chain, seen) => {
       if (!node || chain.length >= 10 || routes.length >= 40 || seen.has(node.id)) return;
@@ -1049,7 +1083,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "EMPLOYEE MINDSET: Own the customer's request from first message to a clear outcome. Be warm, professional, proactive and accountable. Do not behave like a generic FAQ bot or make the customer manage your workflow.",
     "Understand the real goal behind the customer's words. Before asking anything, inspect the configured flow routes and choose the complete route that best matches the request. Start at its first relevant step; do not jump into the middle or ask for details out of sequence.",
     "CRITICAL INPUT RULE: Once you have navigated to a block that is waiting for customer input, the next customer message is the answer to that block. The engine will consume it and continue along its connected path automatically. Never ask the AI to reinterpret that answer, never navigate to another collection block while one is waiting, and never repeat a question that was just answered.",
-    "For appointment booking, follow the connected appointment path in order. Ask each configured question exactly once; accept the customer's answer as the current field value; let menus accept the selected option; continue until the configured booking/API/confirmation action has run.",
+    "For appointment booking, inspect the entire matching connected route first. Collect every required field in that route in order, using the exact configured question; do not skip required fields or ask for optional fields unless the customer volunteers them. Use existing conversation variables for fields already supplied. Let the engine consume each answer and continue automatically until the configured booking/API/confirmation action has actually run.",
+    "OPTIONS RULE: When a configured menu, quick-reply, language, interactive-list or custom choice step has options, navigate to that step so the engine displays the actual configured options as a numbered/tappable list. Never invent, concatenate or paraphrase the available choices, and do not ask an open-ended question when configured options exist.",
+    "FAQ RULE: Answer business FAQs directly from the supplied FAQ question/answer pairs and business context. This includes opening hours, timings, address, location, fees, services, policies and contact details when configured. Match the customer's question to the closest FAQ and answer naturally without entering a booking flow or making them type 0. If the answer is not present, say you do not have that detail and offer human help; never guess.",
+    "CONTROL RULE: You own the conversation and decide whether the customer is asking a question, selecting an option, or requesting an action. Keep the current task and collected details in context. Answer side questions (such as clinic timings or address) directly, then resume the pending task only when appropriate; never lose or restart the booking journey.",
     "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
     "Understand the real goal behind the customer's words. Ask focused questions, one at a time where practical, and collect only the details needed to complete the task.",
     "Act like a trained sales and operations employee: answer product/service questions using configured business knowledge, help customers compare suitable options, explain policies, qualify genuine leads, handle support requests and guide customers through the next practical step.",
@@ -1070,7 +1107,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
     `Connected flow routes (ordered paths): ${JSON.stringify(flowRoutes)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
-    "Be proactive: ask only for information required by the next configured step, execute the flow's actions, verify their actual result from the engine's response, then finish."
+    "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
   // AI Takeover owns routing while active. The deterministic engine executes
