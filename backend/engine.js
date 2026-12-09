@@ -1222,7 +1222,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
-    if (!target || target.id === takeoverId || ["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(target.type)) {
+    const aiAskedBlockTypes = new Set(["menu", "clickable_menu", "quick_reply", "interactive_list", "language", "collect", "collect_number", "collect_email", "collect_phone", "collect_address", "appointment", "custom"]);
+    if (!target || target.id === takeoverId || ["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(target.type) || aiAskedBlockTypes.has(target.type)) {
       session.state = `takeover|${takeoverId}`;
       out.push("I couldn't match that request to a configured step. Could you tell me a little more?");
       return out;
