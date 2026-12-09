@@ -121,25 +121,27 @@ async function sendEmailSmtp(c, vars) {
    BYOK providers remain available. Server credentials are read from env only. */
 
 const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.8-flash" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
   console.error("[FlowBot AI]", JSON.stringify({ event, ...details }));
 }
 
-function classifyAiHttpError(status) {
-  if (status === 401 || status === 403) return "GROQ_AUTH_ERROR";
-  if (status === 429) return "GROQ_RATE_LIMIT";
-  if (status >= 500) return "GROQ_PROVIDER_ERROR";
-  return "GROQ_HTTP_ERROR";
+function classifyAiHttpError(status, provider) {
+  const prefix = String(provider || "AI").toUpperCase();
+  if (status === 401 || status === 403) return `${prefix}_AUTH_ERROR`;
+  if (status === 429) return `${prefix}_RATE_LIMIT`;
+  if (status >= 500) return `${prefix}_PROVIDER_ERROR`;
+  if (status === 413) return `${prefix}_PAYLOAD_TOO_LARGE`;
+  return `${prefix}_HTTP_ERROR`;
 }
 
 async function aiReply(c, history, userText, vars, consumeQuota) {
-  // FlowBot-managed AI is Groq-only. Ignore legacy/custom provider settings.
-  const provider = "groq";
-  const model = AI_DEFAULT_MODELS.groq;
-  const apiKey = "";
+  // FlowBot-managed AI uses Gemini for AI Takeover and AI Reply.
+  const provider = "gemini";
+  const model = AI_DEFAULT_MODELS.gemini;
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   const system = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
@@ -147,7 +149,20 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   // Keep every turn retained in the active session so voice and typed messages share the same full AI context.
   const msgs = [...history.slice(-20), { role: "user", content: String(userText).slice(0, 2000) }];
   let url, headers, body, pick;
-  if (provider === "groq") {
+  if (provider === "gemini") {
+    if (!apiKey) {
+      logAiDiagnostic("MISSING_GEMINI_API_KEY");
+      return { ok: false, errorCode: "MISSING_GEMINI_API_KEY", error: "AI provider is not configured on the server." };
+    }
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    headers = { "x-goog-api-key": apiKey, "content-type": "application/json" };
+    body = {
+      system_instruction: { parts: [{ text: system }] },
+      contents: msgs.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+      generationConfig: { maxOutputTokens: 500 },
+    };
+    pick = (d) => (d.candidates?.[0]?.content?.parts || []).map((p) => p.text).filter(Boolean).join("\n");
+  } else if (provider === "groq") {
     const token = String(process.env.GROQ_API_KEY || "").trim();
     if (!token) {
       logAiDiagnostic("MISSING_GROQ_API_KEY");
@@ -204,24 +219,25 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   try {
     const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: ctrl.signal });
     if (!res.ok) {
-      const errorCode = classifyAiHttpError(res.status);
-      logAiDiagnostic("GROQ_REQUEST_FAILED", { errorCode, httpStatus: res.status });
+      const errorCode = classifyAiHttpError(res.status, provider);
+      logAiDiagnostic("AI_PROVIDER_REQUEST_FAILED", { provider, errorCode, httpStatus: res.status });
       return { ok: false, errorCode, error: `HTTP ${res.status}` };
     }
     const data = await res.json();
     const text = String(pick(data) || "").trim();
     if (!text) {
-      logAiDiagnostic("GROQ_EMPTY_REPLY");
-      return { ok: false, errorCode: "GROQ_EMPTY_REPLY", error: "empty reply" };
+      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", { provider });
+      return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
     const timedOut = e?.name === "AbortError";
     const networkCode = String(e?.code || e?.cause?.code || "");
-    const errorCode = timedOut ? "GROQ_TIMEOUT"
-      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? "GROQ_NETWORK_ERROR"
-      : "GROQ_REQUEST_ERROR";
-    logAiDiagnostic("GROQ_REQUEST_EXCEPTION", {
+    const prefix = provider.toUpperCase();
+    const errorCode = timedOut ? `${prefix}_TIMEOUT`
+      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? `${prefix}_NETWORK_ERROR`
+      : `${prefix}_REQUEST_ERROR`;
+    logAiDiagnostic("AI_PROVIDER_REQUEST_EXCEPTION", { provider,
       errorCode,
       errorName: String(e?.name || "Error").slice(0, 40),
       networkCode: networkCode.slice(0, 40) || "UNKNOWN",
