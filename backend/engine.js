@@ -1113,8 +1113,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "For appointments, collect the required details through the configured appointment/collect blocks and let their connected confirmation or API blocks run. For orders, products, FAQs, support and other tasks, use the relevant configured blocks and integrations.",
     "Use configured HTTP/API, email, Shopify, payment and handoff blocks when they are clearly relevant and present in this flow. These are real business actions: only trigger them when the customer has clearly requested the action; for payments, orders, cancellations or other consequential changes, obtain explicit customer confirmation first. Never invent amounts, order IDs, availability, credentials or results.",
     "Do not expose internal block IDs, API URLs, headers, credentials or implementation details to the customer.",
-    'Return ONLY valid JSON in this shape: {"action":"navigate|consume|reply|finish","nodeId":"optional block id","reply":"optional customer text"}.',
-    "Use consume when the customer's latest message answers the currently waiting block. Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
+    'Return ONLY valid JSON in this shape: {"action":"navigate|reply|finish","nodeId":"optional block id","reply":"optional customer text"}.',
+    "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
     `Connected flow routes (ordered paths): ${JSON.stringify(flowRoutes)}`,
@@ -1132,8 +1132,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     session.aiTakeoverNodeId = takeoverId;
-    session.state = takeoverId;
-    // First message after the greeting is routed by the controller below.
+    // Keep the takeover marker intact while the model is running. If Groq times
+    // out or returns an error, the next customer message must resume this same
+    // controller instead of falling through to the Welcome block.
     const c = takeover.config || {};
     const history = (session.aiTakeoverHistory ||= []);
     if (t === "0" || /^(exit takeover|stop takeover)$/i.test(t)) {
