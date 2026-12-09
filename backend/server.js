@@ -788,29 +788,31 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
 app.post("/api/flows/:id/simulate-voice",
   express.raw({ type: "audio/*", limit: "24mb" }),
   wrap(async (req, res) => {
-    const f = await store.get(req.params.id);
-    if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
-    if (!f.voiceInputEnabled) return res.status(403).json({
-      error: voiceTranscriptionErrorMessage({ code: "VOICE_DISABLED" }), code: "VOICE_DISABLED",
-    });
-    if (!Buffer.isBuffer(req.body) || !req.body.length)
-      return res.status(400).json({ error: "Record a voice message before sending." });
-    const mimeType = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim().toLowerCase();
-    if (!/^audio\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
-      return res.status(415).json({ error: "This browser audio format is not supported. Try Chrome or Firefox." });
-    const from = "simulator";
-    const key = `${f.id}|${from}`;
-    let allowance = { allowed: true, used: 0, limit: null, planId: "free" };
-    if (f.userId) {
-      allowance = await store.consumeVoiceInput(f.userId, key, 2);
-      if (!allowance.allowed) {
-        const code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
-        const error = { code, used: allowance.used, limit: allowance.limit };
-        return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
-      }
-    }
-    let stage = "loading conversation context";
+    let stage = "loading flow";
     try {
+      const f = await store.get(req.params.id);
+      if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+      if (!f.voiceInputEnabled) return res.status(403).json({
+        error: voiceTranscriptionErrorMessage({ code: "VOICE_DISABLED" }), code: "VOICE_DISABLED",
+      });
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        return res.status(400).json({ error: "Record a voice message before sending." });
+      const mimeType = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim().toLowerCase();
+      if (!/^audio\\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
+        return res.status(415).json({ error: "This browser audio format is not supported. Try Chrome or Firefox." });
+      const from = "simulator";
+      const key = `${f.id}|${from}`;
+      let allowance = { allowed: true, used: 0, limit: null, planId: "free" };
+      if (f.userId) {
+        stage = "checking voice usage quota";
+        allowance = await store.consumeVoiceInput(f.userId, key, 2);
+        if (!allowance.allowed) {
+          const code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
+          const error = { code, used: allowance.used, limit: allowance.limit };
+          return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
+        }
+      }
+      stage = "loading conversation context";
       const session = await store.getChatSession(key).catch(() => null);
       const context = buildVoiceContext(f, session);
       stage = "transcribing audio with Groq";
@@ -823,18 +825,21 @@ app.post("/api/flows/:id/simulate-voice",
         usage: { used: allowance.used, limit: allowance.limit, planId: allowance.planId },
       });
     } catch (error) {
-      // Keep upstream credentials and raw provider payloads out of the browser response.
+      // Catch flow lookup, quota/database, transcription and intent errors so the browser
+      // receives a useful safe message instead of the generic Express 500 response.
       console.error(`Simulator voice failed while ${stage}:`, error?.stack || error?.message || error);
       const message = /GROQ_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
         ? "Voice AI is not configured on the FlowBot server. Please contact support."
-        : /Groq.*\(401\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
+        : /Groq.*\\(401\\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
           ? "FlowBot's voice AI authentication failed. Please contact support."
-          : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
+          : /Groq.*\\(429\\)|rate.?limit|quota/i.test(String(error?.message || ""))
             ? "Voice AI is temporarily rate-limited. Please try again later."
             : stage === "transcribing audio with Groq"
               ? "Audio transcription failed. Please try a shorter recording or type your message."
-              : "Voice processing failed. Please try again or type your message.";
-      return res.status(502).json({ error: message, code: "VOICE_PROCESSING_FAILED" });
+              : stage === "checking voice usage quota" || stage === "loading flow"
+                ? "Unable to load this bot or check voice usage right now. Please refresh and try again."
+                : "Voice processing failed. Please try again or type your message.";
+      return res.status(502).json({ error: message, code: "VOICE_PROCESSING_FAILED", stage });
     }
   })
 );
