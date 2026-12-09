@@ -835,7 +835,15 @@ app.post("/api/flows/:id/simulate-voice",
           : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
             ? "Voice AI is temporarily rate-limited. Please try again later."
             : stage === "transcribing audio with Groq"
-              ? "Audio transcription failed. Please try a shorter recording or type your message."
+              ? (() => {
+                  const detail = String(error?.message || "")
+                    .replace(/^Groq transcription failed:\\s*/i, "")
+                    .replace(/(?:Bearer|token|api[_ -]?key)\\s*[:=]?\\s*\\S+/ig, "[redacted]")
+                    .slice(0, 220);
+                  return detail
+                    ? `Audio transcription failed: ${detail}`
+                    : "Audio transcription failed. Please try a shorter recording or type your message.";
+                })()
               : stage === "checking voice usage quota" || stage === "loading flow"
                 ? "Unable to load this bot or check voice usage right now. Please refresh and try again."
                 : "Voice processing failed. Please try again or type your message.";
