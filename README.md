@@ -395,4 +395,4 @@ The **Clickable Menu** block sends native WhatsApp reply buttons on supported pr
 
 When a provider rejects an interactive menu or its option limits are exceeded, FlowBot falls back to a numbered text menu so the conversation can continue.
 
-<!-- Vercel deployment-limit check: README-only commit. -->
+<!-- Voice input release notes: README-only refresh to trigger the feature branch deployment. -->
