@@ -1207,7 +1207,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // rather than rejecting the route or dropping into deterministic mode.
     if (menuTypes.has(target.type)) {
       const options = Array.isArray(target.config?.options) ? target.config.options : [];
-      const normalized = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const normalized = (value) => String(value || "").toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/\b(a|an|the|for|to)\b/g, " ")
+        .replace(/\bing\b/g, "")
+        .replace(/\s+/g, " ").trim();
       const answer = normalized(t);
       let optionIndex = options.findIndex((option) => normalized(option) === answer);
       if (optionIndex < 0 && answer.length >= 3) {
