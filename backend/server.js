@@ -798,7 +798,7 @@ app.post("/api/flows/:id/simulate-voice",
       if (!Buffer.isBuffer(req.body) || !req.body.length)
         return res.status(400).json({ error: "Record a voice message before sending." });
       const mimeType = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim().toLowerCase();
-      if (!/^audio\\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
+      if (!/^audio\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
         return res.status(415).json({ error: "This browser audio format is not supported. Try Chrome or Firefox." });
       const from = "simulator";
       const key = `${f.id}|${from}`;
@@ -830,9 +830,9 @@ app.post("/api/flows/:id/simulate-voice",
       console.error(`Simulator voice failed while ${stage}:`, error?.stack || error?.message || error);
       const message = /GROQ_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
         ? "Voice AI is not configured on the FlowBot server. Please contact support."
-        : /Groq.*\\(401\\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
+        : /Groq.*\(401\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
           ? "FlowBot's voice AI authentication failed. Please contact support."
-          : /Groq.*\\(429\\)|rate.?limit|quota/i.test(String(error?.message || ""))
+          : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
             ? "Voice AI is temporarily rate-limited. Please try again later."
             : stage === "transcribing audio with Groq"
               ? "Audio transcription failed. Please try a shorter recording or type your message."
