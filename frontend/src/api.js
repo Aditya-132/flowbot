@@ -133,6 +133,19 @@ export const api = {
     }
     return send(`/api/flows/${encodeURIComponent(String(flowId))}/simulate`, "POST", payload).then(j);
   },
+  simulateVoice: (id, audioBlob, mimeType = "audio/webm") => {
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot simulate voice: flow ID is missing."));
+    }
+    return fetch(`/api/flows/${encodeURIComponent(String(flowId))}/simulate-voice`, {
+      method: "POST",
+      headers: headers({ "Content-Type": mimeType }),
+      body: audioBlob,
+    }).then(j);
+  },
   billingPlans: () => get("/api/billing/plans").then(j),
   currentSubscription: () => get("/api/billing/current").then(j),
   createOrder: (body) => send("/api/create-order", "POST", body).then(j),
