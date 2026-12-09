@@ -188,8 +188,8 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
     assert.match(systemPrompt, /We are open Monday to Saturday, 9 AM to 6 PM/);
     assert.match(systemPrompt, /We are at 12 Lake Road, Hyderabad/);
     assert.match(systemPrompt, /Answer business FAQs directly/);
-    assert.match(replies.join("\\n"), /1\\. Cardiology/);
-    assert.match(replies.join("\\n"), /2\\. Gynecology/);
+    assert.match(replies.join("\\n"), /1\. Cardiology/);
+    assert.match(replies.join("\\n"), /2\. Gynecology/);
     assert.equal(session.state, "department");
   } finally {
     global.fetch = originalFetch;
