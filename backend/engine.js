@@ -123,6 +123,18 @@ async function sendEmailSmtp(c, vars) {
 const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
 
+// Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
+function logAiDiagnostic(event, details = {}) {
+  console.error("[FlowBot AI]", JSON.stringify({ event, ...details }));
+}
+
+function classifyAiHttpError(status) {
+  if (status === 401 || status === 403) return "GROQ_AUTH_ERROR";
+  if (status === 429) return "GROQ_RATE_LIMIT";
+  if (status >= 500) return "GROQ_PROVIDER_ERROR";
+  return "GROQ_HTTP_ERROR";
+}
+
 async function aiReply(c, history, userText, vars, consumeQuota) {
   // FlowBot-managed AI is Groq-only. Ignore legacy/custom provider settings.
   const provider = "groq";
@@ -137,7 +149,10 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   let url, headers, body, pick;
   if (provider === "groq") {
     const token = String(process.env.GROQ_API_KEY || "").trim();
-    if (!token) return { ok: false, error: "FlowBot AI is not configured on the server. Add GROQ_API_KEY in Vercel." };
+    if (!token) {
+      logAiDiagnostic("MISSING_GROQ_API_KEY");
+      return { ok: false, errorCode: "MISSING_GROQ_API_KEY", error: "FlowBot AI is not configured on the server. Add GROQ_API_KEY in Vercel." };
+    }
     url = "https://api.groq.com/openai/v1/chat/completions";
     headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
     body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 500 };
@@ -176,20 +191,42 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
         const limit = Number.isFinite(Number(quota?.limit)) ? Number(quota.limit) : 20;
         return { ok: false, quotaExceeded: true, error: `Daily AI limit reached (${used}/${limit}). Need more usage? Contact +91-7385041646.` };
       }
-    } catch {
-      return { ok: false, quotaError: true, error: "AI usage limit could not be verified. Please try again shortly." };
+    } catch (e) {
+      logAiDiagnostic("AI_QUOTA_CHECK_FAILED", {
+        errorName: String(e?.name || "Error").slice(0, 40),
+        errorCode: String(e?.code || e?.cause?.code || "UNKNOWN").slice(0, 40),
+      });
+      return { ok: false, quotaError: true, errorCode: "AI_QUOTA_CHECK_FAILED", error: "AI usage limit could not be verified. Please try again shortly." };
     }
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
     const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      const errorCode = classifyAiHttpError(res.status);
+      logAiDiagnostic("GROQ_REQUEST_FAILED", { errorCode, httpStatus: res.status });
+      return { ok: false, errorCode, error: `HTTP ${res.status}` };
+    }
     const data = await res.json();
     const text = String(pick(data) || "").trim();
-    return text ? { ok: true, text: text.slice(0, 3500) } : { ok: false, error: "empty reply" };
+    if (!text) {
+      logAiDiagnostic("GROQ_EMPTY_REPLY");
+      return { ok: false, errorCode: "GROQ_EMPTY_REPLY", error: "empty reply" };
+    }
+    return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
-    return { ok: false, error: e.name === "AbortError" ? "timeout" : "network error" };
+    const timedOut = e?.name === "AbortError";
+    const networkCode = String(e?.code || e?.cause?.code || "");
+    const errorCode = timedOut ? "GROQ_TIMEOUT"
+      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? "GROQ_NETWORK_ERROR"
+      : "GROQ_REQUEST_ERROR";
+    logAiDiagnostic("GROQ_REQUEST_EXCEPTION", {
+      errorCode,
+      errorName: String(e?.name || "Error").slice(0, 40),
+      networkCode: networkCode.slice(0, 40) || "UNKNOWN",
+    });
+    return { ok: false, errorCode, error: timedOut ? "timeout" : "network error" };
   } finally {
     clearTimeout(timer);
   }
@@ -1149,7 +1186,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
     const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
-    if (!route.ok) { out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars)); return out; }
+    if (!route.ok) {
+      logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
+      out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
+      return out;
+    }
     history.push({role:"user",content:t},{role:"assistant",content:route.text});
     // A plain AI reply ends this turn but not the takeover. Keep the session
     // pointed at the takeover controller so the next customer message is routed
