@@ -3497,7 +3497,9 @@ function Builder({ user, onAuthed, onLogout }) {
             </div>
             <div style={{ padding: "4px 12px 8px", fontSize: 10, color: "#94a3b8", textAlign: "center" }}>
               {micRecording ? "Recording voice note · tap ■ when finished" : voiceUsage?.limit
-                ? `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
+                ? voiceUsage.planId === "free"
+                  ? `Free lifetime voice conversations: ${voiceUsage.used}/${voiceUsage.limit}`
+                  : `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
                 : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Activate & Test to use the mic"}
             </div>
           </div>
