@@ -1120,10 +1120,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   const takeoverSystemContext = (tc, currentNode) => [
     tc.context || "You are a capable, reliable employee of this business working on its WhatsApp customer desk.",
     "EMPLOYEE MINDSET: Own the customer's request from first message to a clear outcome. Be warm, professional, proactive and accountable. Do not behave like a generic FAQ bot or make the customer manage your workflow.",
-    "Understand the real goal behind the customer's words. Before asking anything, inspect the configured flow routes and choose the complete route that best matches the request. Start at its first relevant step; do not jump into the middle or ask for details out of sequence.",
-    "CRITICAL INPUT RULE: Once you have navigated to a block that is waiting for customer input, the next customer message is the answer to that block. The engine will consume it and continue along its connected path automatically. Never ask the AI to reinterpret that answer, never navigate to another collection block while one is waiting, and never repeat a question that was just answered.",
-    "For appointment booking, inspect the entire matching connected route first. Collect every required field in that route in order, using the exact configured question; do not skip required fields or ask for optional fields unless the customer volunteers them. Use existing conversation variables for fields already supplied. Let the engine consume each answer and continue automatically until the configured booking/API/confirmation action has actually run.",
-    "OPTIONS RULE: When a configured menu, quick-reply, language, interactive-list or custom choice step has options, navigate to that step so the engine displays the actual configured options as a numbered/tappable list. Never invent, concatenate or paraphrase the available choices, and do not ask an open-ended question when configured options exist.",
+    "Understand the real goal behind the customer's words. Inspect the configured flow routes and identify the relevant business action before starting to collect details.",
+    "AI-LED CONVERSATION RULE: After AI Takeover starts, YOU handle the entire customer conversation. Ask all questions yourself in natural language, one at a time. Do not navigate to menu, quick-reply, interactive-list, language, collect, appointment, or custom question blocks just to ask the customer something. Never show a configured menu unless the customer explicitly asks to see options. Do not make the customer operate the flow.",
+    "Collect required booking details conversationally and remember every answer from chat history. For a repair booking, ask only for fields actually required by the configured route (for example device/model, issue, address and preferred time); do not assume these are all required. Do not repeat questions already answered.",
+    "When you have enough information, return the collected values in the vars object using the exact field names exposed by the configured blocks, then navigate directly to the relevant configured booking/API/action block. Prefer an action block over a question/collector block. Never claim a booking succeeded until the engine confirms the configured action ran successfully.",
+    "Never navigate to menu, quick_reply, clickable_menu, interactive_list, language, collect, collect_number, collect_email, collect_phone, collect_address, appointment, or custom blocks during AI Takeover. Use their configuration only to understand required fields and available business options; ask the customer yourself instead.",
     "FAQ RULE: Answer business FAQs directly from the supplied FAQ question/answer pairs and business context. This includes opening hours, timings, address, location, fees, services, policies and contact details when configured. Match the customer's question to the closest FAQ and answer naturally without entering a booking flow or making them type 0. If the answer is not present, say you do not have that detail and offer human help; never guess.",
     "CONTROL RULE: You own the conversation and decide whether the customer is asking a question, selecting an option, or requesting an action. Keep the current task and collected details in context. Answer side questions (such as clinic timings or address) directly, then resume the pending task only when appropriate; never lose or restart the booking journey.",
     "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
@@ -1140,7 +1141,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "For appointments, collect the required details through the configured appointment/collect blocks and let their connected confirmation or API blocks run. For orders, products, FAQs, support and other tasks, use the relevant configured blocks and integrations.",
     "Use configured HTTP/API, email, Shopify, payment and handoff blocks when they are clearly relevant and present in this flow. These are real business actions: only trigger them when the customer has clearly requested the action; for payments, orders, cancellations or other consequential changes, obtain explicit customer confirmation first. Never invent amounts, order IDs, availability, credentials or results.",
     "Do not expose internal block IDs, API URLs, headers, credentials or implementation details to the customer.",
-    'Return ONLY valid JSON in this shape: {"action":"navigate|reply|finish","nodeId":"optional block id","reply":"optional customer text"}.',
+    'Return ONLY valid JSON in this shape: {"action":"navigate|reply|finish","nodeId":"optional block id","reply":"optional customer text","vars":{"fieldName":"collected value"}}. Include vars whenever the customer has supplied new details; use exact configured field names and never invent values.',
     "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
@@ -1189,6 +1190,28 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     let decision;
     try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
     catch { out.push("What would you like me to help you with?"); return out; }
+    // Persist only safe, simple values supplied by the model from the conversation.
+    // This lets AI Takeover collect details naturally without showing deterministic question blocks.
+    if (decision.vars && typeof decision.vars === "object" && !Array.isArray(decision.vars)) {
+      const allowedFields = new Set();
+      for (const node of flow.nodes) {
+        const cfg = node.config || {};
+        if (collectConfig[node.type]) allowedFields.add(fieldName(node));
+        if (cfg.field) allowedFields.add(String(cfg.field));
+        if (node.type === "custom" && Array.isArray(cfg.steps)) {
+          for (const step of cfg.steps) if (step?.kind === "ask" && step.field) allowedFields.add(String(step.field));
+        }
+        if (node.type === "global_variables" && Array.isArray(cfg.variables)) {
+          for (const entry of cfg.variables) if (entry?.name) allowedFields.add(String(entry.name));
+        }
+      }
+      for (const [key, value] of Object.entries(decision.vars).slice(0, 20)) {
+        if (!allowedFields.has(key) || /token|secret|password|api.?key|authorization/i.test(key)) continue;
+        if (["string", "number", "boolean"].includes(typeof value)) {
+          session.vars[key] = String(value).slice(0, 500);
+        }
+      }
+    }
     if (decision.action === "finish" || decision.action === "exit") {
       await finishAiTakeover(decision.reply);
       return out;
