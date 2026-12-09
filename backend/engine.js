@@ -1055,6 +1055,22 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...(customQuestions?.length ? { customQuestions } : {}),
       };
     });
+  // Compact connection map: gives the model enough topology to select the
+  // correct action without sending full block configurations or verbose paths.
+  const nodeLabels = Object.fromEntries(flow.nodes.map((node) => [
+    node.id,
+    String(node.config?.label || node.type).slice(0, 60),
+  ]));
+  const nodeTypes = Object.fromEntries(flow.nodes.map((node) => [node.id, node.type]));
+  const routeMap = (Array.isArray(flow.edges) ? flow.edges : []).slice(0, 80).map((edge) => ({
+    from: edge.from,
+    fromType: nodeTypes[edge.from] || "unknown",
+    fromLabel: nodeLabels[edge.from] || "",
+    port: Number.isFinite(Number(edge.fromPort)) ? Number(edge.fromPort) : 0,
+    to: edge.to,
+    toType: nodeTypes[edge.to] || "unknown",
+    toLabel: nodeLabels[edge.to] || "",
+  }));
   const takeoverSafeVars = Object.fromEntries(
     Object.entries(session.vars || {})
       .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
@@ -1064,10 +1080,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     tc.context || "You are a capable, reliable employee of this business working on its WhatsApp customer desk.",
     "EMPLOYEE MINDSET: Own the customer's request from first message to a clear outcome. Be warm, professional, proactive and accountable. Do not behave like a generic FAQ bot or make the customer manage your workflow.",
     "Understand the real goal behind the customer's words. Inspect the configured flow routes and identify the relevant business action before starting to collect details.",
-    "AI-LED CONVERSATION RULE: After AI Takeover starts, YOU handle the entire customer conversation. Ask all questions yourself in natural language, one at a time. Do not navigate to menu, quick-reply, interactive-list, language, collect, appointment, or custom question blocks just to ask the customer something. Never show a configured menu unless the customer explicitly asks to see options. Do not make the customer operate the flow.",
+    "AI-LED CONVERSATION RULE: After AI Takeover starts, YOU handle the customer conversation. Ask required questions yourself in natural language, one at a time. Do not navigate to menu, quick-reply, interactive-list, language, collect, or custom question blocks just to ask questions. An appointment block may be selected only after its appointmentTime value has been collected; the engine will reuse that value and continue its connected route. Never show a configured menu unless the customer explicitly asks to see options.",
     "Collect required booking details conversationally and remember every answer from chat history. For a repair booking, ask only for fields actually required by the configured route (for example device/model, issue, address and preferred time); do not assume these are all required. Do not repeat questions already answered.",
     "When you have enough information, return the collected values in the vars object using the exact field names exposed by the configured blocks, then navigate directly to the relevant configured booking/API/action block. Prefer an action block over a question/collector block. Never claim a booking succeeded until the engine confirms the configured action ran successfully.",
-    "Never navigate to menu, quick_reply, clickable_menu, interactive_list, language, collect, collect_number, collect_email, collect_phone, collect_address, appointment, or custom blocks during AI Takeover. Use their configuration only to understand required fields and available business options; ask the customer yourself instead.",
+    "Never navigate to menu, quick_reply, clickable_menu, interactive_list, language, collect, collect_number, collect_email, collect_phone, collect_address, or custom blocks during AI Takeover. Appointment blocks are the exception: navigate to one only after its appointmentTime field is already present in vars, so the engine can skip its question and execute the connected confirmation/action route.",
     "FAQ RULE: Answer business FAQs directly from the supplied FAQ question/answer pairs and business context. This includes opening hours, timings, address, location, fees, services, policies and contact details when configured. Match the customer's question to the closest FAQ and answer naturally without entering a booking flow or making them type 0. If the answer is not present, say you do not have that detail and offer human help; never guess.",
     "CONTROL RULE: You own the conversation and decide whether the customer is asking a question, selecting an option, or requesting an action. Keep the current task and collected details in context. Answer side questions (such as clinic timings or address) directly, then resume the pending task only when appropriate; never lose or restart the booking journey.",
     "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
@@ -1088,6 +1104,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
+    `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(routeMap)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
@@ -1178,8 +1195,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
-    const aiAskedBlockTypes = new Set(["menu", "clickable_menu", "quick_reply", "interactive_list", "language", "collect", "collect_number", "collect_email", "collect_phone", "collect_address", "appointment", "custom"]);
-    if (!target || target.id === takeoverId || ["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(target.type) || aiAskedBlockTypes.has(target.type)) {
+    const aiAskedBlockTypes = new Set(["menu", "clickable_menu", "quick_reply", "interactive_list", "language", "collect", "collect_number", "collect_email", "collect_phone", "collect_address", "custom"]);
+    const appointmentReady = target?.type === "appointment" &&
+      session.vars?.appointmentTime != null && String(session.vars.appointmentTime).trim() !== "";
+    if (!target || target.id === takeoverId || ["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(target.type) || (aiAskedBlockTypes.has(target.type) && !appointmentReady)) {
       session.state = `takeover|${takeoverId}`;
       out.push("I couldn't match that request to a configured step. Could you tell me a little more?");
       return out;
