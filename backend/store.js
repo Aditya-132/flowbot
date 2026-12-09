@@ -591,7 +591,7 @@ module.exports = {
            CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 1 ELSE 0 END AS used,
          $3::int AS lifetime_limit
        FROM decision`,
-      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0), Math.max(0, Number(dailyLimitOverride) || 0)]
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
     );
     const row = rows[0] || {};
     return {
@@ -687,7 +687,7 @@ module.exports = {
            ELSE EXISTS (SELECT 1 FROM daily_consumed)
          END AS allowed
        FROM plan_limit CROSS JOIN free_state CROSS JOIN account_day`,
-      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0), Math.max(0, Number(dailyLimitOverride) || 0)]
     );
     const row = rows[0] || {};
     return {
