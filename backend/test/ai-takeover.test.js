@@ -148,3 +148,52 @@ test("AI Takeover can execute an explicitly configured HTTP integration", async 
     else process.env.GROQ_API_KEY = originalKey;
   }
 });
+
+test("AI Takeover exposes configured option lists and FAQ answers to its controller", async () => {
+  const flow = makeFlow([
+    { id: "department", type: "menu", config: {
+      prompt: "Which department do you need?",
+      options: ["Cardiology", "Gynecology", "Dermatology"]
+    } },
+    { id: "clinic-faq", type: "faq", config: {
+      pairs: [
+        { k: "timing", a: "We are open Monday to Saturday, 9 AM to 6 PM." },
+        { k: "address", a: "We are at 12 Lake Road, Hyderabad." }
+      ]
+    } }
+  ], [
+    { from: "department", fromPort: 0, to: "goodbye" },
+    { from: "clinic-faq", fromPort: 0, to: "goodbye" }
+  ]);
+
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  let systemPrompt = "";
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    systemPrompt = body.messages[0].content;
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({
+        action: "navigate", nodeId: "department"
+      }) } }] }),
+    };
+  };
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "I want an appointment", session);
+    assert.match(systemPrompt, /Cardiology/);
+    assert.match(systemPrompt, /Gynecology/);
+    assert.match(systemPrompt, /We are open Monday to Saturday, 9 AM to 6 PM/);
+    assert.match(systemPrompt, /We are at 12 Lake Road, Hyderabad/);
+    assert.match(systemPrompt, /Answer business FAQs directly/);
+    assert.match(replies.join("\\n"), /1\\. Cardiology/);
+    assert.match(replies.join("\\n"), /2\\. Gynecology/);
+    assert.equal(session.state, "department");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
