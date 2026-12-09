@@ -686,7 +686,7 @@ function Builder({ user, onAuthed, onLogout }) {
     api.currentSubscription()
       .then(({ subscription }) => {
         if (active) setHasPremiumAccess(
-          !!subscription && ["starter", "scale"].includes(String(subscription.plan_id).toLowerCase())
+          !!subscription && ["starter", "scale", "test_1rs"].includes(String(subscription.plan_id).toLowerCase())
         );
       })
       .catch(() => { if (active) setHasPremiumAccess(false); });
