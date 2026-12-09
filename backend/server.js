@@ -124,6 +124,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (blockedFeature) return [blockedFeature + " Upgrade your FlowBot plan to resume this bot."];
   }
   const session = (await store.getChatSession(key)) || { state: null, vars: {} };
+  // Older persisted sessions may predate the vars object; voice intent extraction
+  // must not fail when resuming one of those conversations.
+  if (!session.vars || typeof session.vars !== "object" || Array.isArray(session.vars)) session.vars = {};
   if (opts.voiceInput && flow.voiceInputEnabled) {
     const intent = await interpretVoiceIntent(flow, session, text);
     Object.assign(session.vars, intent.variables || {});
@@ -806,15 +809,33 @@ app.post("/api/flows/:id/simulate-voice",
         return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
       }
     }
-    const session = await store.getChatSession(key).catch(() => null);
-    const context = buildVoiceContext(f, session);
-    const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
-    const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
-    res.json({
-      transcript,
-      replies: simulatorReplies(replies),
-      usage: { used: allowance.used, limit: allowance.limit, planId: allowance.planId },
-    });
+    let stage = "loading conversation context";
+    try {
+      const session = await store.getChatSession(key).catch(() => null);
+      const context = buildVoiceContext(f, session);
+      stage = "transcribing audio with Groq";
+      const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
+      stage = "processing voice intent and running the bot";
+      const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
+      res.json({
+        transcript,
+        replies: simulatorReplies(replies),
+        usage: { used: allowance.used, limit: allowance.limit, planId: allowance.planId },
+      });
+    } catch (error) {
+      // Keep upstream credentials and raw provider payloads out of the browser response.
+      console.error(`Simulator voice failed while ${stage}:`, error?.stack || error?.message || error);
+      const message = /GROQ_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
+        ? "Voice AI is not configured on the FlowBot server. Please contact support."
+        : /Groq.*\(401\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
+          ? "FlowBot's voice AI authentication failed. Please contact support."
+          : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
+            ? "Voice AI is temporarily rate-limited. Please try again later."
+            : stage === "transcribing audio with Groq"
+              ? "Audio transcription failed. Please try a shorter recording or type your message."
+              : "Voice processing failed. Please try again or type your message.";
+      return res.status(502).json({ error: message, code: "VOICE_PROCESSING_FAILED" });
+    }
   })
 );
 
