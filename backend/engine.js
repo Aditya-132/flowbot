@@ -1133,6 +1133,42 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       await finishAiTakeover();
       return out;
     }
+
+    // Deterministically resolve an explicit selection from a menu directly
+    // connected to this Takeover before asking the model to interpret it.
+    // This prevents a malformed/incorrect model nodeId from breaking common
+    // intents such as "Book repairing" -> "Book a repair".
+    const normalizeIntent = (value) => String(value || "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\b(a|an|the|for|to)\b/g, " ")
+      .replace(/\bing\b/g, "")
+      .replace(/\s+/g, " ").trim();
+    const incomingIntent = normalizeIntent(t);
+    const entryMenu = next(takeoverId, 0);
+    if (entryMenu && menuTypes.has(entryMenu.type) && incomingIntent.length >= 3) {
+      const menuOptions = Array.isArray(entryMenu.config?.options) ? entryMenu.config.options : [];
+      const exactIndex = menuOptions.findIndex((option) => normalizeIntent(option) === incomingIntent);
+      const prefixMatches = exactIndex < 0 ? menuOptions.map((option, index) => {
+        const optionIntent = normalizeIntent(option);
+        return optionIntent.startsWith(incomingIntent) || incomingIntent.startsWith(optionIntent) ? index : -1;
+      }).filter((index) => index >= 0) : [];
+      const selectedIndex = exactIndex >= 0 ? exactIndex : prefixMatches.length === 1 ? prefixMatches[0] : -1;
+      if (selectedIndex >= 0) {
+        const selectedOption = String(menuOptions[selectedIndex]);
+        session.vars[\u0060\u0024{entryMenu.type}_choice\u0060] = selectedOption;
+        session.vars.choice = selectedOption;
+        if (entryMenu.type === "language") session.vars.language = selectedOption;
+        const destination = next(entryMenu.id, selectedIndex);
+        if (destination) {
+          session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
+          session.state = null;
+          await runFrom(destination);
+          if (!session.state && session.aiTakeoverNodeId) session.state = \u0060takeover|\u0024{takeoverId}\u0060;
+          return out;
+        }
+      }
+    }
+
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
     const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
