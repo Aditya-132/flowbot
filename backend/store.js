@@ -591,7 +591,7 @@ module.exports = {
            CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 1 ELSE 0 END AS used,
          $3::int AS lifetime_limit
        FROM decision`,
-      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0), Math.max(0, Number(dailyLimitOverride) || 0)]
     );
     const row = rows[0] || {};
     return {
@@ -605,7 +605,7 @@ module.exports = {
   // Consume one voice input. Free accounts keep the two lifetime conversation allowance;
   // Starter gets 200 voice inputs/day and Scale gets 1,000/day (account timezone).
   // The daily upsert is atomic across concurrent serverless requests.
-  consumeVoiceInput: async (userId, conversationKey, freeLimit = 2) => {
+  consumeVoiceInput: async (userId, conversationKey, freeLimit = 2, dailyLimitOverride = 0) => {
     if (!userId) return { allowed: false, planId: "free", used: 0, limit: freeLimit };
     const { rows } = await pool.query(
       `WITH account_lock AS MATERIALIZED (
@@ -619,14 +619,15 @@ module.exports = {
           ORDER BY s.created_at DESC LIMIT 1
        ),
        selected_plan AS MATERIALIZED (
-         SELECT plan_id FROM active_plan
-         UNION ALL SELECT 'free' WHERE NOT EXISTS (SELECT 1 FROM active_plan)
+         SELECT 'test_1rs'::text AS plan_id WHERE $4::int > 0
+         UNION ALL SELECT plan_id FROM active_plan WHERE $4::int <= 0
+         UNION ALL SELECT 'free' WHERE $4::int <= 0 AND NOT EXISTS (SELECT 1 FROM active_plan)
        ),
        plan_limit AS MATERIALIZED (
-         SELECT plan_id, CASE plan_id
-           WHEN 'starter' THEN 200
-           WHEN 'test_1rs' THEN 200
-           WHEN 'scale' THEN 1000
+         SELECT plan_id, CASE
+           WHEN $4::int > 0 THEN $4::int
+           WHEN plan_id IN ('starter','test_1rs') THEN 200
+           WHEN plan_id='scale' THEN 1000
            ELSE 0
          END::int AS daily_limit
          FROM selected_plan
