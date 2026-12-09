@@ -117,6 +117,15 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS voice_conversations_user_created ON voice_conversations (user_id, created_at);`);
+  // Daily voice transcription allowance shared by WhatsApp webhooks and simulator.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS voice_usage_daily (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      usage_date DATE NOT NULL,
+      request_count INT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token      TEXT PRIMARY KEY,
@@ -582,6 +591,100 @@ module.exports = {
       premium: row.premium === true,
       used: Number(row.used || 0),
       limit: Number(row.lifetime_limit ?? freeLimit),
+    };
+  },
+
+  // Consume one voice input. Free accounts keep the two lifetime conversation allowance;
+  // Starter gets 200 voice inputs/day and Scale gets 1,000/day (account timezone).
+  // The daily upsert is atomic across concurrent serverless requests.
+  consumeVoiceInput: async (userId, conversationKey, freeLimit = 2) => {
+    if (!userId) return { allowed: false, planId: "free", used: 0, limit: freeLimit };
+    const { rows } = await pool.query(
+      `WITH account_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtext($1))
+       ),
+       active_plan AS MATERIALIZED (
+         SELECT p.id AS plan_id
+           FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+          WHERE s.user_id=$1 AND s.status='active'
+            AND s.starts_at<=now() AND s.ends_at>now()
+          ORDER BY s.created_at DESC LIMIT 1
+       ),
+       selected_plan AS MATERIALIZED (
+         SELECT plan_id FROM active_plan
+         UNION ALL SELECT 'free' WHERE NOT EXISTS (SELECT 1 FROM active_plan)
+       ),
+       plan_limit AS MATERIALIZED (
+         SELECT plan_id, CASE plan_id
+           WHEN 'starter' THEN 200
+           WHEN 'scale' THEN 1000
+           ELSE 0
+         END::int AS daily_limit
+         FROM selected_plan
+       ),
+       account_day AS MATERIALIZED (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
+         )))::date AS usage_date
+       ),
+       free_state AS MATERIALIZED (
+         SELECT EXISTS (
+           SELECT 1 FROM voice_conversations
+            WHERE user_id=$1 AND conversation_key=$2
+         ) AS already_used,
+         COUNT(*)::int AS used
+         FROM voice_conversations, account_lock
+         WHERE user_id=$1
+       ),
+       free_inserted AS (
+         INSERT INTO voice_conversations (user_id, conversation_key)
+         SELECT $1, $2
+           FROM plan_limit, free_state
+          WHERE plan_id='free' AND NOT already_used AND used < $3
+         ON CONFLICT (user_id, conversation_key) DO NOTHING
+         RETURNING conversation_key
+       ),
+       daily_consumed AS (
+         INSERT INTO voice_usage_daily (user_id, usage_date, request_count)
+         SELECT $1, account_day.usage_date, 1
+           FROM account_day, plan_limit, account_lock
+          WHERE plan_limit.plan_id<>'free' AND plan_limit.daily_limit>0
+         ON CONFLICT (user_id) DO UPDATE SET
+           usage_date=EXCLUDED.usage_date,
+           request_count=CASE
+             WHEN voice_usage_daily.usage_date=EXCLUDED.usage_date
+               THEN voice_usage_daily.request_count+1
+             ELSE 1
+           END,
+           updated_at=now()
+         WHERE voice_usage_daily.usage_date<>EXCLUDED.usage_date
+            OR voice_usage_daily.request_count<(SELECT daily_limit FROM plan_limit)
+         RETURNING request_count
+       )
+       SELECT
+         plan_limit.plan_id,
+         CASE WHEN plan_limit.plan_id='free' THEN $3::int ELSE plan_limit.daily_limit END AS usage_limit,
+         CASE WHEN plan_limit.plan_id='free'
+           THEN free_state.used + CASE WHEN EXISTS (SELECT 1 FROM free_inserted) THEN 1 ELSE 0 END
+           ELSE COALESCE(
+             (SELECT request_count FROM daily_consumed),
+             (SELECT request_count FROM voice_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),
+             0
+           )
+         END::int AS used,
+         CASE WHEN plan_limit.plan_id='free'
+           THEN free_state.already_used OR EXISTS (SELECT 1 FROM free_inserted)
+           ELSE EXISTS (SELECT 1 FROM daily_consumed)
+         END AS allowed
+       FROM plan_limit CROSS JOIN free_state CROSS JOIN account_day`,
+      [String(userId), String(conversationKey), Math.max(0, Number(freeLimit) || 0)]
+    );
+    const row = rows[0] || {};
+    return {
+      allowed: row.allowed === true,
+      planId: row.plan_id || "free",
+      used: Number(row.used || 0),
+      limit: Number(row.usage_limit ?? freeLimit),
     };
   },
 
