@@ -62,6 +62,54 @@ test("AI Takeover finishes directly at the configured Goodbye block", async () =
   });
 });
 
+test("AI Takeover retains conversation state and history after a plain reply", async () => {
+  const flow = makeFlow();
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  const seenBodies = [];
+  const responses = [
+    { action: "reply", reply: "Our clinic is open from 9 AM to 6 PM." },
+    { action: "reply", reply: "Yes, I can help you book an appointment." },
+  ];
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    seenBodies.push(body);
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(responses.shift()) } }] }),
+    };
+  };
+  try {
+    const session = { state: null, vars: {} };
+    await handleMessage(flow, "Hi", session);
+    let replies = await handleMessage(flow, "What are your timings?", session);
+    assert.match(replies.join("\\n"), /open from 9 AM to 6 PM/);
+    assert.equal(session.state, "takeover|takeover");
+
+    replies = await handleMessage(flow, "Can you book an appointment for me?", session);
+    assert.match(replies.join("\\n"), /help you book an appointment/);
+    assert.equal(session.state, "takeover|takeover");
+    assert.equal(seenBodies.length, 2);
+    assert.ok(
+      seenBodies[1].messages.some((message) =>
+        message.role === "user" && message.content === "What are your timings?"
+      ),
+      "the second AI request must include the earlier customer message"
+    );
+    assert.ok(
+      seenBodies[1].messages.some((message) =>
+        message.role === "assistant" && message.content.includes("open from 9 AM to 6 PM")
+      ),
+      "the second AI request must include the earlier assistant reply"
+    );
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
+
 test("AI Takeover can book an appointment through configured collect and confirmation blocks", async () => {
   const flow = makeFlow([
     { id: "appointment", type: "appointment", config: {
