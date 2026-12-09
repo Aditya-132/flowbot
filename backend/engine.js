@@ -1195,14 +1195,62 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
-    const aiAskedBlockTypes = new Set(["menu", "clickable_menu", "quick_reply", "interactive_list", "language", "collect", "collect_number", "collect_email", "collect_phone", "collect_address"]);
-    const appointmentReady = target?.type === "appointment" &&
-      session.vars?.appointmentTime != null && String(session.vars.appointmentTime).trim() !== "";
-    if (!target || target.id === takeoverId || ["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(target.type) || (aiAskedBlockTypes.has(target.type) && !appointmentReady)) {
+    const forbiddenTypes = new Set(["welcome", "shopify_trigger", "ai_takeover", "goodbye"]);
+    if (!target || target.id === takeoverId || forbiddenTypes.has(target.type)) {
       session.state = `takeover|${takeoverId}`;
       out.push("I couldn't match that request to a configured step. Could you tell me a little more?");
       return out;
     }
+
+    // A model may occasionally select a question/menu block despite the AI-led
+    // instructions. Keep takeover in control and turn that block into a prompt,
+    // rather than rejecting the route or dropping into deterministic mode.
+    if (menuTypes.has(target.type)) {
+      const options = Array.isArray(target.config?.options) ? target.config.options : [];
+      const normalized = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const answer = normalized(t);
+      let optionIndex = options.findIndex((option) => normalized(option) === answer);
+      if (optionIndex < 0 && answer.length >= 3) {
+        const matches = options.map((option, index) => {
+          const candidate = normalized(option);
+          return candidate.startsWith(answer) || answer.startsWith(candidate) ? index : -1;
+        }).filter((index) => index >= 0);
+        if (matches.length === 1) optionIndex = matches[0];
+      }
+      if (optionIndex >= 0) {
+        const selected = String(options[optionIndex]);
+        session.vars[`${target.type}_choice`] = selected;
+        session.vars.choice = selected;
+        if (target.type === "language") session.vars.language = selected;
+        const destination = next(target.id, optionIndex);
+        if (destination) {
+          session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
+          session.state = null;
+          await runFrom(destination);
+          if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
+          return out;
+        }
+      }
+      session.state = `takeover|${takeoverId}`;
+      out.push(optionPrompt(target.config || {}, session.vars));
+      return out;
+    }
+
+    if (collectConfig[target.type]) {
+      const field = fieldName(target);
+      const existing = session.vars[field];
+      if (existing != null && String(existing).trim() !== "") {
+        session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
+        session.state = null;
+        await runFrom(target);
+        if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
+      } else {
+        session.state = `takeover|${takeoverId}`;
+        out.push(interp(target.config?.question || collectConfig[target.type].question || "Please share the details:", session.vars));
+      }
+      return out;
+    }
+
     session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
     session.state = null; await runFrom(target);
     if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
