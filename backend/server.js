@@ -320,9 +320,12 @@ async function handleResolverCommand(f, incoming, sendFn) {
 }
 
 function voiceTranscriptionErrorMessage(error) {
-  if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Please send a text message.";
+  if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Enable it in Activate & Test to use the simulator microphone.";
+  if (error?.code === "VOICE_DAILY_LIMIT") {
+    return `You've used all ${error.limit || "your"} voice inputs for today (${error.used || error.limit}/${error.limit}). Your limit resets tomorrow.`;
+  }
   if (error?.code === "VOICE_LIFETIME_LIMIT") {
-    return "You've used your 2 free WhatsApp voice conversations for this FlowBot account. Upgrade to a paid plan for unlimited voice input.";
+    return "You've used your 2 free lifetime voice conversations for this FlowBot account. Upgrade to Starter for 200 voice inputs/day.";
   }
   return "Sorry, I couldn't understand that voice note. Please try again or type your message.";
 }
@@ -334,10 +337,12 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
     throw error;
   }
   if (flow?.userId) {
-    const allowance = await store.consumeVoiceConversation(flow.userId, `${flow.id}|${incoming.from}`, 2);
+    const allowance = await store.consumeVoiceInput(flow.userId, `${flow.id}|${incoming.from}`, 2);
     if (!allowance.allowed) {
-      const error = new Error("Free lifetime voice conversation allowance exhausted.");
-      error.code = "VOICE_LIFETIME_LIMIT";
+      const error = new Error("Voice input allowance exhausted.");
+      error.code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
+      error.used = allowance.used;
+      error.limit = allowance.limit;
       throw error;
     }
   }
@@ -774,6 +779,44 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: simulatorReplies(replies) });
 }));
+
+// Simulator voice notes use the same transcription + intent pipeline and account-wide
+// quotas as real WhatsApp voice messages. The browser streams audio bytes, never API keys.
+app.post("/api/flows/:id/simulate-voice",
+  express.raw({ type: "audio/*", limit: "24mb" }),
+  wrap(async (req, res) => {
+    const f = await store.get(req.params.id);
+    if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+    if (!f.voiceInputEnabled) return res.status(403).json({
+      error: voiceTranscriptionErrorMessage({ code: "VOICE_DISABLED" }), code: "VOICE_DISABLED",
+    });
+    if (!Buffer.isBuffer(req.body) || !req.body.length)
+      return res.status(400).json({ error: "Record a voice message before sending." });
+    const mimeType = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim().toLowerCase();
+    if (!/^audio\/(webm|ogg|opus|mp4|mpeg|wav|x-wav|m4a|aac|3gpp|flac)$/.test(mimeType))
+      return res.status(415).json({ error: "This browser audio format is not supported. Try Chrome or Firefox." });
+    const from = "simulator";
+    const key = `${f.id}|${from}`;
+    let allowance = { allowed: true, used: 0, limit: null, planId: "free" };
+    if (f.userId) {
+      allowance = await store.consumeVoiceInput(f.userId, key, 2);
+      if (!allowance.allowed) {
+        const code = allowance.planId === "free" ? "VOICE_LIFETIME_LIMIT" : "VOICE_DAILY_LIMIT";
+        const error = { code, used: allowance.used, limit: allowance.limit };
+        return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
+      }
+    }
+    const session = await store.getChatSession(key).catch(() => null);
+    const context = buildVoiceContext(f, session);
+    const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
+    const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
+    res.json({
+      transcript,
+      replies: simulatorReplies(replies),
+      usage: { used: allowance.used, limit: allowance.limit, planId: allowance.planId },
+    });
+  })
+);
 
 /* ------------------- Payments (bring-your-own gateway) -------------------
    Every owner connects their own Razorpay / Stripe account: keys + webhook secret are saved per bot
