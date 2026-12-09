@@ -1155,7 +1155,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const selectedIndex = exactIndex >= 0 ? exactIndex : prefixMatches.length === 1 ? prefixMatches[0] : -1;
       if (selectedIndex >= 0) {
         const selectedOption = String(menuOptions[selectedIndex]);
-        session.vars[\u0060\u0024{entryMenu.type}_choice\u0060] = selectedOption;
+        session.vars[`${entryMenu.type}_choice`] = selectedOption;
         session.vars.choice = selectedOption;
         if (entryMenu.type === "language") session.vars.language = selectedOption;
         const destination = next(entryMenu.id, selectedIndex);
@@ -1163,7 +1163,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.aiTakeoverSteps = (session.aiTakeoverSteps || 0) + 1;
           session.state = null;
           await runFrom(destination);
-          if (!session.state && session.aiTakeoverNodeId) session.state = \u0060takeover|\u0024{takeoverId}\u0060;
+          if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
           return out;
         }
       }
