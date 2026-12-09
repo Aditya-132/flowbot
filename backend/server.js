@@ -837,8 +837,8 @@ app.post("/api/flows/:id/simulate-voice",
             : stage === "transcribing audio with Groq"
               ? (() => {
                   const detail = String(error?.message || "")
-                    .replace(/^Groq transcription failed:\\s*/i, "")
-                    .replace(/(?:Bearer|token|api[_ -]?key)\\s*[:=]?\\s*\\S+/ig, "[redacted]")
+                    .replace(/^Groq transcription failed:\s*/i, "")
+                    .replace(/(?:Bearer|token|api[_ -]?key)\s*[:=]?\s*\S+/ig, "[redacted]")
                     .slice(0, 220);
                   return detail
                     ? `Audio transcription failed: ${detail}`
