@@ -1137,11 +1137,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     for (const menu of flow.nodes.filter((node) => menuTypes.has(node.type))) {
       const options = Array.isArray(menu.config?.options) ? menu.config.options : [];
       const lower = t.toLowerCase();
-      const numbered = t.match(/^(\\d+)\\s*[.)]?$/);
-      let optionIndex = numbered ? Number(numbered[1]) - 1 : -1;
-      if (!(optionIndex >= 0 && optionIndex < options.length)) {
-        optionIndex = options.findIndex((option) => String(option).trim().toLowerCase() === lower);
-      }
+      const optionIndex = options.findIndex((option) => String(option).trim().toLowerCase() === lower);
       if (optionIndex >= 0 && optionIndex < options.length) {
         const selected = String(options[optionIndex]);
         session.vars[menu.type + "_choice"] = selected;
