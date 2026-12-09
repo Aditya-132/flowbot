@@ -1150,6 +1150,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
     if (!route.ok) { out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars)); return out; }
     history.push({role:"user",content:t},{role:"assistant",content:route.text});
+    // A plain AI reply ends this turn but not the takeover. Keep the session
+    // pointed at the takeover controller so the next customer message is routed
+    // with the same history instead of restarting the flow at its Welcome block.
+    session.state = `takeover|${takeoverId}`;
     let decision;
     try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
     catch { out.push("What would you like me to help you with?"); return out; }
