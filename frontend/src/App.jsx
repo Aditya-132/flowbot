@@ -1158,6 +1158,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setBotId(f.id); setBotName(f.name); setNodes(loadedNodes); setEdges(loadedEdges);
       setActivated(!!f.active);
       setVoiceInputEnabled(f.voiceInputEnabled === true);
+      setVoiceUsage(null);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
       setMetaCreds({ accessToken: "", phoneNumberId: f.meta?.phoneNumberId || "" });
@@ -1457,8 +1458,9 @@ function Builder({ user, onAuthed, onLogout }) {
       setMicRecording(false);
       return;
     }
-    if (!botId) { flash("Save the flow first to test voice input.", true); return; }
     if (!voiceInputEnabled) { flash("Turn on Voice Input in Activate & Test first.", true); return; }
+    const flowId = await ensureSaved();
+    if (!flowId) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       flash("Microphone recording is not supported in this browser. Try the latest Chrome.", true);
       return;
@@ -1490,7 +1492,7 @@ function Builder({ user, onAuthed, onLogout }) {
         if (audio.size > 24 * 1024 * 1024) { flash("Voice recording is too large. Keep it under 24 MB.", true); return; }
         setMicBusy(true);
         try {
-          const result = await api.simulateVoice(botId, audio, type);
+          const result = await api.simulateVoice(flowId, audio, type);
           setVoiceUsage(result.usage || null);
           setChat((messages) => [
             ...messages,
