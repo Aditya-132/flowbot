@@ -90,7 +90,7 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
   form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
   form.append("model", "whisper-large-v3-turbo");
   form.append("response_format", "json");
-  const transcriptionPrompt = String(prompt || "").trim().slice(0, 900);
+  // Groq Whisper enforces a strict 896-character prompt limit. Keep headroom\n  // below the limit so provider/context formatting cannot push it over.\n  const transcriptionPrompt = String(prompt || "").trim().slice(0, 850);
   if (transcriptionPrompt) form.append("prompt", transcriptionPrompt);
 
   const transcriptionRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
