@@ -110,6 +110,40 @@ test("AI Takeover retains conversation state and history after a plain reply", a
   }
 });
 
+test("AI Takeover stays active when the AI provider temporarily fails", async () => {
+  const flow = makeFlow();
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "test-key";
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    if (calls === 1) return { ok: false, status: 503 };
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({
+        action: "reply", reply: "I'm back. I can help you with that."
+      }) } }] }),
+    };
+  };
+  try {
+    const session = { state: null, vars: {} };
+    await handleMessage(flow, "Hi", session);
+    let replies = await handleMessage(flow, "Please help me book", session);
+    assert.match(replies.join("\\n"), /having trouble guiding this conversation/i);
+    assert.equal(session.state, "takeover|takeover");
+
+    replies = await handleMessage(flow, "Can you continue?", session);
+    assert.match(replies.join("\\n"), /I'm back/);
+    assert.equal(session.state, "takeover|takeover");
+    assert.equal(calls, 2);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalKey;
+  }
+});
+
 test("AI Takeover can book an appointment through configured collect and confirmation blocks", async () => {
   const flow = makeFlow([
     { id: "appointment", type: "appointment", config: {
