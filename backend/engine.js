@@ -166,7 +166,7 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   ];
   const url = "https://api.groq.com/openai/v1/chat/completions";
   const headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_completion_tokens: 1200, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" } };
+  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 350 };
 
   if (consumeQuota) {
     try {
@@ -199,20 +199,9 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
       return { ok: false, errorCode, error: `HTTP ${res.status}` };
     }
     const data = await res.json();
-    const choice = data.choices?.[0];
-    const message = choice?.message || {};
-    const content = message.content;
-    const text = (typeof content === "string" ? content
-      : Array.isArray(content) ? content.map((part) => typeof part === "string" ? part : String(part?.text || "")).join("")
-      : "").trim();
+    const text = String(data.choices?.[0]?.message?.content || "").trim();
     if (!text) {
-      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
-        provider,
-        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
-        messageFields: Object.keys(message).slice(0, 12),
-        completionTokens: Number(data.usage?.completion_tokens || 0),
-        reasoningTokens: Number(data.usage?.completion_tokens_details?.reasoning_tokens || 0),
-      });
+      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", { provider });
       return { ok: false, errorCode: "GROQ_EMPTY_REPLY", error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
