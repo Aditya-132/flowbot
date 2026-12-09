@@ -48,3 +48,49 @@ test("voice allowance blocks a third distinct free conversation", async () => {
     store.pool.query = originalQuery;
   }
 });
+
+
+test("Starter voice quota is 200 inputs per account-local day", async () => {
+  const originalQuery = store.pool.query;
+  let captured;
+  store.pool.query = async (sql, params) => {
+    captured = { sql, params };
+    return { rows: [{ plan_id: "starter", usage_limit: 200, used: 200, allowed: false }] };
+  };
+  try {
+    const result = await store.consumeVoiceInput("starter-user", "bot-1|simulator", 2);
+    assert.deepEqual(result, { allowed: false, planId: "starter", used: 200, limit: 200 });
+    assert.deepEqual(captured.params, ["starter-user", "bot-1|simulator", 2]);
+    assert.match(captured.sql, /WHEN 'starter' THEN 200/);
+    assert.match(captured.sql, /voice_usage_daily/);
+    assert.match(captured.sql, /request_count <\(SELECT daily_limit FROM plan_limit\)/);
+  } finally {
+    store.pool.query = originalQuery;
+  }
+});
+
+test("Scale voice quota is 1,000 inputs per account-local day", async () => {
+  const originalQuery = store.pool.query;
+  store.pool.query = async () => ({
+    rows: [{ plan_id: "scale", usage_limit: 1000, used: 999, allowed: true }],
+  });
+  try {
+    const result = await store.consumeVoiceInput("scale-user", "bot-1|simulator", 2);
+    assert.deepEqual(result, { allowed: true, planId: "scale", used: 999, limit: 1000 });
+  } finally {
+    store.pool.query = originalQuery;
+  }
+});
+
+test("Free voice quota remains two lifetime conversations", async () => {
+  const originalQuery = store.pool.query;
+  store.pool.query = async () => ({
+    rows: [{ plan_id: "free", usage_limit: 2, used: 2, allowed: false }],
+  });
+  try {
+    const result = await store.consumeVoiceInput("free-user", "bot-2|simulator", 2);
+    assert.deepEqual(result, { allowed: false, planId: "free", used: 2, limit: 2 });
+  } finally {
+    store.pool.query = originalQuery;
+  }
+});
