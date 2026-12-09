@@ -504,6 +504,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
 
       if (collectConfig[cur.type]) {
+        // AI Takeover may already have collected this value conversationally.
+        // Reuse it instead of asking the customer the same question again.
+        const field = fieldName(cur);
+        if (session.vars[field] != null && String(session.vars[field]).trim() !== "") {
+          cur = next(cur.id, 0);
+          continue;
+        }
         out.push(interp(c.question || collectConfig[cur.type].question || "Please share the details:", session.vars));
         session.state = cur.id;
         return;
@@ -1038,7 +1045,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         type: n.type,
         label: c.label || n.type,
         purpose: String(purpose).slice(0, 240),
-        collects: String(c.field || (n.type === "appointment" ? "appointmentTime" : "")).slice(0, 80),
+        collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
         ...(isCollector ? {
           question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
           required: c.required !== false && c.optional !== true,
@@ -1125,6 +1132,24 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     let decision;
     try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
     catch { out.push("What would you like me to help you with?"); return out; }
+    // If the customer selected a configured menu option in natural language,
+    // persist the same aliases that the deterministic menu handler would set.
+    for (const menu of flow.nodes.filter((node) => menuTypes.has(node.type))) {
+      const options = Array.isArray(menu.config?.options) ? menu.config.options : [];
+      const lower = t.toLowerCase();
+      const numbered = t.match(/^(\\d+)\\s*[.)]?$/);
+      let optionIndex = numbered ? Number(numbered[1]) - 1 : -1;
+      if (!(optionIndex >= 0 && optionIndex < options.length)) {
+        optionIndex = options.findIndex((option) => String(option).trim().toLowerCase() === lower);
+      }
+      if (optionIndex >= 0 && optionIndex < options.length) {
+        const selected = String(options[optionIndex]);
+        session.vars[menu.type + "_choice"] = selected;
+        session.vars.choice = selected;
+        if (menu.type === "language") session.vars.language = selected;
+        break;
+      }
+    }
     // Persist only safe, simple values supplied by the model from the conversation.
     // This lets AI Takeover collect details naturally without showing deterministic question blocks.
     if (decision.vars && typeof decision.vars === "object" && !Array.isArray(decision.vars)) {
