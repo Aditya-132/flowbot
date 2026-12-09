@@ -1011,7 +1011,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     `Available configured blocks: ${JSON.stringify(safeNodes)}`,
     `Conversation variables: ${JSON.stringify(session.vars || {})}`,
     "Be proactive: ask only for information required by the next configured step, execute the flow's actions, verify their actual result from the engine's response, then finish."
-  ].join("\\n");
+  ].join("\n");
 
   // AI Takeover owns routing while active. The deterministic engine executes
   // the selected configured blocks; the AI only chooses the next step.
@@ -1031,9 +1031,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       if ((session.aiTakeoverSteps || 0) >= 20) {
-        delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
-        session.state = null;
         out.push(interp(tc.limitMessage || "I've reached the conversation step limit. A team member can help you continue.", session.vars));
+        await finishAiTakeover();
         return out;
       }
       if (!dryRun) {
@@ -1086,10 +1085,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // First message after the greeting is routed by the controller below.
     const c = takeover.config || {};
     const history = (session.aiTakeoverHistory ||= []);
+    if (t === "0" || /^(exit takeover|stop takeover)$/i.test(t)) {
+      await finishAiTakeover("AI assistance ended.");
+      return out;
+    }
     if ((session.aiTakeoverSteps || 0) >= 20) {
-      delete session.aiTakeoverNodeId; delete session.aiTakeoverHistory; delete session.aiTakeoverSteps;
-      session.state = null;
       out.push(interp(c.limitMessage || "I have reached the conversation step limit. A team member can help you continue.", session.vars));
+      await finishAiTakeover();
       return out;
     }
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
