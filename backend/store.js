@@ -782,8 +782,8 @@ module.exports = {
     );
     const row = rows[0] || {};
     return {
-      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), cachedInput: Number(row.daily_cached_input || 0), inputLimit: 300000, outputLimit: 60000 },
-      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), cachedInput: Number(row.monthly_cached_input || 0), inputLimit: 9000000, outputLimit: 1800000 },
+      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), cachedInput: Number(row.daily_cached_input || 0), cachedInputLimit: 120000000, inputLimit: 300000, outputLimit: 60000 },
+      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), cachedInput: Number(row.monthly_cached_input || 0), cachedInputLimit: 3600000000, inputLimit: 9000000, outputLimit: 1800000 },
     };
   },
 
