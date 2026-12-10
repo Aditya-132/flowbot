@@ -391,7 +391,7 @@ test("AI Takeover compiles business-manual knowledge and executable process capa
       method: "POST",
       url: "https://booking.example.test/create",
       headers: [{ key: "Authorization", value: "Bearer private-secret" }],
-      body: "{\\"name\\":\\"{customerName}\\"}",
+      body: '{"name":"{customerName}"}',
       saveAs: "bookingResult",
       successMessage: "Appointment request submitted."
     } },
