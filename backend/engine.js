@@ -121,7 +121,7 @@ async function sendEmailSmtp(c, vars) {
    AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
 const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b-conversations", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
@@ -153,12 +153,12 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
-  // AI Takeover includes route maps and block descriptions. Allow larger flows
-  // while keeping a hard ceiling to avoid provider 413 payload-too-large errors.
-  // Keep both the opening instructions and the final context section (which
-  // contains the priority business facts) when trimming oversized prompts.
-  const system = rawSystem.length > 40000
-    ? `${rawSystem.slice(0, 30000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-10000)}`
+  // Sarvam-105B supports a 128K-token context window. Keep the prompt
+  // ceiling around 100K estimated tokens (roughly 4 chars/token), leaving
+  // room for conversation history and the 4K completion budget.
+  // Preserve both the opening instructions and priority facts at the end.
+  const system = rawSystem.length > 400000
+    ? `${rawSystem.slice(0, 300000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-100000)}`
     : rawSystem;
   // Retain recent context, but avoid resending a huge transcript on every turn.
   const msgs = [
@@ -180,6 +180,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
     max_tokens: isSarvam ? 4000 : 350,
+    ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
   // Token-budget accounting is an estimate, not a provider output cap.
