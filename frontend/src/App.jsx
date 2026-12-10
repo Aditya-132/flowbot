@@ -5,6 +5,7 @@ import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
+import WorkspaceShell from "./WorkspaceShell.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -85,6 +86,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","analytics","heatmap","broadcasts","data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -950,6 +952,8 @@ function Builder({ user, onAuthed, onLogout }) {
   };
 
   const S = styles;
+  const openBuilderPage = () => { setWorkspacePage("builder"); setTab(0); };
+  const openToolPage = (fn) => { setWorkspacePage("builder"); window.setTimeout(() => fn(), 0); };
   const providerReady =
     provider === "meta"
       ? metaCreds.accessToken && metaCreds.phoneNumberId
@@ -962,6 +966,25 @@ function Builder({ user, onAuthed, onLogout }) {
         : creds.sid && creds.token && creds.number;
 
   return (
+    <WorkspaceShell
+      page={workspacePage}
+      setPage={setWorkspacePage}
+      user={user}
+      botName={botName}
+      botId={botId}
+      savedFlows={savedFlows}
+      onOpenBuilder={openBuilderPage}
+      onLoadBot={(id) => { openBuilderPage(); window.setTimeout(() => loadFlow(id), 0); }}
+      onOpenInbox={() => openToolPage(openInbox)}
+      onOpenBroadcast={() => openToolPage(openBroadcast)}
+      onOpenData={() => openToolPage(openData)}
+      onRunTimeMachine={() => openToolPage(runTimeMachine)}
+      onToggleHeatmap={() => openToolPage(toggleFunnel)}
+      onOpenAI={() => { openBuilderPage(); setAiPanel(true); }}
+      onOpenShare={() => openToolPage(openShare)}
+      onOpenBilling={() => { window.location.href = "/billing"; }}
+      onLogout={handleLogout}
+    >
     <div style={S.app}>
       <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
@@ -2921,6 +2944,7 @@ function Builder({ user, onAuthed, onLogout }) {
         </div>
       )}
     </div>
+    </WorkspaceShell>
   );
 }
 
