@@ -3233,24 +3233,19 @@ function Builder({ user, onAuthed, onLogout }) {
           {aiUsage && (aiUsage.applicable || aiUsage.planId === "free") && (
             <div style={{ ...S.credCard, marginBottom: 12 }}>
               <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>✨ AI token usage</div>
-              <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 9 }}>
-                {aiUsage.planId === "free"
-                  ? "Token allowance is not included in the Free plan."
-                  : "Shared Sarvam token balance across all bots. Cached input is shown separately using provider-reported cache usage. Refreshes every 30 seconds."}
-              </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
                 {[
-                  ["Daily input", aiUsage.planId === "free" ? 0 : aiUsage.daily.input, aiUsage.planId === "free" ? 0 : aiUsage.daily.inputLimit, true],
-                  ["Daily output", aiUsage.planId === "free" ? 0 : aiUsage.daily.output, aiUsage.planId === "free" ? 0 : aiUsage.daily.outputLimit, true],
-                  ["Monthly input", aiUsage.planId === "free" ? 0 : aiUsage.monthly.input, aiUsage.planId === "free" ? 0 : aiUsage.monthly.inputLimit, true],
-                  ["Monthly output", aiUsage.planId === "free" ? 0 : aiUsage.monthly.output, aiUsage.planId === "free" ? 0 : aiUsage.monthly.outputLimit, true],
-                  ["Daily cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInputLimit || 0), true],
-                  ["Monthly cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInputLimit || 0), true],
-                ].map(([label, remaining, limit, isUsed = false]) => (
+                  ["Daily input used", aiUsage.daily.input],
+                  ["Daily output used", aiUsage.daily.output],
+                  ["Monthly input used", aiUsage.monthly.input],
+                  ["Monthly output used", aiUsage.monthly.output],
+                  ["Daily cached input used", aiUsage.daily.cachedInput],
+                  ["Monthly cached input used", aiUsage.monthly.cachedInput],
+                ].map(([label, used]) => (
                   <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
-                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} {isUsed ? "used" : "remaining"}</div>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label}</div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
-                      {limit == null ? `${Number(remaining).toLocaleString("en-IN")} tokens` : `${Number(remaining).toLocaleString("en-IN")} / ${Number(limit).toLocaleString("en-IN")}`}
+                      {Number(used || 0).toLocaleString("en-IN")} tokens
                     </div>
                   </div>
                 ))}
