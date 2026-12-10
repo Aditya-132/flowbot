@@ -354,6 +354,11 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
         { k: "timing", a: "We are open Monday to Saturday, 9 AM to 6 PM." },
         { k: "address", a: "We are at 12 Lake Road, Hyderabad." }
       ]
+    } },
+    { id: "clinic-location", type: "location", config: {
+      title: "Our address",
+      address: "My Body Clinic, Suite 205, Lakewood Medical Centre, Ormonde, Johannesburg South, 2091",
+      mapsUrl: "https://maps.app.goo.gl/Zc2eyhHuwQB4uNT88"
     } }
   ], [
     { from: "department", fromPort: 0, to: "goodbye" },
@@ -381,6 +386,9 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
     assert.match(systemPrompt, /Gynecology/);
     assert.match(systemPrompt, /We are open Monday to Saturday, 9 AM to 6 PM/);
     assert.match(systemPrompt, /We are at 12 Lake Road, Hyderabad/);
+    assert.match(systemPrompt, /My Body Clinic, Suite 205, Lakewood Medical Centre/);
+    assert.match(systemPrompt, /https:\/\/maps\.app\.goo\.gl\/Zc2eyhHuwQB4uNT88/);
+    assert.match(systemPrompt, /PRIORITY BUSINESS FACTS/);
     assert.match(systemPrompt, /Answer business FAQs directly/);
     assert.match(replies.join("\\n"), /1\. Cardiology/);
     assert.match(replies.join("\\n"), /2\. Gynecology/);
