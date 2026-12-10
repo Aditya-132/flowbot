@@ -216,7 +216,8 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
 
   const payload = JSON.stringify(body);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
+  // Leave headroom under Vercel's 60s function ceiling for parsing and response handling.
+  const timer = setTimeout(() => ctrl.abort(), 50000);
   try {
     let res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
     if (!res.ok) {
@@ -271,6 +272,25 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
         : "";
     const refusal = typeof message.refusal === "string" ? message.refusal.trim() : "";
     const text = (normalizedContent.trim() || refusal).trim();
+    if (isSarvam && typeof consumeQuota === "function") {
+      const usage = data.usage || {};
+      const cachedInputTokens = Number(
+        usage.prompt_tokens_details?.cached_tokens ??
+        usage.input_tokens_details?.cached_tokens ??
+        usage.prompt_tokens_details?.cache_read_input_tokens ??
+        usage.cached_input_tokens ??
+        usage.cached_tokens ??
+        0
+      );
+      if (Number.isFinite(cachedInputTokens) && cachedInputTokens > 0) {
+        try { await consumeQuota(0, 0, cachedInputTokens); }
+        catch (e) {
+          logAiDiagnostic("SARVAM_CACHE_USAGE_RECORD_FAILED", {
+            errorCode: String(e?.code || "UNKNOWN").slice(0, 40),
+          });
+        }
+      }
+    }
     if (!text) {
       logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
         provider,
@@ -297,6 +317,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       provider, errorCode,
       errorName: String(e?.name || "Error").slice(0, 40),
       networkCode: networkCode.slice(0, 40) || "UNKNOWN",
+      payloadChars: payload.length,
+      systemChars: system.length,
+      historyMessages: msgs.length - 1,
     });
     return { ok: false, errorCode, error: timedOut ? "timeout" : "network error" };
   } finally {

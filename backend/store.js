@@ -106,6 +106,8 @@ async function init() {
     month_start DATE NOT NULL, input_tokens BIGINT NOT NULL DEFAULT 0,
     output_tokens BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );`);
+  await pool.query(`ALTER TABLE sarvam_token_usage_daily ADD COLUMN IF NOT EXISTS cached_input_tokens BIGINT NOT NULL DEFAULT 0;`);
+  await pool.query(`ALTER TABLE sarvam_token_usage_monthly ADD COLUMN IF NOT EXISTS cached_input_tokens BIGINT NOT NULL DEFAULT 0;`);
 
   // One daily AI request counter per FlowBot account (shared across all its bots).
   await pool.query(`
@@ -769,8 +771,10 @@ module.exports = {
        SELECT
          COALESCE(d.input_tokens, 0)::bigint AS daily_input,
          COALESCE(d.output_tokens, 0)::bigint AS daily_output,
+         COALESCE(d.cached_input_tokens, 0)::bigint AS daily_cached_input,
          COALESCE(m.input_tokens, 0)::bigint AS monthly_input,
-         COALESCE(m.output_tokens, 0)::bigint AS monthly_output
+         COALESCE(m.output_tokens, 0)::bigint AS monthly_output,
+         COALESCE(m.cached_input_tokens, 0)::bigint AS monthly_cached_input
        FROM account_period p
        LEFT JOIN sarvam_token_usage_daily d ON d.user_id=$1 AND d.usage_date=p.usage_date
        LEFT JOIN sarvam_token_usage_monthly m ON m.user_id=$1 AND m.month_start=p.month_start`,
@@ -778,9 +782,41 @@ module.exports = {
     );
     const row = rows[0] || {};
     return {
-      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), inputLimit: 300000, outputLimit: 60000 },
-      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), inputLimit: 9000000, outputLimit: 1800000 },
+      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), cachedInput: Number(row.daily_cached_input || 0), cachedInputLimit: 120000000, inputLimit: 300000, outputLimit: 60000 },
+      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), cachedInput: Number(row.monthly_cached_input || 0), cachedInputLimit: 3600000000, inputLimit: 9000000, outputLimit: 1800000 },
     };
+  },
+
+  // Track provider-reported cached input separately from quota consumption.
+  recordSarvamCachedInput: async (userId, cachedTokens) => {
+    const cached = Math.max(0, Math.floor(Number(cachedTokens) || 0));
+    if (!cached) return;
+    await pool.query(
+      `WITH account_period AS (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
+         )))::date AS usage_date,
+         date_trunc('month', now() AT TIME ZONE 'UTC')::date AS month_start
+       ), daily_write AS (
+         INSERT INTO sarvam_token_usage_daily (user_id, usage_date, cached_input_tokens)
+         SELECT $1, usage_date, $2 FROM account_period
+         ON CONFLICT (user_id) DO UPDATE SET
+           usage_date=EXCLUDED.usage_date,
+           cached_input_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date
+             THEN sarvam_token_usage_daily.cached_input_tokens + EXCLUDED.cached_input_tokens
+             ELSE EXCLUDED.cached_input_tokens END,
+           updated_at=now()
+       )
+       INSERT INTO sarvam_token_usage_monthly (user_id, month_start, cached_input_tokens)
+       SELECT $1, month_start, $2 FROM account_period
+       ON CONFLICT (user_id) DO UPDATE SET
+         month_start=EXCLUDED.month_start,
+         cached_input_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start
+           THEN sarvam_token_usage_monthly.cached_input_tokens + EXCLUDED.cached_input_tokens
+           ELSE EXCLUDED.cached_input_tokens END,
+         updated_at=now()`,
+      [String(userId), cached]
+    );
   },
 
   // Shared Starter Sarvam token allowance: 300k input + 60k output per account/day,

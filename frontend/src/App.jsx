@@ -3236,7 +3236,7 @@ function Builder({ user, onAuthed, onLogout }) {
               <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 9 }}>
                 {aiUsage.planId === "free"
                   ? "Token allowance is not included in the Free plan."
-                  : "Estimated shared Sarvam token balance across all bots. Refreshes every 30 seconds; provider-reported usage may differ slightly."}
+                  : "Shared Sarvam token balance across all bots. Cached input is shown separately using provider-reported cache usage. Refreshes every 30 seconds."}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
                 {[
@@ -3244,11 +3244,13 @@ function Builder({ user, onAuthed, onLogout }) {
                   ["Daily output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output), aiUsage.planId === "free" ? 0 : aiUsage.daily.outputLimit],
                   ["Monthly input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.inputLimit - aiUsage.monthly.input), aiUsage.planId === "free" ? 0 : aiUsage.monthly.inputLimit],
                   ["Monthly output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.outputLimit - aiUsage.monthly.output), aiUsage.planId === "free" ? 0 : aiUsage.monthly.outputLimit],
-                ].map(([label, remaining, limit]) => (
+                  ["Daily cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInputLimit || 0), true],
+                  ["Monthly cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInputLimit || 0), true],
+                ].map(([label, remaining, limit, isUsed = false]) => (
                   <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
-                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} remaining</div>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} {isUsed ? "used" : "remaining"}</div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
-                      {Number(remaining).toLocaleString("en-IN")} / {Number(limit).toLocaleString("en-IN")}
+                      {limit == null ? `${Number(remaining).toLocaleString("en-IN")} tokens` : `${Number(remaining).toLocaleString("en-IN")} / ${Number(limit).toLocaleString("en-IN")}`}
                     </div>
                   </div>
                 ))}
