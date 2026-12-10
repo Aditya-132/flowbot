@@ -170,12 +170,22 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 350, temperature: 0.6, ...(isSarvam ? { reasoning_effort: null } : {}) };
+  // Sarvam chooses its output length from the available context; do not impose
+  // FlowBot's old 350-token response cap. Keep the cap for Groq AI Reply.
+  const body = {
+    model,
+    messages: [{ role: "system", content: system }, ...msgs],
+    ...(!isSarvam ? { max_tokens: 350 } : {}),
+    temperature: 0.6,
+    ...(isSarvam ? { reasoning_effort: null } : {}),
+  };
+  // Token-budget accounting is an estimate, not a provider output cap.
+  // Reserve a modest baseline before the call; provider usage is logged below.
 
   if (provider === "sarvam" && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, body.max_tokens);
+      const budget = await consumeQuota(estimatedInputTokens, 350);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
       }
@@ -214,9 +224,20 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       return { ok: false, errorCode, error: `HTTP ${res.status}` };
     }
     const data = await res.json();
-    const text = String(data.choices?.[0]?.message?.content || "").trim();
+    const choice = data.choices?.[0];
+    const message = choice?.message || {};
+    const text = String(message.content || "").trim();
     if (!text) {
-      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", { provider });
+      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
+        provider,
+        model,
+        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
+        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+        contentLength: text.length,
+        hasReasoningContent: Boolean(message.reasoning_content),
+        messageKeys: Object.keys(message).slice(0, 12),
+        choiceCount: Array.isArray(data.choices) ? data.choices.length : 0,
+      });
       return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
