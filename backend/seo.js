@@ -198,9 +198,45 @@ footer.site li{margin:6px 0}
 .home-page .ctaband{border-radius:20px;padding:48px 24px;background:radial-gradient(ellipse at top right,#176b42 0%,#0b2818 62%)}
 @media(max-width:760px){.home-page{padding:0 18px}.home-page .hero{padding:48px 0 30px;gap:28px}.home-page .hero h1{font-size:clamp(38px,10vw,50px)}.home-page .hero>div:first-child,.home-page .hero>div:last-child{flex-basis:100%;max-width:none}.home-page section{padding:34px 0}.home-page .ownbanner{padding:23px}}
 @media(prefers-reduced-motion:reduce){.home-page .card{transition:none}.home-page .card:hover{transform:none}}
-`;
 
-const LOGO_SVG = `<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#25D366"/><stop offset="1" stop-color="#128C7E"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><path d="M36 8 L18 36 h10 L26 56 L46 26 h-11 z" fill="#06130b"/></svg>`;
+/* Full homepage palette: premium white, slate and indigo. */
+.home-page{color:#1e293b}
+.home-page h1,.home-page h2,.home-page h3{color:#111827}
+.home-page a:not(.cta){color:#4f46e5}
+.home-page a:not(.cta):hover{color:#3730a3}
+.home-page .hero .eyebrow{color:#4f46e5;background:#eef2ff;border-color:#c7d2fe}
+.home-page .hero .eyebrow:before{background:#6366f1;box-shadow:0 0 0 3px #e0e7ff}
+.home-page .hero .ownline{color:#4f46e5}
+.home-page .hero .ownline strong{color:#111827;border-color:#818cf8}
+.home-page .hero p.lead{color:#475569}
+.home-page .hero .sub{color:#64748b}
+.home-page .cta,.home-page a.cta{background:#4f46e5;color:#fff;box-shadow:0 8px 22px rgba(79,70,229,.18)}
+.home-page .cta:hover,.home-page a.cta:hover{background:#4338ca}
+.home-page .hero .cta.big{box-shadow:0 8px 22px rgba(79,70,229,.18)}
+.home-page .hero .videowrap{border-color:#e2e8f0;box-shadow:0 24px 70px rgba(15,23,42,.10)}
+.home-page .ownbanner{background:linear-gradient(135deg,#111827,#312e81);border-color:#3730a3;box-shadow:0 18px 45px rgba(30,41,59,.12)}
+.home-page .ownbanner p{color:#cbd5e1}
+.home-page .ownbanner a{color:#c7d2fe}
+.home-page section>p{color:#64748b}
+.home-page .card{background:#fff;border-color:#e2e8f0;box-shadow:0 2px 8px rgba(15,23,42,.025)}
+.home-page .card:hover{border-color:#a5b4fc;box-shadow:0 14px 34px rgba(15,23,42,.08)}
+.home-page .card p,.home-page .card li{color:#64748b}
+.home-page #pricing .card:nth-child(2){border:1px solid #6366f1!important;box-shadow:0 12px 32px rgba(79,70,229,.10)}
+.home-page table{border-color:#e2e8f0}
+.home-page th{background:#eef2ff;color:#312e81}
+.home-page td{color:#475569;border-color:#e2e8f0}
+.home-page .faq{background:#fff;border-color:#e2e8f0;color:#1e293b}
+.home-page .faq summary{color:#1e293b}
+.home-page .faq p{color:#64748b}
+.home-page .ctaband{background:radial-gradient(ellipse at top right,#4338ca 0%,#111827 68%);box-shadow:0 18px 50px rgba(15,23,42,.12)}
+.home-page .ctaband p{color:#cbd5e1}
+.home-page .exitcard{color:#1e293b;box-shadow:0 24px 60px rgba(15,23,42,.22)}
+.home-page .exitcard p{color:#64748b}
+.home-page .exitclose{color:#64748b}
+@media(max-width:760px){.home-page .ownbanner{border-radius:16px}}
+` ;
+
+const LOGO_SVG = `<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset="1" stop-color="#312E81"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><path d="M36 8 L18 36 h10 L26 56 L46 26 h-11 z" fill="#ffffff"/></svg>`;
 
 const NAV = `
 <nav class="top" aria-label="Main">
@@ -317,7 +353,7 @@ function renderPage(page) {
 <meta name="description" content="${esc(page.desc)}">
 <link rel="canonical" href="${url}">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#25D366">
+<meta name="theme-color" content="#4f46e5">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
