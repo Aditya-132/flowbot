@@ -1620,8 +1620,8 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {aiUsage && <div title="Shared Sarvam AI token allowance across all bots. Refreshes every 30 seconds." style={{ padding: "5px 9px", border: "1px solid #cbd5e1", borderRadius: 9, background: "#f8fafc", fontSize: 10.5, lineHeight: 1.45, color: "#334155", whiteSpace: "nowrap" }}>
-            <div style={{ fontWeight: 800, color: "#0f172a" }}>✨ Sarvam tokens left today</div>
+          {aiUsage && <div title="Estimated shared Sarvam AI token allowance across all bots. Refreshes every 30 seconds; actual provider usage may differ slightly." style={{ padding: "5px 9px", border: "1px solid #cbd5e1", borderRadius: 9, background: "#f8fafc", fontSize: 10.5, lineHeight: 1.45, color: "#334155", whiteSpace: "nowrap" }}>
+            <div style={{ fontWeight: 800, color: "#0f172a" }}>✨ Estimated Sarvam tokens left today</div>
             <div>Input: {Math.max(0, aiUsage.daily.inputLimit - aiUsage.daily.input).toLocaleString("en-IN")} / {aiUsage.daily.inputLimit.toLocaleString("en-IN")}</div>
             <div>Output: {Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output).toLocaleString("en-IN")} / {aiUsage.daily.outputLimit.toLocaleString("en-IN")}</div>
             <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 3, paddingTop: 3, fontWeight: 700 }}>Monthly remaining</div>
