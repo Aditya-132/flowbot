@@ -216,7 +216,8 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
 
   const payload = JSON.stringify(body);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
+  // Leave headroom under Vercel's 60s function ceiling for parsing and response handling.
+  const timer = setTimeout(() => ctrl.abort(), 50000);
   try {
     let res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
     if (!res.ok) {
@@ -297,6 +298,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       provider, errorCode,
       errorName: String(e?.name || "Error").slice(0, 40),
       networkCode: networkCode.slice(0, 40) || "UNKNOWN",
+      payloadChars: payload.length,
+      systemChars: system.length,
+      historyMessages: msgs.length - 1,
     });
     return { ok: false, errorCode, error: timedOut ? "timeout" : "network error" };
   } finally {
