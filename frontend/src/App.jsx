@@ -698,7 +698,9 @@ function Builder({ user, onAuthed, onLogout }) {
     if (!user || !getToken()) { setAiUsage(null); return; }
     let active = true;
     const refresh = () => api.aiUsage().then((usage) => {
-      if (active) setAiUsage(usage?.applicable ? usage : null);
+      // Keep the plan identifier even when token budgeting is not applicable,
+      // so Free users can see explicit zero balances in Activate & Test.
+      if (active) setAiUsage(usage || null);
     }).catch(() => {});
     refresh();
     const timer = window.setInterval(refresh, 30000);
@@ -1620,14 +1622,7 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {aiUsage && <div title="Estimated shared Sarvam AI token allowance across all bots. Refreshes every 30 seconds; actual provider usage may differ slightly." style={{ padding: "5px 9px", border: "1px solid #cbd5e1", borderRadius: 9, background: "#f8fafc", fontSize: 10.5, lineHeight: 1.45, color: "#334155", whiteSpace: "nowrap" }}>
-            <div style={{ fontWeight: 800, color: "#0f172a" }}>✨ Estimated Sarvam tokens left today</div>
-            <div>Input: {Math.max(0, aiUsage.daily.inputLimit - aiUsage.daily.input).toLocaleString("en-IN")} / {aiUsage.daily.inputLimit.toLocaleString("en-IN")}</div>
-            <div>Output: {Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output).toLocaleString("en-IN")} / {aiUsage.daily.outputLimit.toLocaleString("en-IN")}</div>
-            <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 3, paddingTop: 3, fontWeight: 700 }}>Monthly remaining</div>
-            <div>Input: {Math.max(0, aiUsage.monthly.inputLimit - aiUsage.monthly.input).toLocaleString("en-IN")} / {aiUsage.monthly.inputLimit.toLocaleString("en-IN")}</div>
-            <div>Output: {Math.max(0, aiUsage.monthly.outputLimit - aiUsage.monthly.output).toLocaleString("en-IN")} / {aiUsage.monthly.outputLimit.toLocaleString("en-IN")}</div>
-          </div>}
+
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => { window.location.href = "/billing"; }} title="Upgrade your FlowBot plan">💳 Plans & Billing</button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
@@ -3235,6 +3230,31 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
+          {aiUsage && (aiUsage.applicable || aiUsage.planId === "free") && (
+            <div style={{ ...S.credCard, marginBottom: 12 }}>
+              <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>✨ AI token usage</div>
+              <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 9 }}>
+                {aiUsage.planId === "free"
+                  ? "Token allowance is not included in the Free plan."
+                  : "Estimated shared Sarvam token balance across all bots. Refreshes every 30 seconds; provider-reported usage may differ slightly."}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
+                {[
+                  ["Daily input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.inputLimit - aiUsage.daily.input), aiUsage.planId === "free" ? 0 : aiUsage.daily.inputLimit],
+                  ["Daily output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output), aiUsage.planId === "free" ? 0 : aiUsage.daily.outputLimit],
+                  ["Monthly input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.inputLimit - aiUsage.monthly.input), aiUsage.planId === "free" ? 0 : aiUsage.monthly.inputLimit],
+                  ["Monthly output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.outputLimit - aiUsage.monthly.output), aiUsage.planId === "free" ? 0 : aiUsage.monthly.outputLimit],
+                ].map(([label, remaining, limit]) => (
+                  <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} remaining</div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
+                      {Number(remaining).toLocaleString("en-IN")} / {Number(limit).toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div style={{ ...S.credCard, marginBottom: 12 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 800, color: "#0f172a" }}>
               <input type="checkbox" checked={voiceInputEnabled} onChange={(e) => { setVoiceInputEnabled(e.target.checked); setDirty(true); }} />
