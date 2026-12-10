@@ -153,10 +153,12 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
-  // AI Takeover includes route maps and block descriptions. Bound the prompt so
-  // large bots cannot trigger provider's 413 payload-too-large response.
-  const system = rawSystem.length > 14000
-    ? `${rawSystem.slice(0, 10500)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-3000)}`
+  // AI Takeover includes route maps and block descriptions. Allow larger flows
+  // while keeping a hard ceiling to avoid provider 413 payload-too-large errors.
+  // Keep both the opening instructions and the final context section (which
+  // contains the priority business facts) when trimming oversized prompts.
+  const system = rawSystem.length > 40000
+    ? `${rawSystem.slice(0, 30000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-10000)}`
     : rawSystem;
   // Retain recent context, but avoid resending a huge transcript on every turn.
   const msgs = [
@@ -1145,14 +1147,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const extractKnowledge = (value, key = "", depth = 0) => {
           if (depth > 4 || value == null) return [];
           if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-            if (!knowledgeKeys.has(key) || /token|secret|password|api.?key|authorization|credential|header|body|url/i.test(key)) return [];
+            if (!knowledgeKeys.has(key) || /token|secret|password|api.?key|authorization|credential|header|body|^url$/i.test(key)) return [];
             const text = String(value).trim();
             return text ? [text.slice(0, 500)] : [];
           }
           if (Array.isArray(value)) return value.slice(0, 40).flatMap((item) => extractKnowledge(item, key, depth + 1));
           if (typeof value !== "object") return [];
           return Object.entries(value).flatMap(([childKey, child]) => {
-            if (/token|secret|password|api.?key|authorization|credential|header|body|url/i.test(childKey)) return [];
+            if (/token|secret|password|api.?key|authorization|credential|header|body|^url$/i.test(childKey)) return [];
             return extractKnowledge(child, childKey, depth + 1);
           });
         };
@@ -1238,6 +1240,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     `Available configured blocks: ${JSON.stringify(takeoverPlan.safeNodes)}`,
     `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(takeoverPlan.routeMap)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
+    `PRIORITY BUSINESS FACTS (always use these before saying information is unavailable): ${JSON.stringify(takeoverPlan.safeNodes.filter((node) => Array.isArray(node.businessKnowledge) && node.businessKnowledge.length).map((node) => ({ block: node.label, type: node.type, facts: node.businessKnowledge }))) }`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
