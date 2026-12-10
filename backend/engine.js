@@ -1088,12 +1088,49 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               required: step.required !== false && step.optional !== true,
             }))
           : undefined;
+        // Extract customer-safe business knowledge from every configured block.
+        // Never send credentials, API headers/bodies, raw URLs, or secret fields to the model.
+        const knowledgeKeys = new Set([
+          "message", "prompt", "question", "caption", "title", "description", "context",
+          "note", "openMessage", "closedMessage", "trueMessage", "falseMessage",
+          "successMessage", "errorMessage", "greeting", "address", "phone", "email",
+          "website", "mapsUrl", "price", "priceShown", "priceUsed", "currency",
+          "name", "specifications", "details", "policy", "terms", "hours", "timings",
+          "services", "features", "category", "k", "a", "value", "options", "items",
+          "products", "pairs", "variables", "steps", "event", "tag", "field"
+        ]);
+        const extractKnowledge = (value, key = "", depth = 0) => {
+          if (depth > 4 || value == null) return [];
+          if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+            if (!knowledgeKeys.has(key) || /token|secret|password|api.?key|authorization|credential|header|body|url/i.test(key)) return [];
+            const text = String(value).trim();
+            return text ? [text.slice(0, 500)] : [];
+          }
+          if (Array.isArray(value)) return value.slice(0, 40).flatMap((item) => extractKnowledge(item, key, depth + 1));
+          if (typeof value !== "object") return [];
+          return Object.entries(value).flatMap(([childKey, child]) => {
+            if (/token|secret|password|api.?key|authorization|credential|header|body|url/i.test(childKey)) return [];
+            return extractKnowledge(child, childKey, depth + 1);
+          });
+        };
+        const businessKnowledge = [...new Set(extractKnowledge(c))].slice(0, 80);
+        const actionTypes = new Set([
+          "appointment", "http_request", "send_email", "payment_gateway", "shopify_action",
+          "shopify_list_products", "shopify_search_products", "shopify_get_product",
+          "shopify_get_inventory", "shopify_create_product", "shopify_update_product",
+          "shopify_list_orders", "shopify_get_order", "shopify_update_order",
+          "shopify_add_order_tags", "shopify_create_draft_order", "human_handoff_resolver",
+          "order_billing", "store_catalog", "cart", "custom", "math_operations",
+          "set_variable", "tag_customer", "save_note"
+        ]);
         return {
           id: n.id,
           type: n.type,
           label: c.label || n.type,
           purpose: String(purpose).slice(0, 240),
           collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
+          ...(businessKnowledge.length ? { businessKnowledge } : {}),
+          ...(actionTypes.has(n.type) ? { executable: true } : {}),
           ...(isCollector ? {
             question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
             required: c.required !== false && c.optional !== true,
@@ -1133,6 +1170,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Collect required booking details conversationally and remember every answer from chat history. For a repair booking, ask only for fields actually required by the configured route (for example device/model, issue, address and preferred time); do not assume these are all required. Do not repeat questions already answered.",
     "When you have enough information, return the collected values in the vars object using the exact field names exposed by the configured blocks, then navigate directly to the relevant configured booking/API/action block. Prefer an action block over a question/collector block. Never claim a booking succeeded until the engine confirms the configured action ran successfully.",
     "Do not navigate to menu, quick_reply, clickable_menu, interactive_list, language or collector blocks just to ask questions. Custom blocks that contain action steps (such as api, set or choice) may be selected when they are the configured next business action; do not select a custom block whose only purpose is asking a question. Appointment blocks may be selected after appointmentTime is collected.",
+    "BUSINESS MANUAL RULE: Treat every supplied paragraph, block description, product detail, policy, price, service, timing, contact detail and FAQ as one business manual. Understand the meaning and relationships between these facts, answer any customer question that can be answered from them, and carry out the processes they define. The customer may describe a goal in completely different words from the manual; infer the intended process without inventing missing facts.",
+    "PROCESS AUTONOMY: You own appointments, enquiries, support, order assistance, product discovery, lead qualification, cancellations, rescheduling, payments and other processes only when the business knowledge and configured executable integrations support them. Collect required details naturally, one at a time; ask for explicit confirmation before consequential actions; then select the configured action/tool and verify its real result.",
+    "KNOWLEDGE BOUNDARY: Use all available businessKnowledge and FAQ details as factual source material. If a fact or process is absent, do not fabricate availability, prices, policies, booking status or capabilities. Ask a clarifying question or offer human handoff.",
     "FAQ RULE: Answer business FAQs directly from the supplied FAQ question/answer pairs and business context. This includes opening hours, timings, address, location, fees, services, policies and contact details when configured. Match the customer's question to the closest FAQ and answer naturally without entering a booking flow or making them type 0. If the answer is not present, say you do not have that detail and offer human help; never guess.",
     "CONTROL RULE: You own the conversation and decide whether the customer is asking a question, selecting an option, or requesting an action. Keep the current task and collected details in context. Answer side questions (such as clinic timings or address) directly, then resume the pending task only when appropriate; never lose or restart the booking journey.",
     "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
