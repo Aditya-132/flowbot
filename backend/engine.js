@@ -177,7 +177,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? 1024 : 350,
+    max_tokens: isSarvam ? 4000 : 350,
     temperature: 0.6,
   };
   // Token-budget accounting is an estimate, not a provider output cap.
@@ -186,7 +186,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (provider === "sarvam" && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, 700);
+      const budget = await consumeQuota(estimatedInputTokens, 4000);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
       }
