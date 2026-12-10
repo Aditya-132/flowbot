@@ -616,9 +616,8 @@ module.exports = {
     };
   },
 
-  // Consume one voice input. Free accounts keep the two lifetime conversation allowance;
-  // Starter gets 200 voice inputs/day and Scale gets 1,000/day (account timezone).
-  // The daily upsert is atomic across concurrent serverless requests.
+  // Consume one voice input. Free accounts keep the two lifetime conversation allowance.
+  // Paid plans have no daily voice-input cap; daily usage is still recorded for analytics.
   consumeVoiceInput: async (userId, conversationKey, freeLimit = 2, dailyLimitOverride = 0) => {
     if (!userId) return { allowed: false, planId: "free", used: 0, limit: freeLimit };
     const { rows } = await pool.query(
@@ -672,7 +671,7 @@ module.exports = {
          INSERT INTO voice_usage_daily (user_id, usage_date, request_count)
          SELECT $1, account_day.usage_date, 1
            FROM account_day, plan_limit, account_lock
-          WHERE plan_limit.plan_id<>'free' AND plan_limit.daily_limit>0
+          WHERE plan_limit.plan_id<>'free'
          ON CONFLICT (user_id) DO UPDATE SET
            usage_date=EXCLUDED.usage_date,
            request_count=CASE
@@ -681,8 +680,6 @@ module.exports = {
              ELSE 1
            END,
            updated_at=now()
-         WHERE voice_usage_daily.usage_date<>EXCLUDED.usage_date
-            OR voice_usage_daily.request_count<(SELECT daily_limit FROM plan_limit)
          RETURNING request_count
        )
        SELECT
@@ -712,8 +709,7 @@ module.exports = {
     };
   },
 
-  // Atomically consume one AI request for this account's local calendar day.
-  // A single-row upsert serializes concurrent requests across serverless instances.
+  // Record AI requests for analytics without enforcing a daily request cap.
   consumeAiRequest: async (userId, limit = null) => {
     const { rows } = await pool.query(
       `WITH plan_limit AS (
@@ -742,8 +738,6 @@ module.exports = {
              ELSE 1
            END,
            updated_at = now()
-         WHERE ai_usage_daily.usage_date <> EXCLUDED.usage_date
-            OR ai_usage_daily.request_count < (SELECT max_chats FROM plan_limit)
          RETURNING request_count
        )
        SELECT
@@ -756,7 +750,7 @@ module.exports = {
          (SELECT max_chats FROM plan_limit)::int AS daily_limit`,
       [String(userId), limit]
     );
-    return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.daily_limit || 20) };
+    return { allowed: true, used: Number(rows[0]?.used || 0), limit: 0 };
   },
 
   // Read-only account-wide Sarvam usage for the signed-in dashboard.
@@ -825,8 +819,8 @@ module.exports = {
     );
   },
 
-  // Shared Starter Sarvam token allowance: 300k input + 60k output per account/day,
-  // with 9M input + 1.8M output per account/month (30-day equivalent). Counts are conservative estimates.
+  // Shared Starter Sarvam token allowance: monthly cap only (9M input + 1.8M output).
+  // Daily usage is still recorded for analytics. Counts are conservative estimates.
   consumeSarvamTokenBudget: async (userId, inputTokens, outputTokens) => {
     const input = Math.max(0, Math.ceil(Number(inputTokens) || 0));
     const output = Math.max(0, Math.ceil(Number(outputTokens) || 0));
@@ -846,8 +840,7 @@ module.exports = {
            COALESCE((SELECT output_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_output
          FROM account_day, account_lock
        ), allowed AS (
-         SELECT (day_input + $2 <= 300000 AND day_output + $3 <= 60000
-           AND month_input + $2 <= 9000000 AND month_output + $3 <= 1800000) AS ok
+         SELECT (month_input + $2 <= 9000000 AND month_output + $3 <= 1800000) AS ok
          FROM current_usage
        ), daily_write AS (
          INSERT INTO sarvam_token_usage_daily (user_id, usage_date, input_tokens, output_tokens)
