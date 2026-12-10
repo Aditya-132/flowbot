@@ -1,0 +1,126 @@
+import React from "react";
+
+const NAV = [
+  { group: "WORKSPACE", items: [
+    ["overview", "⌂", "Overview"],
+    ["bots", "▦", "My Bots"],
+    ["builder", "⌘", "Builder"],
+  ]},
+  { group: "ENGAGE", items: [
+    ["inbox", "▤", "Inbox"],
+  ]},
+  { group: "ANALYTICS", items: [
+    ["analytics", "◫", "Overview"],
+    ["heatmap", "▥", "Heatmap"],
+    ["broadcasts", "↗", "Broadcast"],
+    ["data", "▤", "Data"],
+    ["time-machine", "◷", "Time Machine"],
+  ]},
+  { group: "COMMERCE", items: [
+    ["mini-store", "▣", "Mini Store"],
+    ["orders", "▧", "Orders"],
+  ]},
+  { group: "MANAGE", items: [
+    ["integrations", "⌘", "Integrations"],
+    ["settings", "⚙", "Settings"],
+    ["billing", "◇", "Billing"],
+    ["help", "?", "Help & Support"],
+  ]},
+];
+
+const pageMeta = {
+  overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
+  bots: ["My bots", "Manage every bot and jump back into its flow."],
+  analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
+  heatmap: ["Conversation heatmap", "See where customers move through your flow."],
+  broadcasts: ["Broadcast campaigns", "Reach customers who have already chatted with your bot."],
+  data: ["Customer data", "Explore the variables collected by your WhatsApp flows."],
+  "time-machine": ["Time Machine", "Safely compare your draft with real past conversations."],
+  "mini-store": ["WhatsApp Mini Store", "Manage the commerce experience connected to your bot."],
+  orders: ["Orders", "Your commerce operations at a glance."],
+  integrations: ["Integrations", "Connect the services that power your workflows."],
+  settings: ["Workspace settings", "Manage your account and workspace preferences."],
+  billing: ["Plans & billing", "Manage your FlowBot subscription."],
+  help: ["Help & support", "Get help building, activating and growing your bot."],
+};
+
+function Tile({ icon, title, description, action, label = "Open page" }) {
+  return <button onClick={action} className="fbw-tile">
+    <span className="fbw-tile-icon">{icon}</span>
+    <span className="fbw-tile-title">{title}</span>
+    <span className="fbw-tile-desc">{description}</span>
+    <span className="fbw-tile-action">{label} <span aria-hidden>↗</span></span>
+  </button>;
+}
+
+export default function WorkspaceShell({
+  page, setPage, children, user, botName, botId, savedFlows = [],
+  onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
+  onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
+}) {
+  const meta = pageMeta[page] || pageMeta.overview;
+  const go = (next) => {
+    setPage(next);
+    try { window.history.replaceState({}, "", next === "overview" ? "/app" : "/app#" + next); } catch {}
+  };
+  const actionFor = {
+    inbox: onOpenInbox, broadcasts: onOpenBroadcast, data: onOpenData,
+    "time-machine": onRunTimeMachine, heatmap: onToggleHeatmap,
+  };
+  const openTool = (key) => actionFor[key]?.();
+
+  const pageBody = () => {
+    if (page === "builder") return children;
+    if (page === "overview") return <div className="fbw-page">
+      <div className="fbw-welcome"><div><div className="fbw-eyebrow">YOUR WORKSPACE</div><h2>Build conversations that convert.</h2><p>Design your WhatsApp bot, manage customer conversations and understand what is working.</p><div className="fbw-actions"><button className="fbw-primary" onClick={onOpenBuilder}>Open builder <span>→</span></button><button className="fbw-secondary" onClick={onOpenAI}>✨ Create with AI</button></div></div><div className="fbw-orbit"><div className="fbw-orbit-core">F</div><span className="fbw-orbit-node n1">✦</span><span className="fbw-orbit-node n2">↗</span><span className="fbw-orbit-node n3">▤</span></div></div>
+      <div className="fbw-section-head"><div><h3>Workspace</h3><p>Pick up where you left off.</p></div></div>
+      <div className="fbw-grid">
+        <Tile icon="⌘" title="Flow builder" description="Design, test and activate your WhatsApp automation." action={onOpenBuilder}/>
+        <Tile icon="▤" title="Live inbox" description="Read customer chats and take over when needed." action={onOpenInbox}/>
+        <Tile icon="◫" title="Analytics" description="Explore traffic, broadcasts, customer data and tests." action={() => go("analytics")}/>
+      </div>
+      <div className="fbw-section-head"><div><h3>Recent bots</h3><p>Your saved automation flows.</p></div><button className="fbw-link" onClick={() => go("bots")}>View all →</button></div>
+      <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft flow"}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">Your saved bots will appear here. Create your first flow in the builder.</div>}</div>
+    </div>;
+    if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
+    if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
+      <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
+      <Tile icon="↗" title="Broadcast" description="Compose a campaign and review queued, sent and failed messages." action={onOpenBroadcast}/>
+      <Tile icon="▤" title="Data" description="View collected variables, customer records and export CSV." action={onOpenData}/>
+      <Tile icon="◷" title="Time Machine" description="Replay real past conversations against your current draft." action={onRunTimeMachine}/>
+    </div></div>;
+    if (page === "heatmap") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▥</span><div><h3>Flow traffic heatmap</h3><p>Visualise which blocks customers reach most often. The heatmap is rendered directly on the flow canvas so you can inspect each node in context.</p><button className="fbw-primary" onClick={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}>View heatmap on canvas →</button></div></div></div>;
+    if (page === "broadcasts") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">↗</span><div><h3>Broadcast campaigns</h3><p>Create a WhatsApp broadcast for contacts who have messaged this bot. Review delivery progress and past campaigns.</p><button className="fbw-primary" onClick={onOpenBroadcast}>Open campaign manager →</button></div></div></div>;
+    if (page === "data") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Collected customer data</h3><p>Browse records captured by your flow, share a read-only view with teammates and export the table as CSV.</p><button className="fbw-primary" onClick={onOpenData}>Open customer data →</button></div></div></div>;
+    if (page === "time-machine") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Test changes before they go live</h3><p>Time Machine replays up to 20 recent real conversations through your saved flow and current draft. It is a dry run: no messages, APIs or emails are sent.</p><button className="fbw-primary" onClick={onRunTimeMachine}>Run Time Machine →</button></div></div></div>;
+    if (page === "mini-store" || page === "orders") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▣</span><div><h3>{page === "orders" ? "Order operations" : "WhatsApp Mini Store"}</h3><p>{page === "orders" ? "Order and billing journeys are configured through your flow's commerce blocks." : "Build product discovery, cart and checkout experiences with Store Catalog and Cart blocks."}</p><button className="fbw-primary" onClick={onOpenBuilder}>Open commerce flow in builder →</button></div></div></div>;
+    if (page === "integrations") return <div className="fbw-page"><div className="fbw-grid fbw-grid-2"><Tile icon="◉" title="WhatsApp provider" description="Configure Meta, Twilio, Green API, Whapi or Whinta." action={onOpenBuilder} label="Open activation"/><Tile icon="🛍" title="Shopify" description="Connect your store and use Shopify workflow blocks." action={onOpenBuilder}/><Tile icon="⌘" title="MCP connection" description="Connect FlowBot tools to compatible AI clients." action={() => window.open("https://flochatbot.com/mcp", "_blank")}/><Tile icon="✉" title="HTTP & email" description="Configure API and email actions inside your flow." action={onOpenBuilder}/></div></div>;
+    if (page === "settings") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">⚙</span><div><h3>Account & workspace</h3><p>{user?.email || "Sign in to manage your account."}</p><div className="fbw-actions"><button className="fbw-secondary" onClick={onLogout}>Log out</button><button className="fbw-primary" onClick={onOpenBuilder}>Builder preferences →</button></div></div></div></div>;
+    if (page === "billing") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◇</span><div><h3>Plans & billing</h3><p>Manage your FlowBot plan, payment method and subscription.</p><button className="fbw-primary" onClick={onOpenBilling}>Open billing →</button></div></div></div>;
+    return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">?</span><div><h3>We're here to help</h3><p>Read the documentation or join the FlowBot support community for setup help.</p><div className="fbw-actions"><a className="fbw-secondary" href="/docs">Documentation</a><a className="fbw-primary" href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noreferrer">Join community →</a></div></div></div></div>;
+  };
+
+  return <div className="fbw-shell">
+    <style>{`
+      .fbw-shell{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr);background:#f7f9f8;color:#17231d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
+      .fbw-sidebar{background:#fff;border-right:1px solid #e7ece8;padding:22px 14px;display:flex;flex-direction:column;gap:24px;min-height:100vh;position:sticky;top:0;height:100vh;overflow:auto}
+      .fbw-brand{display:flex;align-items:center;gap:10px;padding:0 10px 12px}.fbw-brand-mark{width:34px;height:34px;border-radius:11px;background:#e8f4ec;color:#176b46;display:grid;place-items:center;font-weight:900;font-size:19px}.fbw-brand b{display:block;font-size:16px;letter-spacing:-.4px}.fbw-brand small{display:block;color:#8a968e;font-size:10px;margin-top:2px}
+      .fbw-nav-group{display:grid;gap:5px}.fbw-nav-label{font-size:9px;letter-spacing:1.1px;font-weight:800;color:#a0aaa3;padding:0 11px 6px}.fbw-nav-item{height:37px;border:0;background:transparent;border-radius:9px;display:flex;align-items:center;gap:11px;padding:0 11px;color:#647168;font:600 12.5px inherit;text-align:left;cursor:pointer;width:100%}.fbw-nav-item span:first-child{width:18px;text-align:center;font-size:16px}.fbw-nav-item:hover{background:#f5f8f5;color:#234b35}.fbw-nav-item.active{background:#eaf4ed;color:#176b46;font-weight:750}.fbw-sidebar-foot{margin-top:auto;border-top:1px solid #edf0ed;padding:14px 8px 0;display:flex;align-items:center;gap:9px}.fbw-avatar{width:30px;height:30px;border-radius:50%;background:#e9f2ec;color:#176b46;display:grid;place-items:center;font-weight:800;font-size:12px}.fbw-user{min-width:0;flex:1}.fbw-user b{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fbw-user small{display:block;font-size:10px;color:#929d95;margin-top:2px}
+      .fbw-main{min-width:0}.fbw-top{height:66px;background:#fff;border-bottom:1px solid #e7ece8;display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:5}.fbw-crumb{font-size:12px;color:#96a198}.fbw-crumb b{color:#25372c}.fbw-top-actions{display:flex;gap:8px;align-items:center}.fbw-pagehead{padding:28px 34px 0}.fbw-pagehead h1{font-size:23px;letter-spacing:-.8px;margin:0;font-weight:800}.fbw-pagehead p{font-size:12px;color:#7b887f;margin:7px 0 0}.fbw-page{padding:25px 34px 48px;max-width:1280px}
+      .fbw-welcome{background:linear-gradient(115deg,#f0f7f1,#fff 70%);border:1px solid #e1ebe3;border-radius:18px;padding:32px 38px;display:flex;align-items:center;justify-content:space-between;min-height:220px;overflow:hidden}.fbw-eyebrow{font-size:9px;letter-spacing:1.4px;font-weight:800;color:#41805b}.fbw-welcome h2{font-size:29px;letter-spacing:-1.2px;margin:10px 0 8px;max-width:520px}.fbw-welcome p{font-size:12.5px;color:#758278;max-width:520px;line-height:1.7;margin:0}.fbw-actions{display:flex;gap:9px;margin-top:20px;flex-wrap:wrap}.fbw-primary,.fbw-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;padding:10px 14px;font-size:11.5px;font-weight:750;text-decoration:none;cursor:pointer;border:1px solid #dfe8e1}.fbw-primary{background:#176b46;color:white;border-color:#176b46}.fbw-primary:hover{background:#105536}.fbw-secondary{background:#fff;color:#355343}.fbw-secondary:hover{background:#f4f8f5}.fbw-orbit{width:190px;height:150px;position:relative;flex-shrink:0;margin-right:25px}.fbw-orbit:before,.fbw-orbit:after{content:"";position:absolute;border:1px solid #d3e6d8;border-radius:50%;inset:10px 18px}.fbw-orbit:after{inset:0 42px;transform:rotate(45deg)}.fbw-orbit-core{position:absolute;z-index:1;left:72px;top:53px;width:48px;height:48px;border-radius:15px;background:#176b46;color:white;display:grid;place-items:center;font-size:20px;font-weight:900;box-shadow:0 8px 25px #176b4630}.fbw-orbit-node{position:absolute;z-index:2;width:29px;height:29px;border-radius:10px;background:#fff;border:1px solid #dce9df;color:#176b46;display:grid;place-items:center;box-shadow:0 5px 14px #183a2410}.fbw-orbit-node.n1{left:18px;top:22px}.fbw-orbit-node.n2{right:8px;top:52px}.fbw-orbit-node.n3{left:78px;bottom:0}
+      .fbw-section-head{display:flex;align-items:center;justify-content:space-between;margin:28px 0 13px}.fbw-section-head h3{font-size:14px;margin:0;letter-spacing:-.2px}.fbw-section-head p{font-size:11px;color:#87938a;margin:4px 0 0}.fbw-link{border:0;background:none;color:#176b46;font-size:11px;font-weight:750;cursor:pointer}.fbw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.fbw-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}.fbw-tile{background:#fff;border:1px solid #e5ebe6;border-radius:13px;padding:17px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;min-height:150px;cursor:pointer;transition:.15s}.fbw-tile:hover{border-color:#b8d4c0;transform:translateY(-1px);box-shadow:0 8px 22px #1d39220b}.fbw-tile-icon{width:32px;height:32px;border-radius:10px;background:#edf5ef;color:#176b46;display:grid;place-items:center;font-size:16px}.fbw-tile-title{font-size:12.5px;font-weight:800;margin-top:13px;color:#24382b}.fbw-tile-desc{font-size:10.5px;color:#859188;line-height:1.55;margin-top:5px}.fbw-tile-action{font-size:10px;color:#176b46;font-weight:800;margin-top:auto;padding-top:13px}
+      .fbw-list{background:#fff;border:1px solid #e6ece7;border-radius:13px;overflow:hidden}.fbw-list-row{display:flex;align-items:center;gap:12px;padding:13px 16px;border:0;border-bottom:1px solid #eff2ef;background:#fff;width:100%;text-align:left;cursor:pointer}.fbw-list-row:last-child{border-bottom:0}.fbw-list-row:hover{background:#f9fbf9}.fbw-bot-mark{width:31px;height:31px;border-radius:10px;background:#edf5ef;color:#176b46;display:grid;place-items:center}.fbw-list-main{flex:1;min-width:0}.fbw-list-main b{display:block;font-size:11.5px}.fbw-list-main small{display:block;font-size:10px;color:#8b968e;margin-top:3px}.fbw-status{font-size:9px;font-weight:800;letter-spacing:.5px;color:#8b958e;background:#f2f4f2;padding:4px 7px;border-radius:5px}.fbw-status.live{background:#eaf5ed;color:#247447}.fbw-empty{padding:30px;text-align:center;color:#8a958d;font-size:11px}.fbw-callout{background:#eef6f0;border:1px solid #dceade;border-radius:12px;padding:15px 18px;display:flex;flex-direction:column;gap:5px;margin-bottom:15px}.fbw-callout b{font-size:12px;color:#285b3c}.fbw-callout span{font-size:11px;color:#718078;line-height:1.5}.fbw-feature{background:#fff;border:1px solid #e5ebe6;border-radius:16px;padding:28px;display:flex;gap:18px;align-items:flex-start;max-width:820px}.fbw-feature-icon{width:45px;height:45px;border-radius:13px;background:#edf5ef;color:#176b46;display:grid;place-items:center;font-size:22px;flex-shrink:0}.fbw-feature h3{font-size:17px;margin:1px 0 8px}.fbw-feature p{font-size:12px;line-height:1.7;color:#7b887f;max-width:620px;margin:0}.fbw-feature .fbw-primary{margin-top:17px}
+      @media(max-width:850px){.fbw-shell{grid-template-columns:66px minmax(0,1fr)}.fbw-sidebar{padding:17px 8px;align-items:center}.fbw-brand{padding:0}.fbw-brand>div,.fbw-nav-label,.fbw-nav-item:not(.active){font-size:0}.fbw-nav-group{width:100%}.fbw-nav-item{justify-content:center;padding:0}.fbw-nav-item span:first-child{font-size:17px}.fbw-nav-item span:last-child{display:none}.fbw-sidebar-foot{padding:12px 0 0}.fbw-user{display:none}.fbw-pagehead{padding:22px 20px 0}.fbw-page{padding:20px}.fbw-top{padding:0 18px}.fbw-grid{grid-template-columns:1fr}.fbw-grid-2{grid-template-columns:1fr}.fbw-orbit{display:none}.fbw-welcome{padding:25px}.fbw-welcome h2{font-size:23px}}
+    `}</style>
+    <aside className="fbw-sidebar">
+      <div className="fbw-brand"><span className="fbw-brand-mark">F</span><div><b>FlowBot</b><small>WORKSPACE</small></div></div>
+      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
+      <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
+    </aside>
+    <main className="fbw-main">
+      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{meta[0]}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || "No bot selected"}</span><button className="fbw-secondary" onClick={onOpenBuilder}>Open builder</button></div></div>
+      {page !== "builder" && <header className="fbw-pagehead"><h1>{meta[0]}</h1><p>{meta[1]}</p></header>}
+      {pageBody()}
+    </main>
+  </div>;
+}
