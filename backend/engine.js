@@ -1189,7 +1189,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
     if (!route.ok) {
       logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
-      out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
+      // In the pre-production simulator, expose the provider failure so it can be debugged.
+      // Live customer conversations keep the configured, customer-safe fallback.
+      out.push(hooks?.simulator
+        ? `⚠️ AI provider error (${route.errorCode || "UNKNOWN_AI_ERROR"}): ${String(route.error || "No response returned.").slice(0, 240)}`
+        : interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
       return out;
     }
     history.push({role:"user",content:t},{role:"assistant",content:route.text});
