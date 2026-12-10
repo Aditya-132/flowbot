@@ -376,3 +376,59 @@ test("AI Takeover compiles the flow blueprint once and rebuilds it after a flow 
     else process.env.SARVAM_API_KEY = originalKey;
   }
 });
+
+
+test("AI Takeover compiles business-manual knowledge and executable process capabilities", async () => {
+  const flow = makeFlow([
+    { id: "clinic-details", type: "text", config: {
+      message: "Our clinic is open Monday to Saturday, 9 AM to 6 PM. Consultation fee is ₹500."
+    } },
+    { id: "appointment", type: "appointment", config: {
+      question: "What date and time would you like?",
+      field: "appointmentTime"
+    } },
+    { id: "booking-api", type: "http_request", config: {
+      method: "POST",
+      url: "https://booking.example.test/create",
+      headers: [{ key: "Authorization", value: "Bearer private-secret" }],
+      body: "{\\"name\\":\\"{customerName}\\"}",
+      saveAs: "bookingResult",
+      successMessage: "Appointment request submitted."
+    } },
+    { id: "clinic-faq", type: "faq", config: {
+      pairs: [{ k: "Do you provide emergency care?", a: "For emergencies, call the clinic directly." }]
+    } }
+  ], [
+    { from: "clinic-details", fromPort: 0, to: "appointment" },
+    { from: "appointment", fromPort: 0, to: "booking-api" },
+    { from: "booking-api", fromPort: 0, to: "goodbye" },
+    { from: "clinic-faq", fromPort: 0, to: "goodbye" }
+  ]);
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  let prompt = "";
+  global.fetch = async (_url, options) => {
+    prompt = JSON.parse(options.body).messages[0].content;
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({
+        action: "reply", reply: "The clinic is open Monday to Saturday."
+      }) } }] }),
+    };
+  };
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    await handleMessage(flow, "What are your timings?", session);
+    assert.match(prompt, /Monday to Saturday, 9 AM to 6 PM/);
+    assert.match(prompt, /Consultation fee is ₹500/);
+    assert.match(prompt, /For emergencies, call the clinic directly/);
+    assert.match(prompt, /"executable":true/);
+    assert.doesNotMatch(prompt, /private-secret/);
+    assert.doesNotMatch(prompt, /booking\.example\.test/);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
