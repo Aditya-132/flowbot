@@ -272,21 +272,6 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
         : "";
     const refusal = typeof message.refusal === "string" ? message.refusal.trim() : "";
     const text = (normalizedContent.trim() || refusal).trim();
-    if (!text) {
-      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
-        provider,
-        model,
-        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
-        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
-        contentLength: normalizedContent.length,
-        contentType: Array.isArray(content) ? "array" : typeof content,
-        hasRefusal: Boolean(refusal),
-        hasReasoningContent: Boolean(message.reasoning_content),
-        messageKeys: Object.keys(message).slice(0, 12),
-        choiceCount: Array.isArray(data.choices) ? data.choices.length : 0,
-      });
-      return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
-    }
     if (isSarvam && typeof consumeQuota === "function") {
       const usage = data.usage || {};
       const cachedInputTokens = Number(
@@ -305,6 +290,21 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
           });
         }
       }
+    }
+    if (!text) {
+      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
+        provider,
+        model,
+        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
+        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+        contentLength: normalizedContent.length,
+        contentType: Array.isArray(content) ? "array" : typeof content,
+        hasRefusal: Boolean(refusal),
+        hasReasoningContent: Boolean(message.reasoning_content),
+        messageKeys: Object.keys(message).slice(0, 12),
+        choiceCount: Array.isArray(data.choices) ? data.choices.length : 0,
+      });
+      return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
