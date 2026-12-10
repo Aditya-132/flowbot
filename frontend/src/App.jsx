@@ -976,7 +976,7 @@ function Builder({ user, onAuthed, onLogout }) {
       botId={botId}
       savedFlows={savedFlows}
       onOpenBuilder={openBuilderPage}
-      onOpenActivation={() => { navigateWorkspace("builder"); setTab(2); }}
+      onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
       hasPremiumAccess={hasPremiumAccess}
       flash={flash}
       copyText={copyText}
