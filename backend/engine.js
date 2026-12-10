@@ -1240,7 +1240,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     `Available configured blocks: ${JSON.stringify(takeoverPlan.safeNodes)}`,
     `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(takeoverPlan.routeMap)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
-    `PRIORITY BUSINESS FACTS (always use these before saying information is unavailable): ${JSON.stringify(takeoverPlan.safeNodes.filter((node) => Array.isArray(node.businessKnowledge) && node.businessKnowledge.length).map((node) => ({ block: node.label, type: node.type, facts: node.businessKnowledge }))) }`,
+    `PRIORITY BUSINESS FACTS (always use these before saying information is unavailable): ${JSON.stringify(takeoverPlan.safeNodes.filter((node) => Array.isArray(node.businessKnowledge) && node.businessKnowledge.length).sort((a, b) => Number(a.type === "location") - Number(b.type === "location") || Number(a.type === "faq") - Number(b.type === "faq")).map((node) => ({ block: node.label, type: node.type, facts: node.businessKnowledge }))) }`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
