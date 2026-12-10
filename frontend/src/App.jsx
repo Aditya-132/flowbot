@@ -19,6 +19,7 @@ const NODE_W = 220;
 // block. First entry = default when switching provider.
 const MODEL_OPTIONS = {
   groq: ["openai/gpt-oss-120b"],
+  sarvam: ["sarvam-105b"],
   anthropic: ["claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-haiku-4-5"],
   openai: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4o-mini"],
   gemini: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-pro-preview", "gemini-2.5-flash", "gemini-2.5-pro"],
@@ -344,7 +345,7 @@ const NODE_TYPES = {
     defaults: () => ({
       greeting: "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.",
       context: "You are a helpful WhatsApp commerce assistant. Guide customers through the available flow blocks. Be concise, friendly and accurate.",
-      // Groq credentials/model and safety/limit/error handling are managed internally.
+      // Sarvam credentials/model and safety/limit/error handling are managed internally.
     }),
   },
   ai_shopping_assistant: {
@@ -693,6 +694,24 @@ function Builder({ user, onAuthed, onLogout }) {
     return () => { active = false; };
   }, [user]);
 
+  useEffect(() => {
+    if (!user || !getToken()) { setAiUsage(null); return; }
+    let active = true;
+    const refresh = () => api.aiUsage().then((usage) => {
+      // Keep the plan identifier even when token budgeting is not applicable,
+      // so Free users can see explicit zero balances in Activate & Test.
+      if (active) setAiUsage(usage || null);
+    }).catch(() => {});
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [user]);
+
   const [tab, setTab] = useState(0);
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
@@ -720,6 +739,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [micRecording, setMicRecording] = useState(false);
   const [micBusy, setMicBusy] = useState(false);
   const [voiceUsage, setVoiceUsage] = useState(null);
+  const [aiUsage, setAiUsage] = useState(null);
   const micRecorderRef = useRef(null);
   const micStreamRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -1602,6 +1622,7 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => { window.location.href = "/billing"; }} title="Upgrade your FlowBot plan">💳 Plans & Billing</button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
@@ -3012,7 +3033,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     🛍️ AI understands the customer's needs, recommends matching products from every Store Catalog block in this flow, and adds selected items to the shared Cart.
                   </div>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                    ✓ FlowBot AI — managed provider. Free uses Groq; Starter and Scale use Sarvam. No API key or model setup required.
                   </div>
                   <Field label="Shopping assistant instructions">
                     <textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
@@ -3031,7 +3052,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
                   </div>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                    ✓ FlowBot AI — managed provider. Free uses Groq; Starter and Scale use Sarvam. No API key or model setup required.
                   </div>
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
@@ -3041,7 +3062,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "ai_reply" && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key, model, or Base URL setup required.
+                    ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key or model setup required.
                   </div>
                   <Field label="Business context (the AI's instructions)">
                     <textarea style={S.textarea} rows={5} value={selNode.config.context || ""}
@@ -3209,13 +3230,38 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
         <div style={S.activateWrap}>
+          {aiUsage && (aiUsage.applicable || aiUsage.planId === "free") && (
+            <div style={{ ...S.credCard, marginBottom: 12 }}>
+              <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>✨ AI token usage</div>
+              <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 9 }}>
+                {aiUsage.planId === "free"
+                  ? "Token allowance is not included in the Free plan."
+                  : "Estimated shared Sarvam token balance across all bots. Refreshes every 30 seconds; provider-reported usage may differ slightly."}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
+                {[
+                  ["Daily input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.inputLimit - aiUsage.daily.input), aiUsage.planId === "free" ? 0 : aiUsage.daily.inputLimit],
+                  ["Daily output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output), aiUsage.planId === "free" ? 0 : aiUsage.daily.outputLimit],
+                  ["Monthly input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.inputLimit - aiUsage.monthly.input), aiUsage.planId === "free" ? 0 : aiUsage.monthly.inputLimit],
+                  ["Monthly output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.outputLimit - aiUsage.monthly.output), aiUsage.planId === "free" ? 0 : aiUsage.monthly.outputLimit],
+                ].map(([label, remaining, limit]) => (
+                  <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} remaining</div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
+                      {Number(remaining).toLocaleString("en-IN")} / {Number(limit).toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div style={{ ...S.credCard, marginBottom: 12 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 800, color: "#0f172a" }}>
               <input type="checkbox" checked={voiceInputEnabled} onChange={(e) => { setVoiceInputEnabled(e.target.checked); setDirty(true); }} />
               🎙️ Activate &amp; Test Voice Input
             </label>
             <div style={{ margin: "6px 0 0 26px", fontSize: 12, lineHeight: 1.55, color: "#64748b" }}>
-              When enabled, WhatsApp voice notes are transcribed with FlowBot’s Groq service and interpreted against this bot’s existing blocks, options and variables. No API key is needed from you.
+              When enabled, WhatsApp voice notes (up to 30 seconds) are transcribed with Sarvam Saaras and interpreted against this bot’s existing blocks, options and variables. No API key is needed from you.
             </div>
           </div>
           <div style={S.credCard}>
@@ -3606,7 +3652,7 @@ function StepsEditor({ steps, onChange }) {
               onChange={(e) => patch(i, { apiKey: e.target.value.trim() })} />
             {(s.provider || "anthropic") === "openai" && (
               <input style={{ ...S.input, marginBottom: 6 }} value={s.baseUrl || ""}
-                placeholder="base URL (optional — Groq, OpenRouter…)"
+                placeholder="base URL (optional — OpenAI-compatible provider…)"
                 onChange={(e) => patch(i, { baseUrl: e.target.value.trim() })} />
             )}
             <textarea style={{ ...S.textarea, marginBottom: 6 }} rows={3} value={s.context || ""}

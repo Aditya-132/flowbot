@@ -31,12 +31,12 @@ test("state instructions teach exact Mini Store and cart inputs", () => {
 });
 
 test("voice intent maps Hinglish to configured choice and extracts bounded variables", async (t) => {
-  const oldKey = process.env.GROQ_API_KEY;
+  const oldKey = process.env.SARVAM_API_KEY;
   const oldFetch = global.fetch;
-  process.env.GROQ_API_KEY = "test-key";
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async (_url, options) => {
     const body = JSON.parse(options.body);
-    assert.equal(body.model, "openai/gpt-oss-120b");
+    assert.equal(body.model, "sarvam-105b");
     assert.match(body.messages[0].content, /semantic understanding, not keyword matching/i);
     return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({
       normalizedText: "Shirts",
@@ -46,7 +46,7 @@ test("voice intent maps Hinglish to configured choice and extracts bounded varia
       confidence: 0.97,
     }) } }] }) };
   };
-  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = oldKey; });
+  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = oldKey; });
   const flow = { nodes: [{ id: "m1", type: "menu", config: { options: ["Shirts", "Shoes"] } }] };
   const result = await interpretVoiceIntent(flow, { state: "m1", vars: {} }, "red colour ki medium shirt chahiye");
   assert.equal(result.normalizedText, "Shirts");
@@ -56,9 +56,9 @@ test("voice intent maps Hinglish to configured choice and extracts bounded varia
 });
 
 test("low-confidence voice intent asks instead of guessing", async (t) => {
-  const oldKey = process.env.GROQ_API_KEY;
+  const oldKey = process.env.SARVAM_API_KEY;
   const oldFetch = global.fetch;
-  process.env.GROQ_API_KEY = "test-key";
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({
     normalizedText: "Checkout",
     variables: { quantity: 10 },
@@ -66,16 +66,16 @@ test("low-confidence voice intent asks instead of guessing", async (t) => {
     requiresConfirmation: false,
     confidence: 0.31,
   }) } }] }) });
-  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = oldKey; });
+  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = oldKey; });
   const result = await interpretVoiceIntent({ nodes: [] }, { state: null, vars: {} }, "maybe do something");
   assert.equal(result.clarification, "Sorry, I didn't understand that clearly. Could you say it another way?");
   assert.deepEqual(result.variables, {});
 });
 
 test("voice intent returns model clarification without inventing a route", async (t) => {
-  const oldKey = process.env.GROQ_API_KEY;
+  const oldKey = process.env.SARVAM_API_KEY;
   const oldFetch = global.fetch;
-  process.env.GROQ_API_KEY = "test-key";
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({
     normalizedText: "Need help",
     variables: {},
@@ -83,7 +83,7 @@ test("voice intent returns model clarification without inventing a route", async
     requiresConfirmation: false,
     confidence: 0.4,
   }) } }] }) });
-  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = oldKey; });
+  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = oldKey; });
   const result = await interpretVoiceIntent({ nodes: [] }, { state: null, vars: {} }, "I want that one");
   assert.equal(result.clarification, "Which product do you mean?");
 });

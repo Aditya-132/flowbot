@@ -129,7 +129,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // must not fail when resuming one of those conversations.
   if (!session.vars || typeof session.vars !== "object" || Array.isArray(session.vars)) session.vars = {};
   if (opts.voiceInput && flow.voiceInputEnabled) {
-    const intent = await interpretVoiceIntent(flow, session, text);
+    const intent = await interpretVoiceIntent(flow, session, text, (["starter", "scale", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) ? "sarvam" : "groq");
     Object.assign(session.vars, intent.variables || {});
     if (intent.requiresConfirmation) {
       const confirmation = intent.clarification || "This request may change an order or trigger a sensitive action. Please confirm in a text message before I continue.";
@@ -182,10 +182,17 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
-  hooks.consumeAiQuota = () => store.consumeAiRequest(
-    flow.userId || `legacy-bot:${flow.id}`,
-    Number(effectivePlan?.limits?.aiDailyChats || 20)
-  );
+  hooks.consumeAiQuota = (inputTokens, outputTokens) => {
+    const accountId = flow.userId || `legacy-bot:${flow.id}`;
+    if (Number.isFinite(Number(inputTokens)) && Number.isFinite(Number(outputTokens))
+        && ["starter", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) {
+      return store.consumeSarvamTokenBudget(accountId, inputTokens, outputTokens);
+    }
+    return store.consumeAiRequest(accountId, Number(effectivePlan?.limits?.aiDailyChats || 20));
+  };
+  // Starter and Scale use Sarvam for AI Takeover, AI Shopping Assistant and voice intent.
+  // Free and all AI Reply blocks continue to use Groq.
+  hooks.premiumAiProvider = (["starter", "scale", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) ? "sarvam" : "groq";
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -535,6 +542,17 @@ async function planForUser(userId) {
   const free = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='free' LIMIT 1");
   return free.rows[0] || { id: "free", name: "Free", limits: { catalogProductsPerBlock: 3 }, features: [] };
 }
+// Account-wide Sarvam token balance. Never expose provider credentials or other accounts' usage.
+app.get("/api/ai/usage", auth.requireAuth, wrap(async (req, res) => {
+  const plan = await planForUser(req.user.id);
+  const planId = String(plan?.id || "free").toLowerCase();
+  if (!["starter", "test_1rs"].includes(planId)) {
+    return res.json({ planId, applicable: false });
+  }
+  const usage = await store.getSarvamTokenUsage(req.user.id);
+  res.json({ planId, applicable: true, ...usage });
+}));
+
 const planHas = (plan, feature) => {
   const features = Array.isArray(plan?.features) ? plan.features : [];
   const normalized = features.map((value) => String(value).toLowerCase());
@@ -833,7 +851,7 @@ app.post("/api/flows/:id/simulate-voice",
       stage = "loading conversation context";
       const session = await store.getChatSession(key).catch(() => null);
       const context = buildVoiceContext(f, session);
-      stage = "transcribing audio with Groq";
+      stage = "transcribing audio with Sarvam";
       const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
       stage = "processing voice intent and running the bot";
       const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
@@ -846,16 +864,16 @@ app.post("/api/flows/:id/simulate-voice",
       // Catch flow lookup, quota/database, transcription and intent errors so the browser
       // receives a useful safe message instead of the generic Express 500 response.
       console.error(`Simulator voice failed while ${stage}:`, error?.stack || error?.message || error);
-      const message = /GROQ_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
+      const message = /SARVAM_API_KEY.*missing|not configured/i.test(String(error?.message || ""))
         ? "Voice AI is not configured on the FlowBot server. Please contact support."
-        : /Groq.*\(401\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
+        : /Sarvam.*\(403\)|invalid_api_key|authentication/i.test(String(error?.message || ""))
           ? "FlowBot's voice AI authentication failed. Please contact support."
-          : /Groq.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
+          : /Sarvam.*\(429\)|rate.?limit|quota/i.test(String(error?.message || ""))
             ? "Voice AI is temporarily rate-limited. Please try again later."
-            : stage === "transcribing audio with Groq"
+            : stage === "transcribing audio with Sarvam"
               ? (() => {
                   const detail = String(error?.message || "")
-                    .replace(/^Groq transcription failed:\s*/i, "")
+                    .replace(/^Sarvam transcription failed:\s*/i, "")
                     .replace(/(?:Bearer|token|api[_ -]?key)\s*[:=]?\s*\S+/ig, "[redacted]")
                     .slice(0, 220);
                   return detail

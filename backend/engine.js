@@ -117,11 +117,11 @@ async function sendEmailSmtp(c, vars) {
 
 /* ---------- AI Reply block ----------
    Optional and off by default: the deterministic flow is untouched unless the
-   owner adds an AI Reply block. Z.ai GLM API is the built-in default; optional
-   BYOK providers remain available. Server credentials are read from env only. */
+   owner adds an AI Reply block. AI Reply uses FlowBot-managed Groq. Premium
+   AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
-const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
@@ -137,24 +137,28 @@ function classifyAiHttpError(status, provider) {
   return `${prefix}_HTTP_ERROR`;
 }
 
-async function aiReply(c, history, userText, vars, consumeQuota) {
-  // FlowBot-managed AI Takeover and AI Reply use Groq.
-  const provider = "groq";
-  const model = AI_DEFAULT_MODELS.groq;
-  const token = String(process.env.GROQ_API_KEY || "").trim();
+async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq") {
+  const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
+  const model = AI_DEFAULT_MODELS[provider];
+  const isSarvam = provider === "sarvam";
+  const token = String(process.env[isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY"] || "").trim();
   if (!token) {
-    logAiDiagnostic("MISSING_GROQ_API_KEY");
-    return { ok: false, errorCode: "MISSING_GROQ_API_KEY", error: "FlowBot AI is not configured on the server. Add GROQ_API_KEY in Vercel." };
+    const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
+    const errorCode = isSarvam ? "MISSING_SARVAM_API_KEY" : "MISSING_GROQ_API_KEY";
+    logAiDiagnostic(errorCode);
+    return { ok: false, errorCode, error: `FlowBot AI is not configured on the server. Add ${keyName} in Vercel.` };
   }
 
   const rawSystem = interp(
     c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
     vars
   );
-  // AI Takeover includes route maps and block descriptions. Bound the prompt so
-  // large bots cannot trigger Groq's 413 payload-too-large response.
-  const system = rawSystem.length > 14000
-    ? `${rawSystem.slice(0, 10500)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-3000)}`
+  // Sarvam-105B supports a 128K-token context window. Keep the prompt
+  // ceiling around 100K estimated tokens (roughly 4 chars/token), leaving
+  // room for conversation history and the 4K completion budget.
+  // Preserve both the opening instructions and priority facts at the end.
+  const system = rawSystem.length > 400000
+    ? `${rawSystem.slice(0, 300000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-100000)}`
     : rawSystem;
   // Retain recent context, but avoid resending a huge transcript on every turn.
   const msgs = [
@@ -164,11 +168,36 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
     })),
     { role: "user", content: String(userText).slice(0, 1500) },
   ];
-  const url = "https://api.groq.com/openai/v1/chat/completions";
-  const headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 350 };
+  const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
+  const headers = isSarvam
+    ? { "api-subscription-key": token, "content-type": "application/json" }
+    : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  // Sarvam chooses its output length from the available context; do not impose
+  // FlowBot's old 350-token response cap. Keep the cap for Groq AI Reply.
+  const body = {
+    model,
+    messages: [{ role: "system", content: system }, ...msgs],
+    // V2 can otherwise generate up to the full context window. Set a bounded
+    // visible-answer budget; conversations is reasoning-off by design.
+    max_tokens: isSarvam ? 4000 : 350,
+    ...(isSarvam ? { reasoning_effort: "low" } : {}),
+    temperature: 0.6,
+  };
+  // Token-budget accounting is an estimate, not a provider output cap.
+  // Reserve a modest baseline before the call; provider usage is logged below.
 
-  if (consumeQuota) {
+  if (provider === "sarvam" && typeof consumeQuota === "function") {
+    try {
+      const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
+      const budget = await consumeQuota(estimatedInputTokens, 4000);
+      if (!budget?.allowed) {
+        return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
+      }
+    } catch (e) {
+      logAiDiagnostic("SARVAM_TOKEN_BUDGET_CHECK_FAILED", { errorCode: String(e?.code || "UNKNOWN").slice(0, 40) });
+      return { ok: false, quotaError: true, errorCode: "SARVAM_TOKEN_BUDGET_CHECK_FAILED", error: "AI usage limit could not be verified. Please try again shortly." };
+    }
+  } else if (consumeQuota) {
     try {
       const quota = await consumeQuota();
       if (!quota?.allowed) {
@@ -189,7 +218,7 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
-    const res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
+    let res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
     if (!res.ok) {
       const errorCode = classifyAiHttpError(res.status, provider);
       logAiDiagnostic("AI_PROVIDER_REQUEST_FAILED", {
@@ -198,19 +227,72 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
       });
       return { ok: false, errorCode, error: `HTTP ${res.status}` };
     }
-    const data = await res.json();
-    const text = String(data.choices?.[0]?.message?.content || "").trim();
+    let data = await res.json();
+    let choice = data.choices?.[0];
+    let message = choice?.message || {};
+    // Sarvam occasionally acknowledges a completed generation (HTTP 200,
+    // finish_reason=stop and billed completion tokens) but returns null/empty
+    // message.content. Retry that provider-side empty completion once before
+    // surfacing an error to the customer.
+    const hasVisibleContent = (m) => {
+      const value = m?.content;
+      if (typeof value === "string") return Boolean(value.trim());
+      if (Array.isArray(value)) return value.some((part) =>
+        typeof part === "string" ? Boolean(part.trim()) : Boolean(part && typeof part.text === "string" && part.text.trim())
+      );
+      return Boolean(typeof m?.refusal === "string" && m.refusal.trim());
+    };
+    if (isSarvam && !hasVisibleContent(message)) {
+      logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY", {
+        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
+        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+      });
+      res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
+      if (!res.ok) {
+        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+      } else {
+        data = await res.json();
+        choice = data.choices?.[0];
+        message = choice?.message || {};
+      }
+    }
+    // OpenAI-compatible providers may return content as a string or an array
+    // of typed text parts. Normalize both before declaring a successful HTTP
+    // response unusable. Never expose reasoning_content to the customer.
+    const content = message.content;
+    const normalizedContent = typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => {
+          if (typeof part === "string") return part;
+          if (part && typeof part.text === "string") return part.text;
+          return "";
+        }).join("")
+        : "";
+    const refusal = typeof message.refusal === "string" ? message.refusal.trim() : "";
+    const text = (normalizedContent.trim() || refusal).trim();
     if (!text) {
-      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", { provider });
-      return { ok: false, errorCode: "GROQ_EMPTY_REPLY", error: "empty reply" };
+      logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
+        provider,
+        model,
+        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
+        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+        contentLength: normalizedContent.length,
+        contentType: Array.isArray(content) ? "array" : typeof content,
+        hasRefusal: Boolean(refusal),
+        hasReasoningContent: Boolean(message.reasoning_content),
+        messageKeys: Object.keys(message).slice(0, 12),
+        choiceCount: Array.isArray(data.choices) ? data.choices.length : 0,
+      });
+      return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
     const timedOut = e?.name === "AbortError";
     const networkCode = String(e?.code || e?.cause?.code || "");
-    const errorCode = timedOut ? "GROQ_TIMEOUT"
-      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? "GROQ_NETWORK_ERROR"
-      : "GROQ_REQUEST_ERROR";
+    const errorCode = timedOut ? `${provider.toUpperCase()}_TIMEOUT`
+      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? `${provider.toUpperCase()}_NETWORK_ERROR`
+      : `${provider.toUpperCase()}_REQUEST_ERROR`;
     logAiDiagnostic("AI_PROVIDER_REQUEST_EXCEPTION", {
       provider, errorCode,
       errorName: String(e?.name || "Error").slice(0, 40),
@@ -1011,66 +1093,116 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
   // Keep the model's tool list descriptive but secret-free. The engine, not the
   // model, executes every selected block and enforces its configured behaviour.
-  const safeNodes = flow.nodes
-    .filter(n => !["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(n.type))
-    .map(n => {
-      const c = n.config || {};
-      const purpose = c.description || c.label || c.message || c.question || c.prompt || c.title || c.successMessage ||
-        ({
-          appointment: "Collect appointment date and time",
-          http_request: "Run the preconfigured HTTP/API integration",
-          payment_gateway: "Create a payment request using the configured gateway",
-          send_email: "Send the configured business email",
-          human_handoff: "Escalate the conversation to a human agent",
-          shopify_action: "Run the configured Shopify action",
-        }[n.type] || `Execute the configured ${n.type} block`);
-      const isMenu = menuTypes.has(n.type);
-      const isCollector = Boolean(collectConfig[n.type]) || n.type === "csat" ||
-        (n.type === "custom" && Array.isArray(c.steps) && c.steps.some((step) => step?.kind === "ask"));
-      const faqPairs = n.type === "faq" && Array.isArray(c.pairs)
-        ? c.pairs.slice(0, 40).map((pair) => ({
-            question: String(pair?.k || "").slice(0, 160),
-            answer: String(pair?.a || "").slice(0, 600),
-          })).filter((pair) => pair.question && pair.answer)
-        : undefined;
-      const customQuestions = n.type === "custom" && Array.isArray(c.steps)
-        ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
-            field: String(step.field || "value").slice(0, 80),
-            question: String(step.question || "Please share the details").slice(0, 180),
-            required: step.required !== false && step.optional !== true,
-          }))
-        : undefined;
-      return {
-        id: n.id,
-        type: n.type,
-        label: c.label || n.type,
-        purpose: String(purpose).slice(0, 240),
-        collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
-        ...(isCollector ? {
-          question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
-          required: c.required !== false && c.optional !== true,
-        } : {}),
-        ...(isMenu ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 120)) } : {}),
-        ...(faqPairs?.length ? { faqPairs } : {}),
-        ...(customQuestions?.length ? { customQuestions } : {}),
-      };
-    });
-  // Compact connection map: gives the model enough topology to select the
-  // correct action without sending full block configurations or verbose paths.
-  const nodeLabels = Object.fromEntries(flow.nodes.map((node) => [
-    node.id,
-    String(node.config?.label || node.type).slice(0, 60),
-  ]));
-  const nodeTypes = Object.fromEntries(flow.nodes.map((node) => [node.id, node.type]));
-  const routeMap = (Array.isArray(flow.edges) ? flow.edges : []).slice(0, 80).map((edge) => ({
-    from: edge.from,
-    fromType: nodeTypes[edge.from] || "unknown",
-    fromLabel: nodeLabels[edge.from] || "",
-    port: Number.isFinite(Number(edge.fromPort)) ? Number(edge.fromPort) : 0,
-    to: edge.to,
-    toType: nodeTypes[edge.to] || "unknown",
-    toLabel: nodeLabels[edge.to] || "",
-  }));
+  // Compile the flow's business meaning and topology once per flow version.
+  // Sessions are persisted between messages, so this blueprint is reused instead
+  // of rebuilding the node/route description on every customer turn.
+  const flowPlanSource = JSON.stringify({ nodes: flow.nodes, edges: flow.edges || [] });
+  let flowPlanHash = 2166136261;
+  for (let i = 0; i < flowPlanSource.length; i++) {
+    flowPlanHash ^= flowPlanSource.charCodeAt(i);
+    flowPlanHash = Math.imul(flowPlanHash, 16777619);
+  }
+  const flowPlanFingerprint = `${flowPlanSource.length}:${(flowPlanHash >>> 0).toString(36)}`;
+  let takeoverPlan = session.aiTakeoverPlan;
+  if (!takeoverPlan || takeoverPlan.version !== 1 || takeoverPlan.fingerprint !== flowPlanFingerprint) {
+    const safeNodes = flow.nodes
+      .filter(n => !["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(n.type))
+      .map(n => {
+        const c = n.config || {};
+        const purpose = c.description || c.label || c.message || c.question || c.prompt || c.title || c.successMessage ||
+          ({
+            appointment: "Collect appointment date and time",
+            http_request: "Run the preconfigured HTTP/API integration",
+            payment_gateway: "Create a payment request using the configured gateway",
+            send_email: "Send the configured business email",
+            human_handoff: "Escalate the conversation to a human agent",
+            shopify_action: "Run the configured Shopify action",
+          }[n.type] || `Execute the configured ${n.type} block`);
+        const isMenu = menuTypes.has(n.type);
+        const isCollector = Boolean(collectConfig[n.type]) || n.type === "csat" ||
+          (n.type === "custom" && Array.isArray(c.steps) && c.steps.some((step) => step?.kind === "ask"));
+        const faqPairs = n.type === "faq" && Array.isArray(c.pairs)
+          ? c.pairs.slice(0, 40).map((pair) => ({
+              question: String(pair?.k || "").slice(0, 160),
+              answer: String(pair?.a || "").slice(0, 600),
+            })).filter((pair) => pair.question && pair.answer)
+          : undefined;
+        const customQuestions = n.type === "custom" && Array.isArray(c.steps)
+          ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
+              field: String(step.field || "value").slice(0, 80),
+              question: String(step.question || "Please share the details").slice(0, 180),
+              required: step.required !== false && step.optional !== true,
+            }))
+          : undefined;
+        // Extract customer-safe business knowledge from every configured block.
+        // Never send credentials, API headers/bodies, raw URLs, or secret fields to the model.
+        const knowledgeKeys = new Set([
+          "message", "prompt", "question", "caption", "title", "description", "context",
+          "note", "openMessage", "closedMessage", "trueMessage", "falseMessage",
+          "successMessage", "errorMessage", "greeting", "address", "phone", "email",
+          "website", "mapsUrl", "price", "priceShown", "priceUsed", "currency",
+          "name", "specifications", "details", "policy", "terms", "hours", "timings",
+          "services", "features", "category", "k", "a", "value", "options", "items",
+          "products", "pairs", "variables", "steps", "event", "tag", "field"
+        ]);
+        const extractKnowledge = (value, key = "", depth = 0) => {
+          if (depth > 4 || value == null) return [];
+          if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+            if (!knowledgeKeys.has(key) || /token|secret|password|api.?key|authorization|credential|header|body|^url$/i.test(key)) return [];
+            const text = String(value).trim();
+            return text ? [text.slice(0, 500)] : [];
+          }
+          if (Array.isArray(value)) return value.slice(0, 40).flatMap((item) => extractKnowledge(item, key, depth + 1));
+          if (typeof value !== "object") return [];
+          return Object.entries(value).flatMap(([childKey, child]) => {
+            if (/token|secret|password|api.?key|authorization|credential|header|body|^url$/i.test(childKey)) return [];
+            return extractKnowledge(child, childKey, depth + 1);
+          });
+        };
+        const businessKnowledge = [...new Set(extractKnowledge(c))].slice(0, 80);
+        const actionTypes = new Set([
+          "appointment", "http_request", "send_email", "payment_gateway", "shopify_action",
+          "shopify_list_products", "shopify_search_products", "shopify_get_product",
+          "shopify_get_inventory", "shopify_create_product", "shopify_update_product",
+          "shopify_list_orders", "shopify_get_order", "shopify_update_order",
+          "shopify_add_order_tags", "shopify_create_draft_order", "human_handoff_resolver",
+          "order_billing", "store_catalog", "cart", "custom", "math_operations",
+          "set_variable", "tag_customer", "save_note"
+        ]);
+        return {
+          id: n.id,
+          type: n.type,
+          label: c.label || n.type,
+          purpose: String(purpose).slice(0, 240),
+          collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
+          ...(businessKnowledge.length ? { businessKnowledge } : {}),
+          ...(actionTypes.has(n.type) ? { executable: true } : {}),
+          ...(isCollector ? {
+            question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
+            required: c.required !== false && c.optional !== true,
+          } : {}),
+          ...(isMenu ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 120)) } : {}),
+          ...(faqPairs?.length ? { faqPairs } : {}),
+          ...(customQuestions?.length ? { customQuestions } : {}),
+        };
+      });
+    const nodeLabels = Object.fromEntries(flow.nodes.map((node) => [
+      node.id,
+      String(node.config?.label || node.type).slice(0, 60),
+    ]));
+    const nodeTypes = Object.fromEntries(flow.nodes.map((node) => [node.id, node.type]));
+    const routeMap = (Array.isArray(flow.edges) ? flow.edges : []).slice(0, 80).map((edge) => ({
+      from: edge.from,
+      fromType: nodeTypes[edge.from] || "unknown",
+      fromLabel: nodeLabels[edge.from] || "",
+      port: Number.isFinite(Number(edge.fromPort)) ? Number(edge.fromPort) : 0,
+      to: edge.to,
+      toType: nodeTypes[edge.to] || "unknown",
+      toLabel: nodeLabels[edge.to] || "",
+    }));
+    takeoverPlan = { version: 1, fingerprint: flowPlanFingerprint, safeNodes, routeMap };
+    session.aiTakeoverPlan = takeoverPlan;
+  }
   const takeoverSafeVars = Object.fromEntries(
     Object.entries(session.vars || {})
       .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
@@ -1084,6 +1216,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     "Collect required booking details conversationally and remember every answer from chat history. For a repair booking, ask only for fields actually required by the configured route (for example device/model, issue, address and preferred time); do not assume these are all required. Do not repeat questions already answered.",
     "When you have enough information, return the collected values in the vars object using the exact field names exposed by the configured blocks, then navigate directly to the relevant configured booking/API/action block. Prefer an action block over a question/collector block. Never claim a booking succeeded until the engine confirms the configured action ran successfully.",
     "Do not navigate to menu, quick_reply, clickable_menu, interactive_list, language or collector blocks just to ask questions. Custom blocks that contain action steps (such as api, set or choice) may be selected when they are the configured next business action; do not select a custom block whose only purpose is asking a question. Appointment blocks may be selected after appointmentTime is collected.",
+    "BUSINESS MANUAL RULE: Treat every supplied paragraph, block description, product detail, policy, price, service, timing, contact detail and FAQ as one business manual. Understand the meaning and relationships between these facts, answer any customer question that can be answered from them, and carry out the processes they define. The customer may describe a goal in completely different words from the manual; infer the intended process without inventing missing facts.",
+    "PROCESS AUTONOMY: You own appointments, enquiries, support, order assistance, product discovery, lead qualification, cancellations, rescheduling, payments and other processes only when the business knowledge and configured executable integrations support them. Collect required details naturally, one at a time; ask for explicit confirmation before consequential actions; then select the configured action/tool and verify its real result.",
+    "KNOWLEDGE BOUNDARY: Use all available businessKnowledge and FAQ details as factual source material. If a fact or process is absent, do not fabricate availability, prices, policies, booking status or capabilities. Ask a clarifying question or offer human handoff.",
     "FAQ RULE: Answer business FAQs directly from the supplied FAQ question/answer pairs and business context. This includes opening hours, timings, address, location, fees, services, policies and contact details when configured. Match the customer's question to the closest FAQ and answer naturally without entering a booking flow or making them type 0. If the answer is not present, say you do not have that detail and offer human help; never guess.",
     "CONTROL RULE: You own the conversation and decide whether the customer is asking a question, selecting an option, or requesting an action. Keep the current task and collected details in context. Answer side questions (such as clinic timings or address) directly, then resume the pending task only when appropriate; never lose or restart the booking journey.",
     "If the flow path contains a menu, the customer's selection belongs to that menu. Do not ask them to repeat the selection or treat it as a new intent.",
@@ -1103,9 +1238,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     'Return ONLY valid JSON in this shape: {"action":"navigate|reply|finish","nodeId":"optional block id","reply":"optional customer text","vars":{"fieldName":"collected value"}}. Include vars whenever the customer has supplied new details; use exact configured field names and never invent values.',
     "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
-    `Available configured blocks: ${JSON.stringify(safeNodes)}`,
-    `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(routeMap)}`,
+    `Available configured blocks: ${JSON.stringify(takeoverPlan.safeNodes)}`,
+    `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(takeoverPlan.routeMap)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
+    `PRIORITY BUSINESS FACTS (always use these before saying information is unavailable): ${JSON.stringify(takeoverPlan.safeNodes.filter((node) => Array.isArray(node.businessKnowledge) && node.businessKnowledge.length).sort((a, b) => Number(a.type === "location") - Number(b.type === "location") || Number(a.type === "faq") - Number(b.type === "faq")).map((node) => ({ block: node.label, type: node.type, facts: node.businessKnowledge }))) }`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
 
@@ -1119,7 +1255,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     session.aiTakeoverNodeId = takeoverId;
-    // Keep the takeover marker intact while the model is running. If Groq times
+    // Keep the takeover marker intact while the model is running. If the provider times
     // out or returns an error, the next customer message must resume this same
     // controller instead of falling through to the Welcome block.
     const c = takeover.config || {};
@@ -1140,19 +1276,43 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // intents such as "Book repairing" -> "Book a repair".
     const normalizeIntent = (value) => String(value || "").toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
-      .replace(/\b(a|an|the|for|to)\b/g, " ")
-      .replace(/\bing\b/g, "")
-      .replace(/\s+/g, " ").trim();
+      .replace(/\\b(a|an|the|for|to|can|could|would|you|me|i|want|need|please|help|with)\\b/g, " ")
+      .replace(/\\bing\\b/g, "")
+      .replace(/\\s+/g, " ").trim();
+    const editDistance = (left, right) => {
+      const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+      for (let i = 1; i <= left.length; i++) {
+        let diagonal = row[0];
+        row[0] = i;
+        for (let j = 1; j <= right.length; j++) {
+          const above = row[j];
+          row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (left[i - 1] === right[j - 1] ? 0 : 1));
+          diagonal = above;
+        }
+      }
+      return row[right.length];
+    };
+    const findMenuOptionIndex = (options, input) => {
+      const incoming = normalizeIntent(input).split(" ").filter(Boolean);
+      if (!incoming.length) return -1;
+      const exact = options.findIndex((option) => normalizeIntent(option) === normalizeIntent(input));
+      if (exact >= 0) return exact;
+      const scores = options.map((option, index) => {
+        const words = normalizeIntent(option).split(" ").filter(Boolean);
+        if (!words.length) return { index, score: 0 };
+        const matched = words.filter((word) => incoming.some((candidate) => {
+          if (candidate === word || candidate.startsWith(word) || word.startsWith(candidate)) return true;
+          return editDistance(candidate, word) <= (Math.max(candidate.length, word.length) >= 8 ? 2 : 1);
+        })).length;
+        return { index, score: matched / words.length };
+      }).filter((entry) => entry.score >= 0.75).sort((x, y) => y.score - x.score);
+      return scores.length && (scores.length === 1 || scores[0].score > scores[1].score) ? scores[0].index : -1;
+    };
     const incomingIntent = normalizeIntent(t);
     const entryMenu = next(takeoverId, 0);
     if (entryMenu && menuTypes.has(entryMenu.type) && incomingIntent.length >= 3) {
       const menuOptions = Array.isArray(entryMenu.config?.options) ? entryMenu.config.options : [];
-      const exactIndex = menuOptions.findIndex((option) => normalizeIntent(option) === incomingIntent);
-      const prefixMatches = exactIndex < 0 ? menuOptions.map((option, index) => {
-        const optionIntent = normalizeIntent(option);
-        return optionIntent.startsWith(incomingIntent) || incomingIntent.startsWith(optionIntent) ? index : -1;
-      }).filter((index) => index >= 0) : [];
-      const selectedIndex = exactIndex >= 0 ? exactIndex : prefixMatches.length === 1 ? prefixMatches[0] : -1;
+      const selectedIndex = findMenuOptionIndex(menuOptions, t);
       if (selectedIndex >= 0) {
         const selectedOption = String(menuOptions[selectedIndex]);
         session.vars[`${entryMenu.type}_choice`] = selectedOption;
@@ -1171,10 +1331,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
-    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
+    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
     if (!route.ok) {
       logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
-      out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
+      // In the pre-production simulator, expose the provider failure so it can be debugged.
+      // Live customer conversations keep the configured, customer-safe fallback.
+      out.push(hooks?.simulator
+        ? `⚠️ AI provider error (${route.errorCode || "UNKNOWN_AI_ERROR"}): ${String(route.error || "No response returned.").slice(0, 240)}`
+        : interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
       return out;
     }
     history.push({role:"user",content:t},{role:"assistant",content:route.text});
@@ -1183,8 +1347,22 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // with the same history instead of restarting the flow at its Welcome block.
     session.state = `takeover|${takeoverId}`;
     let decision;
-    try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
-    catch { out.push("What would you like me to help you with?"); return out; }
+    const routeText = String(route.text || "").trim();
+    const unfenced = routeText.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
+    try {
+      decision = JSON.parse(unfenced);
+    } catch {
+      const jsonCandidate = unfenced.match(/\{[\s\S]*\}/)?.[0];
+      if (jsonCandidate) {
+        try { decision = JSON.parse(jsonCandidate); } catch { /* preserve plain text below */ }
+      }
+      if (!decision) {
+        // Do not discard a useful conversational response if the model misses JSON format.
+        const plainReply = unfenced.replace(/^["']|["']$/g, "").trim();
+        out.push(plainReply.slice(0, 1200) || "Could you tell me a little more about what you'd like to do?");
+        return out;
+      }
+    }
     // If the customer selected a configured menu option in natural language,
     // persist the same aliases that the deterministic menu handler would set.
     for (const menu of flow.nodes.filter((node) => menuTypes.has(node.type))) {
@@ -1243,20 +1421,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // rather than rejecting the route or dropping into deterministic mode.
     if (menuTypes.has(target.type)) {
       const options = Array.isArray(target.config?.options) ? target.config.options : [];
-      const normalized = (value) => String(value || "").toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .replace(/\b(a|an|the|for|to)\b/g, " ")
-        .replace(/\bing\b/g, "")
-        .replace(/\s+/g, " ").trim();
-      const answer = normalized(t);
-      let optionIndex = options.findIndex((option) => normalized(option) === answer);
-      if (optionIndex < 0 && answer.length >= 3) {
-        const matches = options.map((option, index) => {
-          const candidate = normalized(option);
-          return candidate.startsWith(answer) || answer.startsWith(candidate) ? index : -1;
-        }).filter((index) => index >= 0);
-        if (matches.length === 1) optionIndex = matches[0];
-      }
+      const optionIndex = findMenuOptionIndex(options, t);
       if (optionIndex >= 0) {
         const selected = String(options[optionIndex]);
         session.vars[`${target.type}_choice`] = selected;
@@ -1271,7 +1436,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           return out;
         }
       }
-      session.state = `takeover|${takeoverId}`;
+      // Let the deterministic menu handler consume the customer's next selection.
+      session.state = target.id;
       out.push(optionPrompt(target.config || {}, session.vars));
       return out;
     }
@@ -1285,7 +1451,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await runFrom(target);
         if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
       } else {
-        session.state = `takeover|${takeoverId}`;
+        // Hand the next customer message to the selected collector directly.
+        // handleMessage restores the takeover controller after the block completes.
+        session.state = target.id;
         out.push(interp(target.config?.question || collectConfig[target.type].question || "Please share the details:", session.vars));
       }
       return out;
@@ -1368,7 +1536,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         "Current cart: " + JSON.stringify((session.miniStoreCart || []).map((line) => ({ name: line.name, price: line.price, quantity: line.quantity }))),
       ].join("\n");
       const history = ((session.aiShopHistory ||= {})[nodeId] ||= []);
-      const result = await aiReply({ context: systemContext }, history, t, session.vars, hooks?.consumeAiQuota);
+      const result = await aiReply({ context: systemContext }, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
       if (!result.ok) {
         out.push(result.error || "I'm having trouble finding products right now. Please try again.");
         return out;
@@ -1839,7 +2007,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota);
+      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         if (hist.length > 12) hist.splice(0, hist.length - 12);
@@ -2033,7 +2201,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota);
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);

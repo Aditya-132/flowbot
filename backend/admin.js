@@ -257,7 +257,7 @@ router.get("/integrations", asyncRoute(async (_req, res) => {
     providers: providers.rows, shopify: shops.rows[0],
     mcp: { activeTokens: mcp.rows[0].active_tokens, endpoint: "/mcp" },
     sidekick: { configured: Boolean(process.env.SIDEKICK_WORKER_URL && process.env.SIDECAR_SERVICE_SECRET), workerUrl: process.env.SIDEKICK_WORKER_URL ? "configured" : "missing" },
-    ai: { groqConfigured: Boolean(process.env.GROQ_API_KEY) },
+    ai: { groqConfigured: Boolean(process.env.GROQ_API_KEY), sarvamConfigured: Boolean(process.env.SARVAM_API_KEY) },
     instagram: { status: "not_available_in_current_channel_catalog" },
   });
 }));
@@ -271,6 +271,7 @@ router.get("/system", asyncRoute(async (_req, res) => {
     memory: process.memoryUsage(),
     services: {
       groq: Boolean(process.env.GROQ_API_KEY),
+      sarvam: Boolean(process.env.SARVAM_API_KEY),
       sidekick: Boolean(process.env.SIDEKICK_WORKER_URL && process.env.SIDECAR_SERVICE_SECRET),
       cloudinary: Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET),
       paymentEncryption: Boolean(process.env.PAYMENT_ENC_KEY),

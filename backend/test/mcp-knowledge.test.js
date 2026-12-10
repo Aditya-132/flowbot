@@ -20,7 +20,7 @@ test("MCP knowledge exposes current commerce, AI, payments and channel integrati
   assert.ok(miniStore.howItWorks.some((rule) => /Catalog capacity is plan-based: Free supports 3 products.*Starter supports 20.*Scale supports 100/i.test(rule)));
   const shopping = integrations.find((item) => item.id === "ai_shopping_assistant");
   assert.ok(shopping.workflowBlocks.includes("ai_shopping_assistant"));
-  assert.match(shopping.howItWorks.join(" "), /FlowBot-managed Groq/i);
+  assert.match(shopping.howItWorks.join(" "), /FlowBot-managed Sarvam/i);
   assert.match(shopping.howItWorks.join(" "), /no global three-product recommendation cap/i);
   assert.match(shopping.howItWorks.join(" "), /Finish shopping; finishing routes directly to the Cart block/i);
 });

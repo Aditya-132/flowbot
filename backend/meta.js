@@ -74,12 +74,12 @@ function readableMenuFallback(text) {
 }
 
 /**
- * Download a WhatsApp Cloud API audio attachment and transcribe it with Groq.
- * Requires GROQ_API_KEY on the backend; audio is processed in memory and never persisted.
+ * Download a WhatsApp Cloud API audio attachment and transcribe it with Sarvam Saaras.
+ * Requires SARVAM_API_KEY on the backend; audio is processed in memory and never persisted.
  */
 async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
-  const apiKey = String(process.env.GROQ_API_KEY || "").trim();
-  if (!apiKey) throw new Error("Voice transcription is not configured (missing GROQ_API_KEY).");
+  const apiKey = String(process.env.SARVAM_API_KEY || "").trim();
+  if (!apiKey) throw new Error("Voice transcription is not configured (missing SARVAM_API_KEY).");
 
   if (!Buffer.isBuffer(audio) || !audio.length) throw new Error("The voice note was empty.");
   if (audio.length > 24 * 1024 * 1024) throw new Error("This voice note is too large to transcribe.");
@@ -88,24 +88,23 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
   const extension = ({ "audio/ogg": "ogg", "audio/opus": "opus", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr", "audio/wav": "wav", "audio/webm": "webm" })[mimeType] || "ogg";
   const form = new FormData();
   form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
-  form.append("model", "whisper-large-v3-turbo");
-  form.append("response_format", "json");
-  // Keep below Groq Whisper's 896-character prompt limit.
-  const safeWhisperPrompt = String(prompt || "").trim().slice(0, 850);
-  if (safeWhisperPrompt) form.append("prompt", safeWhisperPrompt);
+  form.append("model", "saaras:v4");
+  form.append("mode", "codemix");
+  // Code-mixed output preserves English terms while transcribing Indic speech.
+  // REST accepts up to 30 seconds; longer clips need the asynchronous Batch API.
 
-  const transcriptionRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+  const transcriptionRes = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: { "api-subscription-key": apiKey },
     body: form,
   });
   const result = await transcriptionRes.json().catch(() => ({}));
   if (!transcriptionRes.ok) {
     const detail = String(result.error?.message || result.message || transcriptionRes.statusText).slice(0, 250);
-    throw new Error(`Groq transcription failed: ${detail}`);
+    throw new Error(`Sarvam transcription failed: ${detail}`);
   }
-  const transcript = String(result.text || "").trim();
-  if (!transcript) throw new Error("Groq could not recognize speech in this voice note.");
+  const transcript = String(result.transcript || "").trim();
+  if (!transcript) throw new Error("Sarvam could not recognize speech in this voice note.");
   return transcript.slice(0, 4000);
 }
 

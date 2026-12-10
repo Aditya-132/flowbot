@@ -1,4 +1,4 @@
-# ⚡ FlowBot — Free WhatsApp Bot Builder (Drag & Drop, No Code, No AI)
+# FlowBot — Free WhatsApp Bot Builder (Drag & Drop, No Code, No AI)
 
 **FlowBot is a full-stack, no-code WhatsApp chatbot builder.** Design your bot as a
 flowchart in the browser and FlowBot turns it into a working WhatsApp bot —
@@ -50,7 +50,7 @@ ecommerce, booking and support workflows:
 | Feedback | CSAT Rating, Feedback, Review Request |
 | Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
 | 🌐 Integrations | HTTP Request / API; Shopify nodes for product search/details/create/update, inventory reads, order list/details/notes/tags/draft orders and order/product event triggers; Send Email. Shopify checkout, inventory writes and automatic WhatsApp webhook replies are not yet supported. |
-| 🤖 AI (optional) | AI Reply — defaults to FlowBot's Z.ai GLM-4.7-Flash API (no customer key required); optional Anthropic / OpenAI / Gemini BYOK; type 0 to return to the deterministic flow |
+| 🤖 AI (optional) | AI Reply — uses FlowBot-managed Groq (GPT-OSS 120B), no customer key required; type 0 to return to the deterministic flow |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
 | Media/utilities | Send Link, Image / Media Link, Media (image/video/document/audio by URL; native on Meta, caption + link elsewhere) |
@@ -204,7 +204,7 @@ anywhere — it embeds your whole flow and needs only Express.
 FlowBot's native WhatsApp Mini Store is built from Store Catalog and Cart blocks in the visual builder. Configure product names, prices, descriptions, specifications and optional images; connect multiple catalog sections to a customer cart; let customers add products, change quantities or remove items; then continue into address collection, order confirmation and a payment step.
 
 - Catalog capacity is plan-based: Free supports 3 products per Store Catalog block, Starter (₹499/month) supports 20, and Scale (₹1,999/month) supports 100.
-- **AI Shopping Assistant** understands natural-language product requests, recommends all relevant matching products from the flow's Store Catalog blocks, and adds selected items to the same shared Cart and routes Finish shopping directly to the Cart block. It uses FlowBot-managed Groq; no customer API key or model setup is required.
+- **AI Shopping Assistant** understands natural-language product requests, recommends all relevant matching products from the flow's Store Catalog blocks, and adds selected items to the same shared Cart and routes Finish shopping directly to the Cart block. It uses FlowBot-managed AI (Groq on Free, Sarvam on Starter/Scale); no customer API key or model setup is required.
 - The Cart block combines selected products for the current customer and exposes the order total and item details to later flow steps.
 - Connect Payment Link or Payment Gateway blocks after the cart, or call your own order API with HTTP Request.
 - The interactive [WhatsApp Mini Store demo](https://flochatbot.com/whatsapp-mini-store) shows a sample browse/cart journey.

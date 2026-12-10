@@ -95,6 +95,18 @@ async function init() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
   // Timezone offset from UTC in minutes (e.g. IST = 330), derived at signup from device time vs server time.
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tz_offset_minutes INTEGER NOT NULL DEFAULT 0;`);
+  // Shared account-wide Sarvam token usage counters (daily and monthly).
+  await pool.query(`CREATE TABLE IF NOT EXISTS sarvam_token_usage_daily (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    usage_date DATE NOT NULL, input_tokens BIGINT NOT NULL DEFAULT 0,
+    output_tokens BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS sarvam_token_usage_monthly (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    month_start DATE NOT NULL, input_tokens BIGINT NOT NULL DEFAULT 0,
+    output_tokens BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+
   // One daily AI request counter per FlowBot account (shared across all its bots).
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_usage_daily (
@@ -743,6 +755,86 @@ module.exports = {
       [String(userId), limit]
     );
     return { allowed: rows[0]?.allowed === true, used: Number(rows[0]?.used || 0), limit: Number(rows[0]?.daily_limit || 20) };
+  },
+
+  // Read-only account-wide Sarvam usage for the signed-in dashboard.
+  getSarvamTokenUsage: async (userId) => {
+    const { rows } = await pool.query(
+      `WITH account_period AS (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
+         )))::date AS usage_date,
+         date_trunc('month', now() AT TIME ZONE 'UTC')::date AS month_start
+       )
+       SELECT
+         COALESCE(d.input_tokens, 0)::bigint AS daily_input,
+         COALESCE(d.output_tokens, 0)::bigint AS daily_output,
+         COALESCE(m.input_tokens, 0)::bigint AS monthly_input,
+         COALESCE(m.output_tokens, 0)::bigint AS monthly_output
+       FROM account_period p
+       LEFT JOIN sarvam_token_usage_daily d ON d.user_id=$1 AND d.usage_date=p.usage_date
+       LEFT JOIN sarvam_token_usage_monthly m ON m.user_id=$1 AND m.month_start=p.month_start`,
+      [String(userId)]
+    );
+    const row = rows[0] || {};
+    return {
+      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), inputLimit: 300000, outputLimit: 60000 },
+      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), inputLimit: 9000000, outputLimit: 1800000 },
+    };
+  },
+
+  // Shared Starter Sarvam token allowance: 300k input + 60k output per account/day,
+  // with 9M input + 1.8M output per account/month (30-day equivalent). Counts are conservative estimates.
+  consumeSarvamTokenBudget: async (userId, inputTokens, outputTokens) => {
+    const input = Math.max(0, Math.ceil(Number(inputTokens) || 0));
+    const output = Math.max(0, Math.ceil(Number(outputTokens) || 0));
+    const { rows } = await pool.query(
+      `WITH account_day AS (
+         SELECT ((now() AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(
+           (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
+         )))::date AS usage_date,
+         date_trunc('month', now() AT TIME ZONE 'UTC')::date AS month_start
+       ), account_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtext($1))
+       ), current_usage AS (
+         SELECT
+           COALESCE((SELECT input_tokens FROM sarvam_token_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),0) AS day_input,
+           COALESCE((SELECT output_tokens FROM sarvam_token_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),0) AS day_output,
+           COALESCE((SELECT input_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_input,
+           COALESCE((SELECT output_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_output
+         FROM account_day, account_lock
+       ), allowed AS (
+         SELECT (day_input + $2 <= 300000 AND day_output + $3 <= 60000
+           AND month_input + $2 <= 9000000 AND month_output + $3 <= 1800000) AS ok
+         FROM current_usage
+       ), daily_write AS (
+         INSERT INTO sarvam_token_usage_daily (user_id, usage_date, input_tokens, output_tokens)
+         SELECT $1, account_day.usage_date, $2, $3 FROM account_day, allowed WHERE allowed.ok
+         ON CONFLICT (user_id) DO UPDATE SET
+           usage_date=EXCLUDED.usage_date,
+           input_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date THEN sarvam_token_usage_daily.input_tokens + EXCLUDED.input_tokens ELSE EXCLUDED.input_tokens END,
+           output_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date THEN sarvam_token_usage_daily.output_tokens + EXCLUDED.output_tokens ELSE EXCLUDED.output_tokens END,
+           updated_at=now()
+         RETURNING input_tokens, output_tokens
+       ), monthly_write AS (
+         INSERT INTO sarvam_token_usage_monthly (user_id, month_start, input_tokens, output_tokens)
+         SELECT $1, account_day.month_start, $2, $3 FROM account_day, allowed WHERE allowed.ok
+         ON CONFLICT (user_id) DO UPDATE SET
+           month_start=EXCLUDED.month_start,
+           input_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start THEN sarvam_token_usage_monthly.input_tokens + EXCLUDED.input_tokens ELSE EXCLUDED.input_tokens END,
+           output_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start THEN sarvam_token_usage_monthly.output_tokens + EXCLUDED.output_tokens ELSE EXCLUDED.output_tokens END,
+           updated_at=now()
+         RETURNING input_tokens, output_tokens
+       )
+       SELECT allowed.ok AS allowed,
+         COALESCE((SELECT input_tokens FROM daily_write),(SELECT day_input FROM current_usage)) AS daily_input,
+         COALESCE((SELECT output_tokens FROM daily_write),(SELECT day_output FROM current_usage)) AS daily_output,
+         COALESCE((SELECT input_tokens FROM monthly_write),(SELECT month_input FROM current_usage)) AS monthly_input,
+         COALESCE((SELECT output_tokens FROM monthly_write),(SELECT month_output FROM current_usage)) AS monthly_output
+       FROM allowed, current_usage`,
+      [String(userId), input, output]
+    );
+    return rows[0] || { allowed: false };
   },
 
   list: async (userId) => {
