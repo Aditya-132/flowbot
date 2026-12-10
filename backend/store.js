@@ -798,19 +798,25 @@ module.exports = {
          )))::date AS usage_date,
          date_trunc('month', now() AT TIME ZONE 'UTC')::date AS month_start
        ), daily_write AS (
-         INSERT INTO sarvam_token_usage_daily (user_id, usage_date, cached_input_tokens)
-         SELECT $1, usage_date, $2 FROM account_period
+         INSERT INTO sarvam_token_usage_daily (user_id, usage_date, input_tokens, cached_input_tokens)
+         SELECT $1, usage_date, 0, $2 FROM account_period
          ON CONFLICT (user_id) DO UPDATE SET
            usage_date=EXCLUDED.usage_date,
+           input_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date
+             THEN GREATEST(0, sarvam_token_usage_daily.input_tokens - EXCLUDED.cached_input_tokens)
+             ELSE 0 END,
            cached_input_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date
              THEN sarvam_token_usage_daily.cached_input_tokens + EXCLUDED.cached_input_tokens
              ELSE EXCLUDED.cached_input_tokens END,
            updated_at=now()
        )
-       INSERT INTO sarvam_token_usage_monthly (user_id, month_start, cached_input_tokens)
-       SELECT $1, month_start, $2 FROM account_period
+       INSERT INTO sarvam_token_usage_monthly (user_id, month_start, input_tokens, cached_input_tokens)
+       SELECT $1, month_start, 0, $2 FROM account_period
        ON CONFLICT (user_id) DO UPDATE SET
          month_start=EXCLUDED.month_start,
+         input_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start
+           THEN GREATEST(0, sarvam_token_usage_monthly.input_tokens - EXCLUDED.cached_input_tokens)
+           ELSE 0 END,
          cached_input_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start
            THEN sarvam_token_usage_monthly.cached_input_tokens + EXCLUDED.cached_input_tokens
            ELSE EXCLUDED.cached_input_tokens END,
