@@ -952,8 +952,9 @@ function Builder({ user, onAuthed, onLogout }) {
   };
 
   const S = styles;
-  const openBuilderPage = () => { setWorkspacePage("builder"); setTab(0); };
-  const openToolPage = (fn) => { setWorkspacePage("builder"); window.setTimeout(() => fn(), 0); };
+  const navigateWorkspace = (page) => { setWorkspacePage(page); window.history.replaceState({}, "", page === "overview" ? "/app" : "/app#" + page); };
+  const openBuilderPage = () => { navigateWorkspace("builder"); setTab(0); };
+  const openToolPage = (fn) => { navigateWorkspace("builder"); window.setTimeout(() => fn(), 0); };
   const providerReady =
     provider === "meta"
       ? metaCreds.accessToken && metaCreds.phoneNumberId
@@ -1215,7 +1216,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ LIVE INBOX: real conversations + human takeover ============ */}
       {inboxOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setInboxOpen(false); setWorkspacePage("inbox"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setInboxOpen(false); navigateWorkspace("inbox"); }}>
           <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: "1px solid #e2e8f0" }}>
@@ -1318,7 +1319,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ TIME MACHINE: draft vs real past conversations ============ */}
       {tmOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); setWorkspacePage("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); navigateWorkspace("analytics"); }}>
           <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", maxHeight: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: "1px solid #e2e8f0" }}>
@@ -1534,7 +1535,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ BROADCAST: one message to every past WhatsApp contact ============ */}
       {bcOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); setWorkspacePage("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); navigateWorkspace("analytics"); }}>
           <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
@@ -1601,7 +1602,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ DATA TABLE: collected variables per phone number ============ */}
       {dataOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); setWorkspacePage("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); navigateWorkspace("analytics"); }}>
           <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 10 }}>
