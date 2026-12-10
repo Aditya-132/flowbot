@@ -1026,37 +1026,11 @@ function Builder({ user, onAuthed, onLogout }) {
             title="Website widget, public share link & analytics">
             📣 Share
           </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openInbox}
-            title="Live conversations — read along and take over from the bot">
-            📥 Inbox
-          </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openBroadcast}
-            title="Send one message to everyone who has chatted with your bot on WhatsApp">
-            📢 Broadcast
-          </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openData}
-            title="Every variable your bot collected, per phone number — shareable with login">
-            🗂️ Data
-          </button>
-          {tab === 0 && (
-            <button onClick={toggleFunnel}
-              title="Overlay: how many conversations reached each block (last 30 days)"
-              style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5, ...(funnel ? { background: "#dcfce7", borderColor: "#059669", color: "#065f46" } : {}) }}>
-              📊 Heatmap{funnel ? ` · ${funnel.totalSessions} convos` : ""}
-            </button>
-          )}
           {tab === 0 && (
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
               🩺 Flow Doctor
-            </button>
-          )}
-          {tab === 0 && (
-            <button onClick={runTimeMachine}
-              title="Replay your bot's real past conversations through this draft — see who'd get a different experience BEFORE you save. Dry-run: nothing is sent, no API/email fires."
-              style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🕰 Time Machine
             </button>
           )}
           {tab === 0 && (
@@ -1241,15 +1215,15 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ LIVE INBOX: real conversations + human takeover ============ */}
       {inboxOpen && (
-        <div style={S.overlay} onClick={() => setInboxOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, width: "min(880px, 96vw)", height: "min(640px, 90vh)", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setInboxOpen(false); setWorkspacePage("inbox"); }}>
+          <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
                 📥 Inbox — {botName}
                 <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8", marginLeft: 10 }}>auto-refreshes</span>
               </div>
-              <button style={S.miniBtn} onClick={() => setInboxOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setInboxOpen(false); setWorkspacePage("inbox"); }}>✕ close</button>
             </div>
             <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
               {/* conversation list */}
@@ -1344,8 +1318,8 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ TIME MACHINE: draft vs real past conversations ============ */}
       {tmOpen && (
-        <div style={S.overlay} onClick={() => setTmOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, width: "min(620px, 94vw)", maxHeight: "86vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); setWorkspacePage("analytics"); }}>
+          <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", maxHeight: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: 22 }}>🕰</div>
@@ -1355,7 +1329,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   Your current canvas, tested against the bot's real past conversations — before you save.
                 </div>
               </div>
-              <button style={S.miniBtn} onClick={() => setTmOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setTmOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
               {tmBusy ? (
@@ -1560,12 +1534,12 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ BROADCAST: one message to every past WhatsApp contact ============ */}
       {bcOpen && (
-        <div style={S.overlay} onClick={() => setBcOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 20, width: "min(580px, 94vw)", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); setWorkspacePage("analytics"); }}>
+          <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>📢 Broadcast — {botName}</div>
-              <button style={S.miniBtn} onClick={() => setBcOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setBcOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
             </div>
             {!bcInfo ? (
               <div style={{ padding: 30, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading…</div>
@@ -1627,8 +1601,8 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ DATA TABLE: collected variables per phone number ============ */}
       {dataOpen && (
-        <div style={S.overlay} onClick={() => setDataOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 20, width: "min(1000px, 96vw)", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); setWorkspacePage("analytics"); }}>
+          <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 10 }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -1643,7 +1617,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   onClick={() => exportDataCsv(dataInfo.columns || [], dataInfo.rows || [], dataMode === "shared" ? dataInfo?.botName : botName)}>
                   ⬇ Export CSV
                 </button>
-                <button style={S.miniBtn} onClick={() => setDataOpen(false)}>✕ close</button>
+                <button style={S.miniBtn} onClick={() => { setDataOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
               </div>
             </div>
 
