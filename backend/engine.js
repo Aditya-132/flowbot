@@ -175,9 +175,10 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const body = {
     model,
     messages: [{ role: "system", content: system }, ...msgs],
-    ...(!isSarvam ? { max_tokens: 350 } : {}),
+    // V2 can otherwise generate up to the full context window. Set a bounded
+    // visible-answer budget; conversations is reasoning-off by design.
+    max_tokens: isSarvam ? 1024 : 350,
     temperature: 0.6,
-    ...(isSarvam ? { reasoning_effort: null } : {}),
   };
   // Token-budget accounting is an estimate, not a provider output cap.
   // Reserve a modest baseline before the call; provider usage is logged below.
@@ -185,7 +186,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (provider === "sarvam" && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, 350);
+      const budget = await consumeQuota(estimatedInputTokens, 700);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
       }
@@ -214,7 +215,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
-    const res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
+    let res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
     if (!res.ok) {
       const errorCode = classifyAiHttpError(res.status, provider);
       logAiDiagnostic("AI_PROVIDER_REQUEST_FAILED", {
@@ -223,9 +224,35 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       });
       return { ok: false, errorCode, error: `HTTP ${res.status}` };
     }
-    const data = await res.json();
-    const choice = data.choices?.[0];
-    const message = choice?.message || {};
+    let data = await res.json();
+    let choice = data.choices?.[0];
+    let message = choice?.message || {};
+    // Sarvam occasionally acknowledges a completed generation (HTTP 200,
+    // finish_reason=stop and billed completion tokens) but returns null/empty
+    // message.content. Retry that provider-side empty completion once before
+    // surfacing an error to the customer.
+    const hasVisibleContent = (m) => {
+      const value = m?.content;
+      if (typeof value === "string") return Boolean(value.trim());
+      if (Array.isArray(value)) return value.some((part) =>
+        typeof part === "string" ? Boolean(part.trim()) : Boolean(part && typeof part.text === "string" && part.text.trim())
+      );
+      return Boolean(typeof m?.refusal === "string" && m.refusal.trim());
+    };
+    if (isSarvam && !hasVisibleContent(message)) {
+      logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY", {
+        finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
+        completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+      });
+      res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
+      if (!res.ok) {
+        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+      } else {
+        data = await res.json();
+        choice = data.choices?.[0];
+        message = choice?.message || {};
+      }
+    }
     // OpenAI-compatible providers may return content as a string or an array
     // of typed text parts. Normalize both before declaring a successful HTTP
     // response unusable. Never expose reasoning_content to the customer.
