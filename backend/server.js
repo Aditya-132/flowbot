@@ -182,8 +182,11 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
-  hooks.consumeAiQuota = (inputTokens, outputTokens) => {
+  hooks.consumeAiQuota = (inputTokens, outputTokens, cachedInputTokens) => {
     const accountId = flow.userId || `legacy-bot:${flow.id}`;
+    if (Number(cachedInputTokens) > 0 && ["starter", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) {
+      return store.recordSarvamCachedInput(accountId, cachedInputTokens).then(() => ({ allowed: true }));
+    }
     if (Number.isFinite(Number(inputTokens)) && Number.isFinite(Number(outputTokens))
         && ["starter", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) {
       return store.consumeSarvamTokenBudget(accountId, inputTokens, outputTokens);
