@@ -1020,7 +1020,6 @@ function Builder({ user, onAuthed, onLogout }) {
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => { window.location.href = "/billing"; }} title="Upgrade your FlowBot plan">💳 Plans & Billing</button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>
@@ -1047,20 +1046,6 @@ function Builder({ user, onAuthed, onLogout }) {
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
-          <a
-            href="/docs"
-            title="Read FlowBot documentation"
-            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
-            📚 Docs
-          </a>
-          <a
-            href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Get help in the FlowBot WhatsApp community"
-            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
-            💬 Help
-          </a>
           {!isMobile && (
             <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour}>❓</button>
           )}
