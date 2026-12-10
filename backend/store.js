@@ -819,8 +819,8 @@ module.exports = {
     );
   },
 
-  // Sarvam token usage is tracked for analytics only; there are no daily or monthly token caps.
-  // Daily usage is still recorded for analytics. Counts are conservative estimates.
+  // Sarvam token usage is analytics-only. No daily/monthly input, cached-input,
+  // or output token quota is enforced; all token counts are still recorded.
   consumeSarvamTokenBudget: async (userId, inputTokens, outputTokens) => {
     const input = Math.max(0, Math.ceil(Number(inputTokens) || 0));
     const output = Math.max(0, Math.ceil(Number(outputTokens) || 0));
@@ -830,21 +830,9 @@ module.exports = {
            (SELECT tz_offset_minutes FROM users WHERE id=$1), 0
          )))::date AS usage_date,
          date_trunc('month', now() AT TIME ZONE 'UTC')::date AS month_start
-       ), account_lock AS MATERIALIZED (
-         SELECT pg_advisory_xact_lock(hashtext($1))
-       ), current_usage AS (
-         SELECT
-           COALESCE((SELECT input_tokens FROM sarvam_token_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),0) AS day_input,
-           COALESCE((SELECT output_tokens FROM sarvam_token_usage_daily WHERE user_id=$1 AND usage_date=account_day.usage_date),0) AS day_output,
-           COALESCE((SELECT input_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_input,
-           COALESCE((SELECT output_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_output
-         FROM account_day, account_lock
-       ), allowed AS (
-         SELECT TRUE AS ok
-         FROM current_usage
        ), daily_write AS (
          INSERT INTO sarvam_token_usage_daily (user_id, usage_date, input_tokens, output_tokens)
-         SELECT $1, account_day.usage_date, $2, $3 FROM account_day, allowed WHERE allowed.ok
+         SELECT $1, usage_date, $2, $3 FROM account_day
          ON CONFLICT (user_id) DO UPDATE SET
            usage_date=EXCLUDED.usage_date,
            input_tokens=CASE WHEN sarvam_token_usage_daily.usage_date=EXCLUDED.usage_date THEN sarvam_token_usage_daily.input_tokens + EXCLUDED.input_tokens ELSE EXCLUDED.input_tokens END,
@@ -853,7 +841,7 @@ module.exports = {
          RETURNING input_tokens, output_tokens
        ), monthly_write AS (
          INSERT INTO sarvam_token_usage_monthly (user_id, month_start, input_tokens, output_tokens)
-         SELECT $1, account_day.month_start, $2, $3 FROM account_day, allowed WHERE allowed.ok
+         SELECT $1, month_start, $2, $3 FROM account_day
          ON CONFLICT (user_id) DO UPDATE SET
            month_start=EXCLUDED.month_start,
            input_tokens=CASE WHEN sarvam_token_usage_monthly.month_start=EXCLUDED.month_start THEN sarvam_token_usage_monthly.input_tokens + EXCLUDED.input_tokens ELSE EXCLUDED.input_tokens END,
@@ -861,15 +849,14 @@ module.exports = {
            updated_at=now()
          RETURNING input_tokens, output_tokens
        )
-       SELECT allowed.ok AS allowed,
-         COALESCE((SELECT input_tokens FROM daily_write),(SELECT day_input FROM current_usage)) AS daily_input,
-         COALESCE((SELECT output_tokens FROM daily_write),(SELECT day_output FROM current_usage)) AS daily_output,
-         COALESCE((SELECT input_tokens FROM monthly_write),(SELECT month_input FROM current_usage)) AS monthly_input,
-         COALESCE((SELECT output_tokens FROM monthly_write),(SELECT month_output FROM current_usage)) AS monthly_output
-       FROM allowed, current_usage`,
+       SELECT TRUE AS allowed,
+         (SELECT input_tokens FROM daily_write) AS daily_input,
+         (SELECT output_tokens FROM daily_write) AS daily_output,
+         (SELECT input_tokens FROM monthly_write) AS monthly_input,
+         (SELECT output_tokens FROM monthly_write) AS monthly_output`,
       [String(userId), input, output]
     );
-    return rows[0] || { allowed: false };
+    return rows[0] || { allowed: true };
   },
 
   list: async (userId) => {
