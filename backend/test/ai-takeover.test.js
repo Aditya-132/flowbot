@@ -235,8 +235,8 @@ test("AI Takeover retries Sarvam when the provider returns an empty completion",
     const replies = await handleMessage(flow, "Hello", session);
     assert.match(replies.join("\\n"), /Hi! I can help you with that/);
     assert.equal(calls, 2);
-    assert.equal(requestBodies[0].max_tokens, 1024);
-    assert.equal(requestBodies[1].max_tokens, 1024);
+    assert.equal(requestBodies[0].max_tokens, 4000);
+    assert.equal(requestBodies[1].max_tokens, 4000);
     assert.equal("reasoning_effort" in requestBodies[0], false);
   } finally {
     global.fetch = originalFetch;
