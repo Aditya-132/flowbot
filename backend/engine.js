@@ -121,7 +121,7 @@ async function sendEmailSmtp(c, vars) {
    AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
 const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b-conversations", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
