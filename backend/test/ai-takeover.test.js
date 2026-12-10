@@ -211,6 +211,40 @@ test("AI Takeover routes typoed natural-language menu selections to the matching
   }
 });
 
+test("AI Takeover retries Sarvam when the provider returns an empty completion", async () => {
+  const flow = makeFlow();
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  let calls = 0;
+  const requestBodies = [];
+  global.fetch = async (_url, options) => {
+    calls++;
+    requestBodies.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      json: async () => calls === 1
+        ? ({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: null, refusal: null } }], usage: { completion_tokens: 56 } })
+        : ({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify({
+          action: "reply", reply: "Hi! I can help you with that."
+        }) } }] }),
+    };
+  };
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "Hello", session);
+    assert.match(replies.join("\\n"), /Hi! I can help you with that/);
+    assert.equal(calls, 2);
+    assert.equal(requestBodies[0].max_tokens, 1024);
+    assert.equal(requestBodies[1].max_tokens, 1024);
+    assert.equal("reasoning_effort" in requestBodies[0], false);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
+
 test("AI Takeover preserves a plain-text model response when JSON formatting is missed", async () => {
   const flow = makeFlow();
   const originalFetch = global.fetch;
