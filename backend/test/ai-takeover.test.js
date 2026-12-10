@@ -334,3 +334,45 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
     else process.env.SARVAM_API_KEY = originalKey;
   }
 });
+
+
+test("AI Takeover compiles the flow blueprint once and rebuilds it after a flow edit", async () => {
+  const flow = makeFlow([
+    { id: "clinic-faq", type: "faq", config: {
+      pairs: [{ k: "timings", a: "Open from 9 AM to 6 PM." }]
+    } }
+  ], [
+    { from: "clinic-faq", fromPort: 0, to: "goodbye" }
+  ]);
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  let calls = 0;
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: JSON.stringify({
+      action: "reply", reply: "How else can I help?"
+    }) } }] }),
+  });
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    await handleMessage(flow, "Hello", session);
+    const firstPlan = session.aiTakeoverPlan;
+    assert.ok(firstPlan, "the compiled flow blueprint should be persisted in the session");
+    assert.equal(firstPlan.version, 1);
+    assert.ok(firstPlan.safeNodes.some((node) => node.id === "clinic-faq"));
+    assert.ok(firstPlan.safeNodes.find((node) => node.id === "clinic-faq").faqPairs[0].answer.includes("9 AM"));
+
+    await handleMessage(flow, "What are your timings?", session);
+    assert.equal(session.aiTakeoverPlan, firstPlan, "unchanged flow should reuse the same compiled blueprint");
+
+    flow.edges.push({ from: "takeover", fromPort: 0, to: "clinic-faq" });
+    await handleMessage(flow, "I need help", session);
+    assert.notEqual(session.aiTakeoverPlan, firstPlan, "editing the flow should invalidate and rebuild its blueprint");
+    assert.ok(session.aiTakeoverPlan.fingerprint !== firstPlan.fingerprint);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
