@@ -976,6 +976,10 @@ function Builder({ user, onAuthed, onLogout }) {
       botId={botId}
       savedFlows={savedFlows}
       onOpenBuilder={openBuilderPage}
+      onOpenActivation={() => { navigateWorkspace("builder"); setTab(2); }}
+      hasPremiumAccess={hasPremiumAccess}
+      flash={flash}
+      copyText={copyText}
       onLoadBot={(id) => { openBuilderPage(); window.setTimeout(() => loadFlow(id), 0); }}
       onOpenInbox={() => openToolPage(openInbox, "inbox")}
       onOpenBroadcast={() => openToolPage(openBroadcast, "broadcasts")}
