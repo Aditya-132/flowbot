@@ -233,6 +233,29 @@ test("AI Takeover preserves a plain-text model response when JSON formatting is 
   }
 });
 
+test("AI Takeover reads typed text parts from provider content arrays", async () => {
+  const flow = makeFlow();
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: [
+      { type: "text", text: '{"action":"reply","reply":"Our clinic is open today."}' }
+    ] } }] }),
+  });
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "Are you open?", session);
+    assert.match(replies.join("\\n"), /Our clinic is open today/);
+    assert.equal(session.state, "takeover|takeover");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
+
 test("AI Takeover can execute an explicitly configured HTTP integration", async () => {
   const flow = makeFlow([
     { id: "availability-api", type: "http_request", config: {
