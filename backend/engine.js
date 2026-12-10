@@ -226,14 +226,30 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     const data = await res.json();
     const choice = data.choices?.[0];
     const message = choice?.message || {};
-    const text = String(message.content || "").trim();
+    // OpenAI-compatible providers may return content as a string or an array
+    // of typed text parts. Normalize both before declaring a successful HTTP
+    // response unusable. Never expose reasoning_content to the customer.
+    const content = message.content;
+    const normalizedContent = typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => {
+          if (typeof part === "string") return part;
+          if (part && typeof part.text === "string") return part.text;
+          return "";
+        }).join("")
+        : "";
+    const refusal = typeof message.refusal === "string" ? message.refusal.trim() : "";
+    const text = (normalizedContent.trim() || refusal).trim();
     if (!text) {
       logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", {
         provider,
         model,
         finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
         completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
-        contentLength: text.length,
+        contentLength: normalizedContent.length,
+        contentType: Array.isArray(content) ? "array" : typeof content,
+        hasRefusal: Boolean(refusal),
         hasReasoningContent: Boolean(message.reasoning_content),
         messageKeys: Object.keys(message).slice(0, 12),
         choiceCount: Array.isArray(data.choices) ? data.choices.length : 0,
