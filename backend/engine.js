@@ -191,7 +191,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
       const budget = await consumeQuota(estimatedInputTokens, 4000);
       if (!budget?.allowed) {
-        return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
+        return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The monthly allowance resets at the start of each calendar month." };
       }
     } catch (e) {
       logAiDiagnostic("SARVAM_TOKEN_BUDGET_CHECK_FAILED", { errorCode: String(e?.code || "UNKNOWN").slice(0, 40) });
