@@ -778,13 +778,13 @@ module.exports = {
     );
     const row = rows[0] || {};
     return {
-      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), inputLimit: 60000, outputLimit: 60000 },
-      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), inputLimit: 1800000, outputLimit: 1800000 },
+      daily: { input: Number(row.daily_input || 0), output: Number(row.daily_output || 0), inputLimit: 300000, outputLimit: 60000 },
+      monthly: { input: Number(row.monthly_input || 0), output: Number(row.monthly_output || 0), inputLimit: 9000000, outputLimit: 1800000 },
     };
   },
 
-  // Shared Starter Sarvam token allowance: 60k input + 60k output per account/day,
-  // with 1.8M input + 1.8M output per account/month. Counts are conservative estimates.
+  // Shared Starter Sarvam token allowance: 300k input + 60k output per account/day,
+  // with 9M input + 1.8M output per account/month (30-day equivalent). Counts are conservative estimates.
   consumeSarvamTokenBudget: async (userId, inputTokens, outputTokens) => {
     const input = Math.max(0, Math.ceil(Number(inputTokens) || 0));
     const output = Math.max(0, Math.ceil(Number(outputTokens) || 0));
@@ -804,8 +804,8 @@ module.exports = {
            COALESCE((SELECT output_tokens FROM sarvam_token_usage_monthly WHERE user_id=$1 AND month_start=account_day.month_start),0) AS month_output
          FROM account_day, account_lock
        ), allowed AS (
-         SELECT (day_input + $2 <= 60000 AND day_output + $3 <= 60000
-           AND month_input + $2 <= 1800000 AND month_output + $3 <= 1800000) AS ok
+         SELECT (day_input + $2 <= 300000 AND day_output + $3 <= 60000
+           AND month_input + $2 <= 9000000 AND month_output + $3 <= 1800000) AS ok
          FROM current_usage
        ), daily_write AS (
          INSERT INTO sarvam_token_usage_daily (user_id, usage_date, input_tokens, output_tokens)
