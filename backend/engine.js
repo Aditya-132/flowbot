@@ -287,6 +287,25 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       });
       return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
+    if (isSarvam && typeof consumeQuota === "function") {
+      const usage = data.usage || {};
+      const cachedInputTokens = Number(
+        usage.prompt_tokens_details?.cached_tokens ??
+        usage.input_tokens_details?.cached_tokens ??
+        usage.prompt_tokens_details?.cache_read_input_tokens ??
+        usage.cached_input_tokens ??
+        usage.cached_tokens ??
+        0
+      );
+      if (Number.isFinite(cachedInputTokens) && cachedInputTokens > 0) {
+        try { await consumeQuota(0, 0, cachedInputTokens); }
+        catch (e) {
+          logAiDiagnostic("SARVAM_CACHE_USAGE_RECORD_FAILED", {
+            errorCode: String(e?.code || "UNKNOWN").slice(0, 40),
+          });
+        }
+      }
+    }
     return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
     const timedOut = e?.name === "AbortError";
