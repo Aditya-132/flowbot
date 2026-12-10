@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const root = document.createElement("section");
+  const root = document.createElement("div");
   root.className = "flow-chat-demo";
   root.id = "flow-chat-demo";
   root.setAttribute("aria-label", "Interactive FlowBot flow builder and WhatsApp chat preview");
