@@ -235,9 +235,11 @@ test("AI Takeover retries Sarvam when the provider returns an empty completion",
     const replies = await handleMessage(flow, "Hello", session);
     assert.match(replies.join("\\n"), /Hi! I can help you with that/);
     assert.equal(calls, 2);
+    assert.equal(requestBodies[0].model, "sarvam-105b");
+    assert.equal(requestBodies[1].model, "sarvam-105b");
     assert.equal(requestBodies[0].max_tokens, 4000);
     assert.equal(requestBodies[1].max_tokens, 4000);
-    assert.equal("reasoning_effort" in requestBodies[0], false);
+    assert.equal(requestBodies[0].reasoning_effort, "low");
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
