@@ -1,4 +1,4 @@
-# ⚡ FlowBot — Free WhatsApp Bot Builder (Drag & Drop, No Code, No AI)
+# FlowBot — Free WhatsApp Bot Builder (Drag & Drop, No Code, No AI)
 
 **FlowBot is a full-stack, no-code WhatsApp chatbot builder.** Design your bot as a
 flowchart in the browser and FlowBot turns it into a working WhatsApp bot —
