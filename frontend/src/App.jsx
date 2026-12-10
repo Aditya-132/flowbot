@@ -87,6 +87,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
   const [tab, setTab] = useState(0);
   const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","analytics","heatmap","broadcasts","data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -954,7 +955,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const S = styles;
   const navigateWorkspace = (page) => { setWorkspacePage(page); window.history.replaceState({}, "", page === "overview" ? "/app" : "/app#" + page); };
   const openBuilderPage = () => { navigateWorkspace("builder"); setTab(0); };
-  const openToolPage = (fn) => { navigateWorkspace("builder"); window.setTimeout(() => fn(), 0); };
+  const openToolPage = (fn, returnPage = "analytics") => { setWorkspaceReturnPage(returnPage); navigateWorkspace("builder"); window.setTimeout(() => fn(), 0); };
   const providerReady =
     provider === "meta"
       ? metaCreds.accessToken && metaCreds.phoneNumberId
@@ -976,11 +977,11 @@ function Builder({ user, onAuthed, onLogout }) {
       savedFlows={savedFlows}
       onOpenBuilder={openBuilderPage}
       onLoadBot={(id) => { openBuilderPage(); window.setTimeout(() => loadFlow(id), 0); }}
-      onOpenInbox={() => openToolPage(openInbox)}
-      onOpenBroadcast={() => openToolPage(openBroadcast)}
-      onOpenData={() => openToolPage(openData)}
-      onRunTimeMachine={() => openToolPage(runTimeMachine)}
-      onToggleHeatmap={() => openToolPage(toggleFunnel)}
+      onOpenInbox={() => openToolPage(openInbox, "inbox")}
+      onOpenBroadcast={() => openToolPage(openBroadcast, "broadcasts")}
+      onOpenData={() => openToolPage(openData, "data")}
+      onRunTimeMachine={() => openToolPage(runTimeMachine, "time-machine")}
+      onToggleHeatmap={() => openToolPage(toggleFunnel, "heatmap")}
       onOpenAI={() => { openBuilderPage(); setAiPanel(true); }}
       onOpenShare={() => openToolPage(openShare)}
       onOpenBilling={() => { window.location.href = "/billing"; }}
@@ -1224,7 +1225,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 📥 Inbox — {botName}
                 <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8", marginLeft: 10 }}>auto-refreshes</span>
               </div>
-              <button style={S.miniBtn} onClick={() => { setInboxOpen(false); setWorkspacePage("inbox"); }}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setInboxOpen(false); navigateWorkspace(workspaceReturnPage); }}>✕ close</button>
             </div>
             <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
               {/* conversation list */}
@@ -1319,7 +1320,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ TIME MACHINE: draft vs real past conversations ============ */}
       {tmOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); navigateWorkspace("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); navigateWorkspace(workspaceReturnPage); }}>
           <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", maxHeight: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: "1px solid #e2e8f0" }}>
@@ -1535,7 +1536,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ BROADCAST: one message to every past WhatsApp contact ============ */}
       {bcOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); navigateWorkspace("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); navigateWorkspace(workspaceReturnPage); }}>
           <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
@@ -1602,7 +1603,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ DATA TABLE: collected variables per phone number ============ */}
       {dataOpen && (
-        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); navigateWorkspace("analytics"); }}>
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); navigateWorkspace(workspaceReturnPage); }}>
           <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 10 }}>
