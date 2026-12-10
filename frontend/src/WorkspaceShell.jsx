@@ -58,6 +58,7 @@ export default function WorkspaceShell({
   page, setPage, children, user, botName, botId, savedFlows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
+  onOpenActivation,
 }) {
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
