@@ -3244,8 +3244,8 @@ function Builder({ user, onAuthed, onLogout }) {
                   ["Daily output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.daily.outputLimit - aiUsage.daily.output), aiUsage.planId === "free" ? 0 : aiUsage.daily.outputLimit],
                   ["Monthly input", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.inputLimit - aiUsage.monthly.input), aiUsage.planId === "free" ? 0 : aiUsage.monthly.inputLimit],
                   ["Monthly output", aiUsage.planId === "free" ? 0 : Math.max(0, aiUsage.monthly.outputLimit - aiUsage.monthly.output), aiUsage.planId === "free" ? 0 : aiUsage.monthly.outputLimit],
-                  ["Daily cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInputLimit || 0), true],
-                  ["Monthly cached input", aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInput || 0), aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInputLimit || 0), true],
+                  ["Daily cached input remaining", aiUsage.planId === "free" ? 0 : Math.max(0, Number(aiUsage.daily.cachedInputLimit || 0) - Number(aiUsage.daily.cachedInput || 0)), aiUsage.planId === "free" ? 0 : Number(aiUsage.daily.cachedInputLimit || 0), false],
+                  ["Monthly cached input remaining", aiUsage.planId === "free" ? 0 : Math.max(0, Number(aiUsage.monthly.cachedInputLimit || 0) - Number(aiUsage.monthly.cachedInput || 0)), aiUsage.planId === "free" ? 0 : Number(aiUsage.monthly.cachedInputLimit || 0), false],
                 ].map(([label, remaining, limit, isUsed = false]) => (
                   <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
                     <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label} {isUsed ? "used" : "remaining"}</div>
