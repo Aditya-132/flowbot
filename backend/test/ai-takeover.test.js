@@ -178,6 +178,61 @@ test("AI Takeover can book an appointment through configured collect and confirm
   });
 });
 
+test("AI Takeover routes typoed natural-language menu selections to the matching option", async () => {
+  const flow = makeFlow([
+    { id: "intent-menu", type: "menu", config: {
+      prompt: "What would you like to do?",
+      options: ["Book Appointment", "View Services"]
+    } },
+    { id: "appointment", type: "appointment", config: {
+      question: "What date and time would you like?",
+      ack: "Requested time: {appointmentTime}."
+    } },
+  ], [
+    { from: "takeover", fromPort: 0, to: "intent-menu" },
+    { from: "intent-menu", fromPort: 0, to: "appointment" },
+  ]);
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  let calls = 0;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async () => { calls++; throw new Error("The deterministic menu matcher should not call Sarvam"); };
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "Can you book me apointment?", session);
+    assert.match(replies.join("\\n"), /What date and time would you like/);
+    assert.equal(session.state, "appointment");
+    assert.equal(session.vars.choice, "Book Appointment");
+    assert.equal(calls, 0);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
+
+test("AI Takeover preserves a plain-text model response when JSON formatting is missed", async () => {
+  const flow = makeFlow();
+  const originalFetch = global.fetch;
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: "Yes, I can help you book an appointment. What day works for you?" } }] }),
+  });
+  try {
+    const session = { state: "takeover|takeover", vars: {}, aiTakeoverNodeId: "takeover", aiTakeoverHistory: [] };
+    const replies = await handleMessage(flow, "Can you book me an appointment?", session);
+    assert.match(replies.join("\\n"), /What day works for you/);
+    assert.doesNotMatch(replies.join("\\n"), /What would you like me to help you with/);
+    assert.equal(session.state, "takeover|takeover");
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  }
+});
+
 test("AI Takeover can execute an explicitly configured HTTP integration", async () => {
   const flow = makeFlow([
     { id: "availability-api", type: "http_request", config: {
