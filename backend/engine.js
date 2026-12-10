@@ -1047,66 +1047,79 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
   // Keep the model's tool list descriptive but secret-free. The engine, not the
   // model, executes every selected block and enforces its configured behaviour.
-  const safeNodes = flow.nodes
-    .filter(n => !["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(n.type))
-    .map(n => {
-      const c = n.config || {};
-      const purpose = c.description || c.label || c.message || c.question || c.prompt || c.title || c.successMessage ||
-        ({
-          appointment: "Collect appointment date and time",
-          http_request: "Run the preconfigured HTTP/API integration",
-          payment_gateway: "Create a payment request using the configured gateway",
-          send_email: "Send the configured business email",
-          human_handoff: "Escalate the conversation to a human agent",
-          shopify_action: "Run the configured Shopify action",
-        }[n.type] || `Execute the configured ${n.type} block`);
-      const isMenu = menuTypes.has(n.type);
-      const isCollector = Boolean(collectConfig[n.type]) || n.type === "csat" ||
-        (n.type === "custom" && Array.isArray(c.steps) && c.steps.some((step) => step?.kind === "ask"));
-      const faqPairs = n.type === "faq" && Array.isArray(c.pairs)
-        ? c.pairs.slice(0, 40).map((pair) => ({
-            question: String(pair?.k || "").slice(0, 160),
-            answer: String(pair?.a || "").slice(0, 600),
-          })).filter((pair) => pair.question && pair.answer)
-        : undefined;
-      const customQuestions = n.type === "custom" && Array.isArray(c.steps)
-        ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
-            field: String(step.field || "value").slice(0, 80),
-            question: String(step.question || "Please share the details").slice(0, 180),
-            required: step.required !== false && step.optional !== true,
-          }))
-        : undefined;
-      return {
-        id: n.id,
-        type: n.type,
-        label: c.label || n.type,
-        purpose: String(purpose).slice(0, 240),
-        collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
-        ...(isCollector ? {
-          question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
-          required: c.required !== false && c.optional !== true,
-        } : {}),
-        ...(isMenu ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 120)) } : {}),
-        ...(faqPairs?.length ? { faqPairs } : {}),
-        ...(customQuestions?.length ? { customQuestions } : {}),
-      };
-    });
-  // Compact connection map: gives the model enough topology to select the
-  // correct action without sending full block configurations or verbose paths.
-  const nodeLabels = Object.fromEntries(flow.nodes.map((node) => [
-    node.id,
-    String(node.config?.label || node.type).slice(0, 60),
-  ]));
-  const nodeTypes = Object.fromEntries(flow.nodes.map((node) => [node.id, node.type]));
-  const routeMap = (Array.isArray(flow.edges) ? flow.edges : []).slice(0, 80).map((edge) => ({
-    from: edge.from,
-    fromType: nodeTypes[edge.from] || "unknown",
-    fromLabel: nodeLabels[edge.from] || "",
-    port: Number.isFinite(Number(edge.fromPort)) ? Number(edge.fromPort) : 0,
-    to: edge.to,
-    toType: nodeTypes[edge.to] || "unknown",
-    toLabel: nodeLabels[edge.to] || "",
-  }));
+  // Compile the flow's business meaning and topology once per flow version.
+  // Sessions are persisted between messages, so this blueprint is reused instead
+  // of rebuilding the node/route description on every customer turn.
+  const flowPlanSource = JSON.stringify({ nodes: flow.nodes, edges: flow.edges || [] });
+  let flowPlanHash = 2166136261;
+  for (let i = 0; i < flowPlanSource.length; i++) {
+    flowPlanHash ^= flowPlanSource.charCodeAt(i);
+    flowPlanHash = Math.imul(flowPlanHash, 16777619);
+  }
+  const flowPlanFingerprint = `${flowPlanSource.length}:${(flowPlanHash >>> 0).toString(36)}`;
+  let takeoverPlan = session.aiTakeoverPlan;
+  if (!takeoverPlan || takeoverPlan.version !== 1 || takeoverPlan.fingerprint !== flowPlanFingerprint) {
+    const safeNodes = flow.nodes
+      .filter(n => !["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(n.type))
+      .map(n => {
+        const c = n.config || {};
+        const purpose = c.description || c.label || c.message || c.question || c.prompt || c.title || c.successMessage ||
+          ({
+            appointment: "Collect appointment date and time",
+            http_request: "Run the preconfigured HTTP/API integration",
+            payment_gateway: "Create a payment request using the configured gateway",
+            send_email: "Send the configured business email",
+            human_handoff: "Escalate the conversation to a human agent",
+            shopify_action: "Run the configured Shopify action",
+          }[n.type] || `Execute the configured ${n.type} block`);
+        const isMenu = menuTypes.has(n.type);
+        const isCollector = Boolean(collectConfig[n.type]) || n.type === "csat" ||
+          (n.type === "custom" && Array.isArray(c.steps) && c.steps.some((step) => step?.kind === "ask"));
+        const faqPairs = n.type === "faq" && Array.isArray(c.pairs)
+          ? c.pairs.slice(0, 40).map((pair) => ({
+              question: String(pair?.k || "").slice(0, 160),
+              answer: String(pair?.a || "").slice(0, 600),
+            })).filter((pair) => pair.question && pair.answer)
+          : undefined;
+        const customQuestions = n.type === "custom" && Array.isArray(c.steps)
+          ? c.steps.filter((step) => step?.kind === "ask").slice(0, 20).map((step) => ({
+              field: String(step.field || "value").slice(0, 80),
+              question: String(step.question || "Please share the details").slice(0, 180),
+              required: step.required !== false && step.optional !== true,
+            }))
+          : undefined;
+        return {
+          id: n.id,
+          type: n.type,
+          label: c.label || n.type,
+          purpose: String(purpose).slice(0, 240),
+          collects: String(collectConfig[n.type] ? fieldName(n) : (c.field || "")).slice(0, 80),
+          ...(isCollector ? {
+            question: String(c.question || collectConfig[n.type]?.question || purpose).slice(0, 180),
+            required: c.required !== false && c.optional !== true,
+          } : {}),
+          ...(isMenu ? { options: (Array.isArray(c.options) ? c.options : []).slice(0, 30).map((option) => String(option).slice(0, 120)) } : {}),
+          ...(faqPairs?.length ? { faqPairs } : {}),
+          ...(customQuestions?.length ? { customQuestions } : {}),
+        };
+      });
+    const nodeLabels = Object.fromEntries(flow.nodes.map((node) => [
+      node.id,
+      String(node.config?.label || node.type).slice(0, 60),
+    ]));
+    const nodeTypes = Object.fromEntries(flow.nodes.map((node) => [node.id, node.type]));
+    const routeMap = (Array.isArray(flow.edges) ? flow.edges : []).slice(0, 80).map((edge) => ({
+      from: edge.from,
+      fromType: nodeTypes[edge.from] || "unknown",
+      fromLabel: nodeLabels[edge.from] || "",
+      port: Number.isFinite(Number(edge.fromPort)) ? Number(edge.fromPort) : 0,
+      to: edge.to,
+      toType: nodeTypes[edge.to] || "unknown",
+      toLabel: nodeLabels[edge.to] || "",
+    }));
+    takeoverPlan = { version: 1, fingerprint: flowPlanFingerprint, safeNodes, routeMap };
+    session.aiTakeoverPlan = takeoverPlan;
+  }
   const takeoverSafeVars = Object.fromEntries(
     Object.entries(session.vars || {})
       .filter(([key, value]) => value != null && !/token|secret|password|api.?key|authorization/i.test(key))
@@ -1139,8 +1152,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     'Return ONLY valid JSON in this shape: {"action":"navigate|reply|finish","nodeId":"optional block id","reply":"optional customer text","vars":{"fieldName":"collected value"}}. Include vars whenever the customer has supplied new details; use exact configured field names and never invent values.',
     "Use navigate when you need a configured block to perform the next step. Use reply only for a short clarification or progress update without changing the waiting block. Use finish only after the request is complete, the customer asks to end, or no further bot action is needed; finish sends the conversation to the flow's Goodbye block.",
     `Current waiting block: ${currentNode ? JSON.stringify({ id: currentNode.id, type: currentNode.type, label: currentNode.config?.label || currentNode.type }) : "none"}.`,
-    `Available configured blocks: ${JSON.stringify(safeNodes)}`,
-    `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(routeMap)}`,
+    `Available configured blocks: ${JSON.stringify(takeoverPlan.safeNodes)}`,
+    `Connected flow routes (from -> to; port 0 is the default/success path): ${JSON.stringify(takeoverPlan.routeMap)}`,
     `Conversation variables: ${JSON.stringify(takeoverSafeVars)}`,
     "Be proactive: ask only for required information from the selected route, display configured options as lists, answer FAQs directly from the configured knowledge, execute the flow's actions, verify their actual result from the engine's response, then finish."
   ].join("\n");
