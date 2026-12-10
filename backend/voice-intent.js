@@ -1,7 +1,7 @@
 // Universal voice intent interpreter. It never executes blocks or invents graph edges;
 // it normalizes natural speech to the active block's real inputs and extracts
 // bounded session variables for FlowBot's deterministic engine.
-const MODEL = "openai/gpt-oss-120b";
+const MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b" };
 const { buildVoiceContext } = require("./voice-context");
 const SECRET_KEY = /token|secret|password|apikey|authorization|credential/i;
 const MENU_TYPES = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
@@ -114,10 +114,13 @@ function parseModelJson(value) {
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
-async function interpretVoiceIntent(flow, session, userText) {
+async function interpretVoiceIntent(flow, session, userText, provider = "sarvam") {
   const original = String(userText || "").trim().slice(0, 3500);
-  const token = String(process.env.GROQ_API_KEY || "").trim();
-  if (!token) throw new Error("FlowBot voice intent is not configured (GROQ_API_KEY missing).");
+  const selectedProvider = provider === "sarvam" ? "sarvam" : "groq";
+  const isSarvam = selectedProvider === "sarvam";
+  const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
+  const token = String(process.env[keyName] || "").trim();
+  if (!token) throw new Error(`FlowBot voice intent is not configured (${keyName} missing).`);
   const current = activeNode(flow, session?.state);
   const allowedFields = new Set(["product", "product_name", "productSearch", "color", "colour", "size", "quantity", "category", "choice", "email", "phone", "address", "name", "orderId", "trackingId", "appointmentTime"]);
   for (const node of flow.nodes || []) {
@@ -150,19 +153,22 @@ async function interpretVoiceIntent(flow, session, userText) {
     "Current Mini Store cart: " + JSON.stringify((session?.miniStoreCart || []).map((line) => ({ name: line.name, quantity: line.quantity, price: line.price }))),
     "Existing variables: " + JSON.stringify(session?.vars || {}),
   ].join("\n");
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const response = await fetch(isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+    headers: isSarvam
+      ? { "api-subscription-key": token, "content-type": "application/json" }
+      : { Authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({
-      model: MODEL,
+      model: MODELS[selectedProvider],
       temperature: 0,
+      ...(isSarvam ? { reasoning_effort: null } : {}),
       max_tokens: 600,
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: system }, { role: "user", content: original }],
     }),
     signal: AbortSignal.timeout(18000),
   });
-  if (!response.ok) throw new Error(`Groq voice intent failed (${response.status}).`);
+  if (!response.ok) throw new Error(`${selectedProvider} voice intent failed (${response.status}).`);
   const data = await response.json();
   const result = parseModelJson(data.choices?.[0]?.message?.content);
   const confidence = Math.max(0, Math.min(1, Number(result.confidence ?? 0.5) || 0));

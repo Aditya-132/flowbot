@@ -1,4 +1,4 @@
-// Build a compact domain hint for Groq Whisper from the bot and its active session.
+// Build a compact domain hint for Sarvam Saaras from the bot and its active session.
 // Whisper's prompt is deliberately bounded; the complete transcript still enters the
 // normal FlowBot engine, which retains the customer's AI/session history.
 const CONTEXT_FIELDS = [

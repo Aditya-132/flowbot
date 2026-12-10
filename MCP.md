@@ -47,7 +47,7 @@ MCP tool discovery is live. Start with `get_flowbot_knowledge` to receive the cu
 
 - Use `store_catalog` blocks to configure product cards, then connect to `cart`. Multiple catalog blocks share one customer cart.
 - Free supports 3 products per Store Catalog block; Starter supports 20 and Scale supports 100, with one image per product. Add more catalog blocks for additional categories.
-- AI Shopping Assistant uses FlowBot-managed Groq; configure its greeting and business instructions, not a customer API key or model.
+- AI Shopping Assistant uses FlowBot-managed Sarvam; configure its greeting and business instructions, not a customer API key or model.
 - It recommends products grounded in configured Store Catalog data and adds selected products to the shared cart. It does not check live inventory or invent product details.
 - There is no global three-product recommendation cap: the assistant can recommend matching products across all configured Store Catalog blocks. Each individual Store Catalog block is limited by the account plan (Free 3, Starter 20, Scale 100).\n- Product cards are rendered one at a time in this order: image (if available), name/price, description, specifications, individual Add to Cart action, then the next product.\n- Customers can use Find more products or Finish shopping. Finish shopping routes directly to Cart.
 - Cart supports quantity changes, item removal and checkout continuation. Follow with address/order steps and Payment Gateway or Payment Link.

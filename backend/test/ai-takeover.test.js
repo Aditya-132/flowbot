@@ -19,14 +19,14 @@ const makeFlow = (extraNodes = [], extraEdges = []) => ({
   ],
 });
 
-async function withGroqMock(responses, run) {
+async function withSarvamMock(responses, run) {
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
+  const originalKey = process.env.SARVAM_API_KEY;
   let calls = 0;
-  process.env.GROQ_API_KEY = "test-key";
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async (url, options) => {
     calls++;
-    assert.match(String(url), /api\.groq\.com/);
+    assert.match(String(url), /api\.sarvam\.ai/);
     const body = JSON.parse(options.body);
     assert.match(body.messages[0].content, /autonomous/);
     const response = responses.shift();
@@ -40,14 +40,14 @@ async function withGroqMock(responses, run) {
     await run(() => calls);
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 }
 
 test("AI Takeover finishes directly at the configured Goodbye block", async () => {
   const flow = makeFlow();
-  await withGroqMock([{ action: "finish", reply: "All done!" }], async () => {
+  await withSarvamMock([{ action: "finish", reply: "All done!" }], async () => {
     const session = { state: null, vars: { customerName: "Riya" } };
     let replies = await handleMessage(flow, "Hello", session);
     assert.match(replies.join("\\n"), /Hi, what can I help you with/);
@@ -65,8 +65,8 @@ test("AI Takeover finishes directly at the configured Goodbye block", async () =
 test("AI Takeover retains conversation state and history after a plain reply", async () => {
   const flow = makeFlow();
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   const seenBodies = [];
   const responses = [
     { action: "reply", reply: "Our clinic is open from 9 AM to 6 PM." },
@@ -105,16 +105,16 @@ test("AI Takeover retains conversation state and history after a plain reply", a
     );
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });
 
 test("AI Takeover stays active when the AI provider temporarily fails", async () => {
   const flow = makeFlow();
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   let calls = 0;
   global.fetch = async () => {
     calls++;
@@ -139,8 +139,8 @@ test("AI Takeover stays active when the AI provider temporarily fails", async ()
     assert.equal(calls, 2);
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });
 
@@ -158,7 +158,7 @@ test("AI Takeover can book an appointment through configured collect and confirm
     { from: "booking-confirm", fromPort: 0, to: "goodbye" },
   ]);
 
-  await withGroqMock([
+  await withSarvamMock([
     { action: "navigate", nodeId: "appointment" },
   ], async (getCalls) => {
     const session = { state: null, vars: {} };
@@ -196,11 +196,11 @@ test("AI Takeover can execute an explicitly configured HTTP integration", async 
   ]);
 
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   let apiCalled = false;
   global.fetch = async (url, options) => {
-    if (String(url).includes("api.groq.com")) {
+    if (String(url).includes("api.sarvam.ai")) {
       return {
         ok: true,
         json: async () => ({ choices: [{ message: { content: JSON.stringify({
@@ -226,8 +226,8 @@ test("AI Takeover can execute an explicitly configured HTTP integration", async 
     assert.equal(session.aiTakeoverNodeId, undefined);
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });
 
@@ -249,8 +249,8 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
   ]);
 
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   let systemPrompt = "";
   global.fetch = async (_url, options) => {
     const body = JSON.parse(options.body);
@@ -275,7 +275,7 @@ test("AI Takeover exposes configured option lists and FAQ answers to its control
     assert.equal(session.state, "department");
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });

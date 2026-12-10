@@ -26,8 +26,8 @@ const flow = {
 
 test("AI Shopping Assistant recommends only configured catalog products and adds them to shared cart", async () => {
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async (_url, options) => {
     const body = JSON.parse(options.body);
     assert.match(body.messages[0].content, /Classic Watch/);
@@ -66,8 +66,8 @@ test("AI Shopping Assistant recommends only configured catalog products and adds
     assert.equal(session.state, "mini_cart|cart|action");
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });
 
@@ -83,8 +83,8 @@ test("AI Shopping Assistant can recommend more than three products across catalo
     });
   }
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async (_url, options) => {
     const body = JSON.parse(options.body);
     assert.match(body.messages[0].content, /Extra Product 6/);
@@ -105,8 +105,8 @@ test("AI Shopping Assistant can recommend more than three products across catalo
     assert.equal(session.state, "ai_shop|assistant|select");
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });
 
@@ -140,8 +140,8 @@ test("AI Shopping Assistant renders every product in image-details-button order"
   orderedFlow.nodes.find((node) => node.id === "shoes").config.products[0].image = "https://cdn.example.com/shoes.jpg";
   orderedFlow.nodes.find((node) => node.id === "shoes").config.products[0].description = "Made for running";
   const originalFetch = global.fetch;
-  const originalKey = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
   global.fetch = async () => ({
     ok: true,
     json: async () => ({ choices: [{ message: { content: JSON.stringify({
@@ -165,7 +165,7 @@ test("AI Shopping Assistant renders every product in image-details-button order"
     assert.match(output, /Specifications: Lightweight mesh/);
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
   }
 });

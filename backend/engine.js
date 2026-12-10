@@ -117,11 +117,11 @@ async function sendEmailSmtp(c, vars) {
 
 /* ---------- AI Reply block ----------
    Optional and off by default: the deterministic flow is untouched unless the
-   owner adds an AI Reply block. Z.ai GLM API is the built-in default; optional
-   BYOK providers remain available. Server credentials are read from env only. */
+   owner adds an AI Reply block. AI Reply uses FlowBot-managed Groq. Premium
+   AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
-const AI_PROVIDERS = new Set(["groq", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
@@ -137,14 +137,16 @@ function classifyAiHttpError(status, provider) {
   return `${prefix}_HTTP_ERROR`;
 }
 
-async function aiReply(c, history, userText, vars, consumeQuota) {
-  // FlowBot-managed AI Takeover and AI Reply use Groq.
-  const provider = "groq";
-  const model = AI_DEFAULT_MODELS.groq;
-  const token = String(process.env.GROQ_API_KEY || "").trim();
+async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq") {
+  const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
+  const model = AI_DEFAULT_MODELS[provider];
+  const isSarvam = provider === "sarvam";
+  const token = String(process.env[isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY"] || "").trim();
   if (!token) {
-    logAiDiagnostic("MISSING_GROQ_API_KEY");
-    return { ok: false, errorCode: "MISSING_GROQ_API_KEY", error: "FlowBot AI is not configured on the server. Add GROQ_API_KEY in Vercel." };
+    const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
+    const errorCode = isSarvam ? "MISSING_SARVAM_API_KEY" : "MISSING_GROQ_API_KEY";
+    logAiDiagnostic(errorCode);
+    return { ok: false, errorCode, error: `FlowBot AI is not configured on the server. Add ${keyName} in Vercel.` };
   }
 
   const rawSystem = interp(
@@ -152,7 +154,7 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
     vars
   );
   // AI Takeover includes route maps and block descriptions. Bound the prompt so
-  // large bots cannot trigger Groq's 413 payload-too-large response.
+  // large bots cannot trigger provider's 413 payload-too-large response.
   const system = rawSystem.length > 14000
     ? `${rawSystem.slice(0, 10500)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-3000)}`
     : rawSystem;
@@ -164,11 +166,24 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
     })),
     { role: "user", content: String(userText).slice(0, 1500) },
   ];
-  const url = "https://api.groq.com/openai/v1/chat/completions";
-  const headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 350 };
+  const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
+  const headers = isSarvam
+    ? { "api-subscription-key": token, "content-type": "application/json" }
+    : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const body = { model, messages: [{ role: "system", content: system }, ...msgs], max_tokens: 350, temperature: 0.6, ...(isSarvam ? { reasoning_effort: null } : {}) };
 
-  if (consumeQuota) {
+  if (provider === "sarvam" && typeof consumeQuota === "function") {
+    try {
+      const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
+      const budget = await consumeQuota(estimatedInputTokens, body.max_tokens);
+      if (!budget?.allowed) {
+        return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its shared Sarvam AI token allowance. The allowance resets daily; monthly limits also apply." };
+      }
+    } catch (e) {
+      logAiDiagnostic("SARVAM_TOKEN_BUDGET_CHECK_FAILED", { errorCode: String(e?.code || "UNKNOWN").slice(0, 40) });
+      return { ok: false, quotaError: true, errorCode: "SARVAM_TOKEN_BUDGET_CHECK_FAILED", error: "AI usage limit could not be verified. Please try again shortly." };
+    }
+  } else if (consumeQuota) {
     try {
       const quota = await consumeQuota();
       if (!quota?.allowed) {
@@ -202,15 +217,15 @@ async function aiReply(c, history, userText, vars, consumeQuota) {
     const text = String(data.choices?.[0]?.message?.content || "").trim();
     if (!text) {
       logAiDiagnostic("AI_PROVIDER_EMPTY_REPLY", { provider });
-      return { ok: false, errorCode: "GROQ_EMPTY_REPLY", error: "empty reply" };
+      return { ok: false, errorCode: `${provider.toUpperCase()}_EMPTY_REPLY`, error: "empty reply" };
     }
     return { ok: true, text: text.slice(0, 3500) };
   } catch (e) {
     const timedOut = e?.name === "AbortError";
     const networkCode = String(e?.code || e?.cause?.code || "");
-    const errorCode = timedOut ? "GROQ_TIMEOUT"
-      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? "GROQ_NETWORK_ERROR"
-      : "GROQ_REQUEST_ERROR";
+    const errorCode = timedOut ? `${provider.toUpperCase()}_TIMEOUT`
+      : ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(networkCode) ? `${provider.toUpperCase()}_NETWORK_ERROR`
+      : `${provider.toUpperCase()}_REQUEST_ERROR`;
     logAiDiagnostic("AI_PROVIDER_REQUEST_EXCEPTION", {
       provider, errorCode,
       errorName: String(e?.name || "Error").slice(0, 40),
@@ -1119,7 +1134,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     session.aiTakeoverNodeId = takeoverId;
-    // Keep the takeover marker intact while the model is running. If Groq times
+    // Keep the takeover marker intact while the model is running. If the provider times
     // out or returns an error, the next customer message must resume this same
     // controller instead of falling through to the Welcome block.
     const c = takeover.config || {};
@@ -1171,7 +1186,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
-    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota);
+    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
     if (!route.ok) {
       logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
       out.push(interp(c.errorMessage || "I'm having trouble guiding this conversation right now.", session.vars));
@@ -1271,7 +1286,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           return out;
         }
       }
-      session.state = `takeover|${takeoverId}`;
+      // Let the deterministic menu handler consume the customer's next selection.
+      session.state = target.id;
       out.push(optionPrompt(target.config || {}, session.vars));
       return out;
     }
@@ -1285,7 +1301,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await runFrom(target);
         if (!session.state && session.aiTakeoverNodeId) session.state = `takeover|${takeoverId}`;
       } else {
-        session.state = `takeover|${takeoverId}`;
+        // Hand the next customer message to the selected collector directly.
+        // handleMessage restores the takeover controller after the block completes.
+        session.state = target.id;
         out.push(interp(target.config?.question || collectConfig[target.type].question || "Please share the details:", session.vars));
       }
       return out;
@@ -1368,7 +1386,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         "Current cart: " + JSON.stringify((session.miniStoreCart || []).map((line) => ({ name: line.name, price: line.price, quantity: line.quantity }))),
       ].join("\n");
       const history = ((session.aiShopHistory ||= {})[nodeId] ||= []);
-      const result = await aiReply({ context: systemContext }, history, t, session.vars, hooks?.consumeAiQuota);
+      const result = await aiReply({ context: systemContext }, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
       if (!result.ok) {
         out.push(result.error || "I'm having trouble finding products right now. Please try again.");
         return out;
@@ -1839,7 +1857,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota);
+      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         if (hist.length > 12) hist.splice(0, hist.length - 12);
@@ -2033,7 +2051,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota);
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);

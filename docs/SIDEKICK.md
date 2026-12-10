@@ -35,7 +35,7 @@ FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gate
 - The canonical block catalog is `backend/block-catalog.js`; MCP returns it dynamically through `get_flowbot_knowledge`, `get_block_reference`, `list_blocks`, `search_blocks` and `get_block_details`.
 - The full user-facing docs are defined in `backend/docs.js` and served through `search_flowbot_docs` and `get_flowbot_doc`.
 - Mini Store uses `store_catalog` + `cart`; Free supports 3 products per Store Catalog block, Starter 20 and Scale 100; one image per product. Multiple catalog blocks share the same cart.
-- AI Shopping Assistant uses FlowBot-managed Groq, reads configured catalog products and adds selected items to the shared cart. It does not check live inventory or invent product details. Follow the current live integration reference for recommendation limits.
+- AI Shopping Assistant uses FlowBot-managed Sarvam, reads configured catalog products and adds selected items to the shared cart. It does not check live inventory or invent product details. Follow the current live integration reference for recommendation limits.
 - Order & Billing supports up to 100 items per list and distinguishes customer-facing `priceShown` from billing `priceUsed`.
 - Shopify is a separate OAuth-connected Admin API integration. Simulator supports cached List/Search Products only; other Shopify actions are blocked in simulation. Shopify sync does not populate the native Mini Store.
 - AI Takeover is optional AI-controlled flow navigation. Its live schema defines settings; sensitive actions are disabled by default.

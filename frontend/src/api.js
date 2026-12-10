@@ -148,6 +148,7 @@ export const api = {
   },
   billingPlans: () => get("/api/billing/plans").then(j),
   currentSubscription: () => get("/api/billing/current").then(j),
+  aiUsage: () => get("/api/ai/usage").then(j),
   createOrder: (body) => send("/api/create-order", "POST", body).then(j),
   verifyPayment: (body) => send("/api/verify-payment", "POST", body).then(j),
   paymentSettings: (id) => get(`/api/flows/${id}/payments/settings`).then(j),
