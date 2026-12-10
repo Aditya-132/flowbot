@@ -1176,19 +1176,43 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // intents such as "Book repairing" -> "Book a repair".
     const normalizeIntent = (value) => String(value || "").toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
-      .replace(/\b(a|an|the|for|to)\b/g, " ")
-      .replace(/\bing\b/g, "")
-      .replace(/\s+/g, " ").trim();
+      .replace(/\\b(a|an|the|for|to|can|could|would|you|me|i|want|need|please|help|with)\\b/g, " ")
+      .replace(/\\bing\\b/g, "")
+      .replace(/\\s+/g, " ").trim();
+    const editDistance = (left, right) => {
+      const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+      for (let i = 1; i <= left.length; i++) {
+        let diagonal = row[0];
+        row[0] = i;
+        for (let j = 1; j <= right.length; j++) {
+          const above = row[j];
+          row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (left[i - 1] === right[j - 1] ? 0 : 1));
+          diagonal = above;
+        }
+      }
+      return row[right.length];
+    };
+    const findMenuOptionIndex = (options, input) => {
+      const incoming = normalizeIntent(input).split(" ").filter(Boolean);
+      if (!incoming.length) return -1;
+      const exact = options.findIndex((option) => normalizeIntent(option) === normalizeIntent(input));
+      if (exact >= 0) return exact;
+      const scores = options.map((option, index) => {
+        const words = normalizeIntent(option).split(" ").filter(Boolean);
+        if (!words.length) return { index, score: 0 };
+        const matched = words.filter((word) => incoming.some((candidate) => {
+          if (candidate === word || candidate.startsWith(word) || word.startsWith(candidate)) return true;
+          return editDistance(candidate, word) <= (Math.max(candidate.length, word.length) >= 8 ? 2 : 1);
+        })).length;
+        return { index, score: matched / words.length };
+      }).filter((entry) => entry.score >= 0.75).sort((x, y) => y.score - x.score);
+      return scores.length && (scores.length === 1 || scores[0].score > scores[1].score) ? scores[0].index : -1;
+    };
     const incomingIntent = normalizeIntent(t);
     const entryMenu = next(takeoverId, 0);
     if (entryMenu && menuTypes.has(entryMenu.type) && incomingIntent.length >= 3) {
       const menuOptions = Array.isArray(entryMenu.config?.options) ? entryMenu.config.options : [];
-      const exactIndex = menuOptions.findIndex((option) => normalizeIntent(option) === incomingIntent);
-      const prefixMatches = exactIndex < 0 ? menuOptions.map((option, index) => {
-        const optionIntent = normalizeIntent(option);
-        return optionIntent.startsWith(incomingIntent) || incomingIntent.startsWith(optionIntent) ? index : -1;
-      }).filter((index) => index >= 0) : [];
-      const selectedIndex = exactIndex >= 0 ? exactIndex : prefixMatches.length === 1 ? prefixMatches[0] : -1;
+      const selectedIndex = findMenuOptionIndex(menuOptions, t);
       if (selectedIndex >= 0) {
         const selectedOption = String(menuOptions[selectedIndex]);
         session.vars[`${entryMenu.type}_choice`] = selectedOption;
@@ -1223,8 +1247,22 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // with the same history instead of restarting the flow at its Welcome block.
     session.state = `takeover|${takeoverId}`;
     let decision;
-    try { decision = JSON.parse(route.text.replace(/^```(?:json)?/i,"").replace(/```$/i,"").trim()); }
-    catch { out.push("What would you like me to help you with?"); return out; }
+    const routeText = String(route.text || "").trim();
+    const unfenced = routeText.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
+    try {
+      decision = JSON.parse(unfenced);
+    } catch {
+      const jsonCandidate = unfenced.match(/\{[\s\S]*\}/)?.[0];
+      if (jsonCandidate) {
+        try { decision = JSON.parse(jsonCandidate); } catch { /* preserve plain text below */ }
+      }
+      if (!decision) {
+        // Do not discard a useful conversational response if the model misses JSON format.
+        const plainReply = unfenced.replace(/^["']|["']$/g, "").trim();
+        out.push(plainReply.slice(0, 1200) || "Could you tell me a little more about what you'd like to do?");
+        return out;
+      }
+    }
     // If the customer selected a configured menu option in natural language,
     // persist the same aliases that the deterministic menu handler would set.
     for (const menu of flow.nodes.filter((node) => menuTypes.has(node.type))) {
@@ -1283,20 +1321,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // rather than rejecting the route or dropping into deterministic mode.
     if (menuTypes.has(target.type)) {
       const options = Array.isArray(target.config?.options) ? target.config.options : [];
-      const normalized = (value) => String(value || "").toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .replace(/\b(a|an|the|for|to)\b/g, " ")
-        .replace(/\bing\b/g, "")
-        .replace(/\s+/g, " ").trim();
-      const answer = normalized(t);
-      let optionIndex = options.findIndex((option) => normalized(option) === answer);
-      if (optionIndex < 0 && answer.length >= 3) {
-        const matches = options.map((option, index) => {
-          const candidate = normalized(option);
-          return candidate.startsWith(answer) || answer.startsWith(candidate) ? index : -1;
-        }).filter((index) => index >= 0);
-        if (matches.length === 1) optionIndex = matches[0];
-      }
+      const optionIndex = findMenuOptionIndex(options, t);
       if (optionIndex >= 0) {
         const selected = String(options[optionIndex]);
         session.vars[`${target.type}_choice`] = selected;
