@@ -120,8 +120,8 @@ async function sendEmailSmtp(c, vars) {
    owner adds an AI Reply block. AI Reply uses FlowBot-managed Groq. Premium
    AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
-const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_PROVIDERS = new Set(["groq", "sarvam", "zai", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", zai: "glm-5.3-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
@@ -141,10 +141,11 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
   const model = AI_DEFAULT_MODELS[provider];
   const isSarvam = provider === "sarvam";
-  const token = String(process.env[isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY"] || "").trim();
+  const isZai = provider === "zai";
+  const keyName = isSarvam ? "SARVAM_API_KEY" : isZai ? "ZAI_API_KEY" : "GROQ_API_KEY";
+  const token = String(process.env[keyName] || "").trim();
   if (!token) {
-    const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
-    const errorCode = isSarvam ? "MISSING_SARVAM_API_KEY" : "MISSING_GROQ_API_KEY";
+    const errorCode = `MISSING_${keyName}`;
     logAiDiagnostic(errorCode);
     return { ok: false, errorCode, error: `FlowBot AI is not configured on the server. Add ${keyName} in Vercel.` };
   }
@@ -168,7 +169,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     })),
     { role: "user", content: String(userText).slice(0, 1500) },
   ];
-  const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
+  const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions"
+    : isZai ? "https://api.z.ai/api/paas/v4/chat/completions"
+    : "https://api.groq.com/openai/v1/chat/completions";
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
@@ -179,8 +182,8 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? 4000 : 350,
-    ...(isSarvam ? { reasoning_effort: "low" } : {}),
+    max_tokens: isSarvam ? 4000 : isZai ? 220 : 350,
+    ...(isSarvam || isZai ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
   // Token-budget accounting is an estimate, not a provider output cap.
@@ -1354,7 +1357,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
-    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
+    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, c.provider || hooks?.premiumAiProvider || "sarvam");
     if (!route.ok) {
       logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
       // In the pre-production simulator, expose the provider failure so it can be debugged.
