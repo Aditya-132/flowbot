@@ -471,6 +471,26 @@ async function init() {
     );
   `);
 
+  // Dynamic AI Employee customer memory, scoped to bot + employee block + contact.
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_records (
+    id BIGSERIAL PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL, contact TEXT NOT NULL, phone TEXT, channel TEXT NOT NULL DEFAULT '',
+    data JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_records_lookup ON ai_employee_records (bot_id,node_id,contact,updated_at DESC);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_record_history (
+    id BIGSERIAL PRIMARY KEY, record_id BIGINT NOT NULL REFERENCES ai_employee_records(id) ON DELETE CASCADE,
+    bot_id TEXT NOT NULL, node_id TEXT NOT NULL, contact TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('created','updated')), old_data JSONB,
+    new_data JSONB NOT NULL, changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_settings (
+    bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE, node_id TEXT NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (bot_id,node_id)
+  );`);
+
   // AI Employee knowledge is isolated by bot and block. The PDF itself lives in Cloudinary;
   // PostgreSQL stores its metadata and searchable text chunks only.
   await pool.query(`
@@ -612,6 +632,49 @@ async function getFlow(id) {
 }
 
 module.exports = {
+  getAiEmployeeSettings: async (botId,nodeId) => {
+    const {rows}=await pool.query("SELECT settings FROM ai_employee_settings WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
+    return rows[0]?.settings || {};
+  },
+  setAiEmployeeSettings: async (botId,nodeId,settings) => {
+    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false};
+    const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
+      ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
+      [String(botId),String(nodeId),JSON.stringify(safe)]);
+    return rows[0].settings;
+  },
+  listAiEmployeeRecords: async (botId,nodeId,limit=200) => {
+    const {rows}=await pool.query(`SELECT id,contact,phone,channel,data,created_at,updated_at FROM ai_employee_records
+      WHERE bot_id=$1 AND node_id=$2 ORDER BY updated_at DESC,id DESC LIMIT $3`,
+      [String(botId),String(nodeId),Math.max(1,Math.min(500,Number(limit)||200))]);
+    return rows;
+  },
+  getAiEmployeeRecordHistory: async (botId,nodeId,recordId) => {
+    const {rows}=await pool.query(`SELECT id,action,old_data,new_data,changed_at FROM ai_employee_record_history
+      WHERE bot_id=$1 AND node_id=$2 AND record_id=$3 ORDER BY id DESC LIMIT 100`,
+      [String(botId),String(nodeId),String(recordId)]);
+    return rows;
+  },
+  saveAiEmployeeRecord: async ({botId,nodeId,contact,phone,channel,recordId,data}) => {
+    const clean=data&&typeof data==="object"&&!Array.isArray(data)?data:{};
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN"); let old=null,row=null,action="created";
+      if(recordId){
+        const found=await client.query("SELECT * FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND contact=$4 FOR UPDATE",[String(recordId),String(botId),String(nodeId),String(contact)]);
+        if(!found.rows[0]) throw new Error("record_not_found");
+        old=found.rows[0].data||{}; const merged={...old,...clean};
+        const updated=await client.query(`UPDATE ai_employee_records SET data=$2::jsonb,phone=COALESCE($3,phone),channel=$4,updated_at=now() WHERE id=$1 RETURNING *`,[found.rows[0].id,JSON.stringify(merged),phone||null,String(channel||"")]);
+        row=updated.rows[0]; action="updated";
+      } else {
+        const inserted=await client.query(`INSERT INTO ai_employee_records (bot_id,node_id,contact,phone,channel,data) VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING *`,[String(botId),String(nodeId),String(contact),phone||null,String(channel||""),JSON.stringify(clean)]);
+        row=inserted.rows[0];
+      }
+      await client.query(`INSERT INTO ai_employee_record_history (record_id,bot_id,node_id,contact,action,old_data,new_data) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)`,[row.id,String(botId),String(nodeId),String(contact),action,old?JSON.stringify(old):null,JSON.stringify(row.data)]);
+      await client.query("COMMIT"); return row;
+    } catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
+  },
+
   init,
   ready,
   pool,
