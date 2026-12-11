@@ -153,6 +153,7 @@ async function init() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_reason TEXT;`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ;`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS plans (
       id TEXT PRIMARY KEY,
@@ -484,6 +485,37 @@ function ready() {
   return readyPromise;
 }
 
+// Permanently remove accounts whose transparent 30-day recovery window elapsed.
+// Bot-scoped records have no FK to flows, so remove them explicitly before the account row.
+async function purgeExpiredAccounts() {
+  const { rows } = await pool.query(
+    `SELECT id FROM users WHERE status='deletion_pending' AND deletion_requested_at <= now() - interval '30 days' ORDER BY deletion_requested_at LIMIT 100`
+  );
+  let deleted = 0;
+  for (const { id } of rows) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const flowResult = await client.query('SELECT id FROM flows WHERE user_id=$1 FOR UPDATE', [id]);
+      const botIds = flowResult.rows.map((r) => r.id);
+      if (botIds.length) {
+        for (const table of ['human_handoff_tickets','chat_sessions','bot_events','node_events','chat_messages','broadcasts','bot_variables','payments','payment_events']) {
+          await client.query(`DELETE FROM ${table} WHERE bot_id = ANY($1::text[])`, [botIds]);
+        }
+        await client.query('DELETE FROM flows WHERE user_id=$1', [id]);
+      }
+      await client.query('DELETE FROM ai_usage_daily WHERE user_id=$1', [id]);
+      await client.query(`DELETE FROM users WHERE id=$1 AND status='deletion_pending' AND deletion_requested_at <= now() - interval '30 days'`, [id]);
+      await client.query('COMMIT');
+      deleted++;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+  return { deleted };
+}
+
 const rowToFlow = (r) =>
   r && {
     id: r.id,
@@ -556,6 +588,7 @@ module.exports = {
   ready,
   pool,
   dbTarget,
+  purgeExpiredAccounts,
 
   // Allow an existing bot/customer voice conversation forever, while limiting Free accounts
   // to two distinct conversations for the lifetime of the account. A per-user advisory lock
