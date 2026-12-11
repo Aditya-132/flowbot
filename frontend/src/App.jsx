@@ -72,7 +72,7 @@ function Builder({ user, onAuthed, onLogout }) {
     let active = true;
     const refresh = () => api.aiUsage().then((usage) => {
       // Keep the plan identifier even when token budgeting is not applicable,
-      // so Free users can see explicit zero balances in Activate & Test.
+      // so Free users can see explicit zero balances in Connect to WhatsApp and test.
       if (active) setAiUsage(usage || null);
     }).catch(() => {});
     refresh();
@@ -853,7 +853,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setMicRecording(false);
       return;
     }
-    if (!voiceInputEnabled) { flash("Turn on Voice Input in Activate & Test first.", true); return; }
+    if (!voiceInputEnabled) { flash("Turn on Voice Input in Connect to WhatsApp and test first.", true); return; }
     const flowId = await ensureSaved();
     if (!flowId) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -1053,7 +1053,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test"]).map((t, i) => (
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((t, i) => (
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
@@ -2884,7 +2884,7 @@ function Builder({ user, onAuthed, onLogout }) {
             <div style={S.phoneInput}>
               <button
                 type="button"
-                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Activate & Test"}
+                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Connect to WhatsApp and test"}
                 aria-label={micRecording ? "Stop voice recording" : "Record voice message"}
                 disabled={!botId || micBusy}
                 onClick={toggleSimulatorMic}
@@ -2910,7 +2910,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 ? voiceUsage.planId === "free"
                   ? `Free lifetime voice conversations: ${voiceUsage.used}/${voiceUsage.limit}`
                   : `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
-                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Activate & Test to use the mic"}
+                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Connect to WhatsApp and test to use the mic"}
             </div>
           </div>
         </div>
