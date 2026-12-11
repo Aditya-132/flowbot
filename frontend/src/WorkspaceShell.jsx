@@ -58,7 +58,7 @@ export default function WorkspaceShell({
   page, setPage, children, user, botName, botId, savedFlows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
-  onOpenActivation, hasPremiumAccess = false, flash, copyText,
+  onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText,
 }) {
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
@@ -109,8 +109,8 @@ export default function WorkspaceShell({
       <div className="fbw-section-head"><div><h3>Developer & workflow integrations</h3><p>Connect external tools and services to your automations.</p></div></div>
       <div className="fbw-grid fbw-grid-2">
         <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">⌘</span><div><b>Model Context Protocol (MCP)</b><small>Claude and compatible AI clients</small></div></div><p>Connect your FlowBot workspace to MCP-compatible clients using the authenticated connection flow.</p><a className="fbw-primary" href="https://flochatbot.com/docs/mcp" target="_blank" rel="noreferrer">View MCP connection guide ↗</a></div>
-        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">↔</span><div><b>HTTP Request / API</b><small>Connect any REST API</small></div></div><p>Configure endpoints, headers and response mapping directly inside an HTTP Request block.</p><button className="fbw-secondary" onClick={onOpenBuilder}>Open API blocks →</button></div>
-        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">✉</span><div><b>Email / SMTP</b><small>Outbound workflow email</small></div></div><p>Set up SMTP or endpoint-based email delivery in your Send Email workflow block.</p><button className="fbw-secondary" onClick={onOpenBuilder}>Configure email block →</button></div>
+        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">↔</span><div><b>HTTP Request / API</b><small>Connect any REST API</small></div></div><p>Configure endpoints, headers and response mapping directly inside an HTTP Request block.</p><button className="fbw-secondary" onClick={() => onAddIntegrationBlock ? onAddIntegrationBlock("http_request") : onOpenBuilder()}>Add API block to canvas →</button></div>
+        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">✉</span><div><b>Email / SMTP</b><small>Outbound workflow email</small></div></div><p>Set up SMTP or endpoint-based email delivery in your Send Email workflow block.</p><button className="fbw-secondary" onClick={() => onAddIntegrationBlock ? onAddIntegrationBlock("send_email") : onOpenBuilder()}>Add Email block to canvas →</button></div>
       </div>
     </div>;
     if (page === "settings") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">⚙</span><div><h3>Account & workspace</h3><p>{user?.email || "Sign in to manage your account."}</p><div className="fbw-actions"><button className="fbw-secondary" onClick={onLogout}>Log out</button><button className="fbw-primary" onClick={onOpenBuilder}>Builder preferences →</button></div></div></div></div>;
