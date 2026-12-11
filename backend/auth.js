@@ -69,6 +69,7 @@ async function requireAuth(req, res, next) {
     );
     if (!rows[0]) return res.status(401).json({ error: "session expired, please log in again" });
     if (rows[0].status === "suspended") return res.status(403).json({ error: "This account is suspended. Contact FlowBot support." });
+    if (rows[0].status === "deletion_pending") return res.status(403).json({ error: "This account is scheduled for deletion. Log in again within 30 days to restore it." });
     req.user = rows[0];
     req.token = token;
     next();
@@ -113,8 +114,17 @@ async function login(req, res) {
   const ok = await verifyPassword(password, user ? user.password_hash : "x:00");
   if (!user || !ok) return res.status(401).json({ error: "invalid email or password" });
   if (user.status === "suspended") return res.status(403).json({ error: "This account is suspended. Contact FlowBot support." });
+  let accountRestored = false;
+  if (user.status === "deletion_pending") {
+    const restored = await store.pool.query(
+      `UPDATE users SET status='active', deletion_requested_at=NULL WHERE id=$1 AND status='deletion_pending' AND deletion_requested_at > now() - interval '30 days' RETURNING id`,
+      [user.id]
+    );
+    if (!restored.rows[0]) return res.status(403).json({ error: "The 30-day recovery period has expired. This account is no longer available." });
+    accountRestored = true;
+  }
   const token = await createSession(user.id);
-  res.json({ token, user: publicUser(user) });
+  res.json({ token, user: publicUser(user), accountRestored });
 }
 
 async function logout(req, res) {
@@ -122,8 +132,19 @@ async function logout(req, res) {
   res.json({ ok: true });
 }
 
+async function requestAccountDeletion(req, res) {
+  const result = await store.pool.query(
+    `UPDATE users SET status='deletion_pending', deletion_requested_at=now() WHERE id=$1 AND status='active' RETURNING deletion_requested_at`,
+    [req.user.id]
+  );
+  if (!result.rows[0]) return res.status(409).json({ error: "Account deletion is already pending or this account is unavailable." });
+  await store.pool.query(`DELETE FROM sessions WHERE user_id=$1`, [req.user.id]);
+  const requestedAt = result.rows[0].deletion_requested_at;
+  res.json({ ok: true, deletionRequestedAt: requestedAt, scheduledFor: new Date(new Date(requestedAt).getTime() + 30 * 86400000).toISOString() });
+}
+
 async function me(req, res) {
   res.json({ user: req.user });
 }
 
-module.exports = { requireAuth, signup, login, logout, me };
+module.exports = { requireAuth, signup, login, logout, me, requestAccountDeletion };
