@@ -19,7 +19,7 @@ export default function EmailTrackingApp() {
   const [search, setSearch] = useState("");
   const [googleAccount, setGoogleAccount] = useState(null), [googleConfigured, setGoogleConfigured] = useState(false);
   const refresh = async () => { const d = await api("/api/email-tracking"); setRows(d.emails || []); };
-  const loadGoogle = async () => { try { const d = await api("/api/email-tracking/google/status"); setGoogleAccount(d.connected ? d.email : null); setGoogleConfigured(!!d.configured); } catch {} };
+  const loadGoogle = async () => { try { const d = await api("/api/email-tracking/google/status"); setGoogleAccount(d.connected ? d.email : null); if (d.connected && d.email) setFrom(d.email); setGoogleConfigured(!!d.configured); } catch {} };
   const connectGoogle = async () => { try { const d = await api("/api/email-tracking/google/start"); if (d.url) window.location.assign(d.url); else setNotice("Google connection is not configured yet."); } catch (e) { setNotice(e.message); } };
   const disconnectGoogle = async () => { try { await api("/api/email-tracking/google", { method: "DELETE" }); setGoogleAccount(null); setNotice("Google account disconnected."); } catch (e) { setNotice(e.message); } };
   useEffect(() => { (async()=>{ try { const d=await api("/api/auth/me"); setUser(d.user); await Promise.all([refresh(), loadGoogle()]); } catch { setUser(null); } finally { setLoading(false); } })(); }, []);
