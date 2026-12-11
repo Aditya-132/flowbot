@@ -92,6 +92,16 @@ export const api = {
       }),
       body: file,
     }).then(j),
+  getAiEmployeePdf: (flowId, nodeId) => get(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`).then(j),
+  uploadAiEmployeePdf: (flowId, nodeId, file) =>
+    fetch(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`, {
+      method: "POST",
+      headers: headers({
+        "Content-Type": "application/pdf",
+        "X-File-Name": encodeURIComponent(file.name || "business-knowledge.pdf"),
+      }),
+      body: file,
+    }).then(j),
 
   assistant: (body) => send("/api/assistant", "POST", body).then(j),
 
