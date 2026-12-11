@@ -2438,6 +2438,25 @@ function Builder({ user, onAuthed, onLogout }) {
                   <Field label="Shopping assistant instructions">
                     <textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
                   </Field>
+                  <div style={{ border: "1px solid #c7d2fe", background: "#f8faff", borderRadius: 10, padding: 12, margin: "12px 0" }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#3730a3", marginBottom: 8 }}>Employee behaviour</div>
+                    <Field label="Communication tone">
+                      <select style={S.input} value={selNode.config.tone || "friendly"} onChange={(e) => updateConfig(selNode.id, { tone: e.target.value })}>
+                        <option value="professional">Professional</option><option value="friendly">Friendly</option><option value="casual">Casual</option><option value="empathetic">Empathetic</option><option value="custom">Custom</option>
+                      </select>
+                    </Field>
+                    {selNode.config.tone === "custom" && <Field label="Describe the custom tone">
+                      <textarea style={S.textarea} rows={2} maxLength={1000} value={selNode.config.customTone || ""} placeholder="E.g. confident, warm, concise and proactive." onChange={(e) => updateConfig(selNode.id, { customTone: e.target.value })} />
+                    </Field>}
+                    <Field label="Data this employee should remember">
+                      <textarea style={S.textarea} rows={4} maxLength={5000} value={selNode.config.captureInstructions || ""} placeholder="Capture only information needed for business tasks. Example: appointment date, time, service, customer name, booking status and rescheduling requests. Ignore greetings, general doubts and one-off questions." onChange={(e) => updateConfig(selNode.id, { captureInstructions: e.target.value })} />
+                    </Field>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
+                      <input type="checkbox" checked={selNode.config.captureEnabled !== false} onChange={(e) => updateConfig(selNode.id, { captureEnabled: e.target.checked })} />
+                      Enable AI data capture and record updates
+                    </label>
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 7, lineHeight: 1.5 }}>Changes are saved with the bot. The employee stores task-related details only when this capture rule is filled in.</div>
+                  </div>
                   <Field label="Greeting">
                     <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
                   </Field>
@@ -2462,7 +2481,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {["ai_employee", "ai_employee_sarvam"].includes(selNode.type) && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
-                    ✓ Dedicated AI Employee powered by GLM-5.3-Flash through your existing shared Sarvam API key. No separate key or model selector.
+                    ✓ {selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
@@ -2480,7 +2499,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ border: "1px solid #ddd6fe", background: "#faf5ff", borderRadius: 10, padding: 12, marginTop: 12 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: "#5b21b6", marginBottom: 5 }}>Business knowledge PDF</div>
                     <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
-                      Upload one text-based PDF (up to 4 MB). FlowBot extracts and indexes it once; only relevant passages are sent to GLM when customers ask questions.
+                      Upload one text-based PDF (up to 4 MB). FlowBot extracts and indexes it once; only relevant passages are sent to the selected AI Employee model when customers ask questions.
                     </div>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 8, background: aiEmployeePdfBusy ? "#94a3b8" : "#6d28d9", color: "#fff", fontSize: 12, fontWeight: 700, cursor: aiEmployeePdfBusy ? "wait" : "pointer" }}>
                       {aiEmployeePdfBusy ? "Processing PDF…" : aiEmployeePdf ? "Replace PDF" : "Upload PDF"}
