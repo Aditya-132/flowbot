@@ -95,6 +95,8 @@ function Builder({ user, onAuthed, onLogout }) {
   const [aiEmployeePdf, setAiEmployeePdf] = useState(null);
   const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
   const [aiEmployeeMemoryRows, setAiEmployeeMemoryRows] = useState([]);
+  const [aiEmployeeLearningRows, setAiEmployeeLearningRows] = useState([]);
+  const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
   const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
@@ -108,6 +110,19 @@ function Builder({ user, onAuthed, onLogout }) {
     })).then(groups => { if(active) setAiEmployeeMemoryRows(groups.flat()); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes]);
+  useEffect(() => {
+    if (workspacePage !== "learning" || !botId) { setAiEmployeeLearningRows([]); return; }
+    let active = true;
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
+    Promise.all(employees.map(async n => {
+      try {
+        const result = await api.aiEmployeeLearning(botId,n.id);
+        return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:result.questions||[],knowledge:result.knowledge||[]};
+      } catch { return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:[],knowledge:[],error:true}; }
+    })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
+    return () => { active = false; };
+  }, [workspacePage,botId,nodes,learningRefreshTick]);
+  const refreshLearning = () => setLearningRefreshTick(value => value + 1);
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
@@ -1011,6 +1026,10 @@ function Builder({ user, onAuthed, onLogout }) {
       botId={botId}
       savedFlows={savedFlows}
       aiEmployeeMemoryRows={aiEmployeeMemoryRows}
+      aiEmployeeLearningRows={aiEmployeeLearningRows}
+      onApproveLearning={async (nodeId, questionId, answer) => { await api.approveAiEmployeeLearning(botId,nodeId,questionId,answer); refreshLearning(); }}
+      onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
+      onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
