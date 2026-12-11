@@ -58,18 +58,20 @@ function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
   return chunks;
 }
 
-app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, wrap(async (req, res) => {
-  await store.ready();
-  const flow = await store.get(req.params.flowId);
-  if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-  const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
-  if (!node) return res.status(404).json({ error: "AI Employee block not found." });
-  const { rows } = await store.pool.query(
-    "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
-    [flow.id, node.id]
-  );
-  res.json({ document: rows[0] || null });
-}));
+app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, res, next) => {
+  try {
+    await store.ready();
+    const flow = await store.get(req.params.flowId);
+    if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
+    const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+    if (!node) return res.status(404).json({ error: "AI Employee block not found." });
+    const { rows } = await store.pool.query(
+      "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+      [flow.id, node.id]
+    );
+    res.json({ document: rows[0] || null });
+  } catch (error) { next(error); }
+});
 
 app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
   express.raw({ type: "application/pdf", limit: "10mb" }),
