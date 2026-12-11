@@ -2267,7 +2267,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       cur.type === "ai_employee"
-        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: 350, maxSystemChars: 12000 }
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /\\b(all treatments|list all|all services)\\b/i.test(t) ? 650 : 350, maxSystemChars: 10000 }
         : {}
     );
     if (r.ok) {
