@@ -62,8 +62,10 @@ export default function WorkspaceShell({
   page, setPage, children, user, botName, botId, savedFlows = [], aiEmployeeMemoryRows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
-  onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText,
+  onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
 }) {
+  const [historyByRecord, setHistoryByRecord] = React.useState({});
+  const [historyBusy, setHistoryBusy] = React.useState({});
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -124,6 +126,19 @@ export default function WorkspaceShell({
           <div className="fbw-integration-head"><span className="fbw-integration-icon">✦</span><div><b>{row.employeeLabel} · Record #{row.id}</b><small>{row.phone || row.contact} · {row.channel || "unknown channel"}</small></div></div>
           <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,lineHeight:1.6,color:"#405047",background:"#f7faf8",padding:12,borderRadius:9,margin:0}}>{JSON.stringify(row.data || {},null,2)}</pre>
           <small style={{color:"#87948b"}}>Updated {row.updated_at ? new Date(row.updated_at).toLocaleString() : "recently"}</small>
+          <button className="fbw-secondary" style={{marginTop:8}} disabled={!!historyBusy[row.id]} onClick={async () => {
+            if (historyByRecord[row.id]) { setHistoryByRecord(current => ({...current,[row.id]:null})); return; }
+            setHistoryBusy(current => ({...current,[row.id]:true}));
+            try { const result = await onLoadAIEmployeeHistory?.(row.nodeId,row.id); setHistoryByRecord(current => ({...current,[row.id]:result?.history || []})); }
+            catch { setHistoryByRecord(current => ({...current,[row.id]:[]})); }
+            finally { setHistoryBusy(current => ({...current,[row.id]:false})); }
+          }}>{historyBusy[row.id] ? "Loading history…" : historyByRecord[row.id] ? "Hide history" : "View edit history"}</button>
+          {Array.isArray(historyByRecord[row.id]) && <div style={{marginTop:8,borderTop:"1px solid #e2e8f0",paddingTop:8}}>
+            {!historyByRecord[row.id].length ? <small>No changes recorded yet.</small> : historyByRecord[row.id].map(change => <div key={change.id} style={{fontSize:11,marginBottom:8}}>
+              <b>{change.action === "created" ? "Created" : "Updated"}</b> · {new Date(change.changed_at).toLocaleString()}
+              <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:10,margin:"4px 0",background:"#f8fafc",padding:8,borderRadius:6}}>{JSON.stringify(change.new_data || {},null,2)}</pre>
+            </div>)}
+          </div>}
         </div>)}</div>}
     </div>;
     if (page === "time-machine") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Test changes before they go live</h3><p>Time Machine replays up to 20 recent real conversations through your saved flow and current draft. It is a dry run: no messages, APIs or emails are sent.</p><button className="fbw-primary" onClick={onRunTimeMachine}>Run Time Machine →</button></div></div></div>;
