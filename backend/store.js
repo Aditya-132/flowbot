@@ -667,7 +667,7 @@ async function getFlow(id) {
 
 module.exports = {
   recordAiEmployeeLearningQuestion: async (botId,nodeId,question) => {
-    const text=String(question||"").replace(/\\s+/g," ").trim().slice(0,1200);
+    const text=String(question||"").replace(/\s+/g," ").trim().slice(0,1200);
     if(!text) return null;
     const hash=require("crypto").createHash("sha256").update(text.toLowerCase()).digest("hex");
     const {rows}=await pool.query(`
