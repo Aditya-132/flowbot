@@ -427,7 +427,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || selNode?.type !== "ai_employee") {
+    if (!botId || !["ai_employee", "ai_employee_sarvam"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
@@ -2447,7 +2447,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
-                {selNode.type === "ai_employee" && (<>
+                {["ai_employee", "ai_employee_sarvam"].includes(selNode.type) && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
                     ✓ Dedicated AI Employee powered by GLM-5.3-Flash through your existing shared Sarvam API key. No separate key or model selector.
                   </div>
@@ -2635,7 +2635,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee", "ai_employee_sarvam"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
