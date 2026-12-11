@@ -93,6 +93,9 @@ app.use((req, res, next) => {
   store.ready().then(() => next()).catch(next);
 });
 
+app.use("/api/email-tracking", require("./email-tracking"));
+app.use("/api/email-tracking/google", require("./email-google"));
+
 /* ------------------- Collected-data table -------------------
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
    contact, so the owner sees a table of "phone → data". Simulator runs land in one row
@@ -1753,6 +1756,10 @@ if (fs.existsSync(frontendDist)) {
     res.sendFile(path.join(frontendDist, "index.html"));
   });
   app.get("/billing", (_req, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(frontendDist, "index.html"));
+  });
+  app.get("/Emailtracking", (_req, res) => {
     res.set("Cache-Control", "no-cache");
     res.sendFile(path.join(frontendDist, "index.html"));
   });
