@@ -35,7 +35,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
             })
           : await api.login({ email, password });
       setToken(res.token);
-      onAuth(res.user);
+      onAuth({ ...res.user, accountRestored: res.accountRestored === true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -166,6 +166,8 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
             {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
           </button>
         </form>
+        <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12, fontSize: 11, color: "#64748b", paddingTop: 4 }}><a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: "#128C7E" }}>Privacy Policy</a><a href="/terms-of-service" target="_blank" rel="noreferrer" style={{ color: "#128C7E" }}>Terms of Service</a><a href="/data-deletion" target="_blank" rel="noreferrer" style={{ color: "#128C7E" }}>Data Deletion</a></div>
+
 
         <div style={{ fontSize: 12, color: "#64748b", textAlign: "center", marginTop: 4 }}>
           {mode === "login" ? (
