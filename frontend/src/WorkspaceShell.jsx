@@ -63,9 +63,14 @@ export default function WorkspaceShell({
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
+  onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
-  const [historyBusy, setHistoryBusy] = React.useState({});\n  const [learningAnswers, setLearningAnswers] = React.useState({});\n  const [learningDrafts, setLearningDrafts] = React.useState({});\n  const [learningBusy, setLearningBusy] = React.useState({});\n  const [learningError, setLearningError] = React.useState("");
+  const [historyBusy, setHistoryBusy] = React.useState({});
+  const [learningAnswers, setLearningAnswers] = React.useState({});
+  const [learningDrafts, setLearningDrafts] = React.useState({});
+  const [learningBusy, setLearningBusy] = React.useState({});
+  const [learningError, setLearningError] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
