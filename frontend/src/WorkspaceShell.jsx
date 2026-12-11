@@ -59,13 +59,13 @@ function Tile({ icon, title, description, action, label = "Open page" }) {
 }
 
 export default function WorkspaceShell({
-  page, setPage, children, user, botName, botId, savedFlows = [], aiEmployeeMemoryRows = [],
+  page, setPage, children, user, botName, botId, savedFlows = [], aiEmployeeMemoryRows = [], aiEmployeeLearningRows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
-  const [historyBusy, setHistoryBusy] = React.useState({});
+  const [historyBusy, setHistoryBusy] = React.useState({});\n  const [learningAnswers, setLearningAnswers] = React.useState({});\n  const [learningDrafts, setLearningDrafts] = React.useState({});\n  const [learningBusy, setLearningBusy] = React.useState({});\n  const [learningError, setLearningError] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -92,17 +92,37 @@ export default function WorkspaceShell({
     </div>;
     if (page === "inbox") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Customer conversations</h3><p>Read incoming WhatsApp chats, reply as an agent and hand conversations back to the bot whenever needed.</p><button className="fbw-primary" onClick={onOpenInbox}>Open live inbox →</button></div></div></div>;
     if (page === "learning") return <div className="fbw-page">
-      <div className="fbw-callout"><b>Teach your AI Employee once. Reuse the verified answer.</b><span>Questions the employee cannot confidently answer will appear here. Staff can review each question, write the approved business answer and publish it to this bot's knowledge base. Customer messages are never treated as verified facts.</span></div>
-      <div className="fbw-grid fbw-grid-2">
-        <div className="fbw-feature"><span className="fbw-feature-icon">⌕</span><div><h3>Unanswered questions</h3><p>Review questions that need a trusted business answer. Similar questions can be grouped to avoid teaching the same thing repeatedly.</p><span className="fbw-status">Learning queue · backend connection pending</span></div></div>
-        <div className="fbw-feature"><span className="fbw-feature-icon">✓</span><div><h3>Verified knowledge</h3><p>Answers approved by your staff become reusable knowledge. You can later edit or retire outdated answers.</p><span className="fbw-status">Staff approval required</span></div></div>
-      </div>
-      <div className="fbw-section-head"><div><h3>How staff teaches the employee</h3><p>Only approved corrections are published.</p></div></div>
-      <div className="fbw-list">
-        <div className="fbw-list-row"><span className="fbw-bot-mark">1</span><span className="fbw-list-main"><b>Open a question</b><small>Check what the customer asked and the answer the employee gave.</small></span></div>
-        <div className="fbw-list-row"><span className="fbw-bot-mark">2</span><span className="fbw-list-main"><b>Write the correct answer</b><small>Use clinic/business-approved details; customer claims remain unverified.</small></span></div>
-        <div className="fbw-list-row"><span className="fbw-bot-mark">3</span><span className="fbw-list-main"><b>Approve & Teach</b><small>Publish the answer to this bot's knowledge base for future matching questions.</small></span></div>
-      </div>
+      <div className="fbw-callout"><b>Teach your AI Employee once. Reuse only verified answers.</b><span>Business-specific questions with no matching business source are queued automatically without another AI call. Customer messages never become trusted knowledge unless your staff approves an answer.</span></div>
+      {!botId && <div className="fbw-empty">Select or open a saved bot to view its Learning Center.</div>}
+      {botId && !aiEmployeeLearningRows.length && <div className="fbw-empty">No AI Employee blocks found in this bot. Add an AI Employee block to start learning.</div>}
+      {aiEmployeeLearningRows.map(employee => <section key={employee.nodeId} style={{marginBottom:24}}>
+        <div className="fbw-section-head"><div><h3>{employee.employeeLabel}</h3><p>Questions waiting for staff review and approved business knowledge.</p></div></div>
+        {employee.error && <div className="fbw-empty">Could not load this employee's Learning Center. Refresh the page and try again.</div>}
+        <div className="fbw-section-head"><div><h3>Unanswered questions</h3><p>{employee.questions.length} waiting for approval</p></div></div>
+        {!employee.questions.length && <div className="fbw-empty">No unanswered business questions right now.</div>}
+        <div className="fbw-list">{employee.questions.map(question => {
+          const key = employee.nodeId + ":" + question.id;
+          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
+            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}><span className="fbw-bot-mark">?</span><div className="fbw-list-main"><b>{question.question}</b><small>Asked {question.occurrences} time{question.occurrences===1?"":"s"} · Last seen {new Date(question.last_seen).toLocaleString()}</small></div></div>
+            <textarea aria-label="Approved business answer" placeholder="Write the correct, business-approved answer…" value={learningAnswers[key]||""} onChange={e=>setLearningAnswers(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:12,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
+            <div className="fbw-actions" style={{marginTop:9}}><button className="fbw-primary" disabled={!!learningBusy[key]||!String(learningAnswers[key]||"").trim()} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onApproveLearning?.(employee.nodeId,question.id,learningAnswers[key]);setLearningAnswers(old=>({...old,[key]:""}));}catch(error){setLearningError(error.message||"Could not approve this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>{learningBusy[key]?"Saving…":"Approve & Teach"}</button></div>
+          </div>;
+        })}</div>
+        <div className="fbw-section-head"><div><h3>Verified knowledge</h3><p>{employee.knowledge.length} approved answer{employee.knowledge.length===1?"":"s"} · only these are used as learned facts</p></div></div>
+        {!employee.knowledge.length && <div className="fbw-empty">Approved answers will appear here.</div>}
+        <div className="fbw-list">{employee.knowledge.map(item=>{
+          const key=employee.nodeId+":"+item.id;
+          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
+            <b style={{fontSize:12}}>{item.question}</b>
+            <textarea aria-label="Edit verified answer" value={learningDrafts[key]??item.answer} onChange={e=>setLearningDrafts(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:9,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
+            <div className="fbw-actions" style={{marginTop:9}}>
+              <button className="fbw-secondary" disabled={!!learningBusy[key]||!(learningDrafts[key]??item.answer).trim()||(learningDrafts[key]??item.answer)===item.answer} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onUpdateLearningKnowledge?.(employee.nodeId,item.id,learningDrafts[key]??item.answer);setLearningDrafts(old=>({...old,[key]:undefined}));}catch(error){setLearningError(error.message||"Could not update the answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Save edit</button>
+              <button className="fbw-secondary" disabled={!!learningBusy[key]} onClick={async()=>{if(!window.confirm("Retire this answer? The AI Employee will stop using it."))return;setLearningBusy(old=>({...old,[key]:true}));try{await onRetireLearningKnowledge?.(employee.nodeId,item.id);}catch(error){setLearningError(error.message||"Could not retire this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Retire</button>
+            </div>
+          </div>;
+        })}</div>
+      </section>)}
+      {learningError && <div role="alert" style={{color:"#b42318",fontSize:12,marginTop:12}}>{learningError}</div>}
     </div>;
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
