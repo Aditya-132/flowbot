@@ -687,7 +687,9 @@ module.exports = {
       const candidate={...(old||{}),...clean};
       const pick=(obj,re)=>Object.entries(obj||{}).find(([k,v])=>re.test(k)&&v!=null&&String(v).trim()!=="")?.[1];
       const date=pick(candidate,/(date|day)/i), time=pick(candidate,/(time|slot)/i);
-      if(date&&time){
+      const candidateStatus=String(pick(candidate,/(status|state)/i)||"").toLowerCase();
+      const candidateCancelled=["cancelled","canceled","deleted","no-show","no_show"].includes(candidateStatus);
+      if(date&&time&&!candidateCancelled){
         // Serialize all writes to the same bot/employee/date/time slot, including concurrent webhook workers.
         const lockKey=[botId,nodeId,String(date).trim().toLowerCase(),String(time).trim().toLowerCase()].join("|");
         await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[lockKey]);
