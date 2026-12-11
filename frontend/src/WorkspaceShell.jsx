@@ -164,7 +164,7 @@ export default function WorkspaceShell({
     `}</style>
     <aside className="fbw-sidebar">
       <div className="fbw-brand"><span className="fbw-brand-mark">F</span><div><b>FlowBot</b><small>WORKSPACE</small></div></div>
-      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
+      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","ai-data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
     </aside>
     <main className="fbw-main">
