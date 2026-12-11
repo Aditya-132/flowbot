@@ -9,7 +9,7 @@ import EmailTrackingApp from "./EmailTracking.jsx";
 const path = window.location.pathname;
 const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
 const isBillingRoute = path === "/billing" || path.startsWith("/billing/");
-const isEmailTrackingRoute = path === "/Emailtracking" || path === "/Emailtracking/";
+const isEmailTrackingRoute = path.toLowerCase() === "/emailtracking" || path.toLowerCase() === "/emailtracking/";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
