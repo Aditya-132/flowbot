@@ -2287,7 +2287,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,1800);
             if (!dryRun && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
-              try { await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction); }
+              try { const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction); if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking."; }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_MEMORY_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" }); }
             }
           }
