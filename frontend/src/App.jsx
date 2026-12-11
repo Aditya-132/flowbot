@@ -1011,6 +1011,7 @@ function Builder({ user, onAuthed, onLogout }) {
       botId={botId}
       savedFlows={savedFlows}
       aiEmployeeMemoryRows={aiEmployeeMemoryRows}
+      onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
       onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
