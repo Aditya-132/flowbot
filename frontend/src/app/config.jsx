@@ -335,7 +335,7 @@ const NODE_TYPES = {
   },
   ai_employee: {
     label: "GLM AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "Graduate-level AI Employee powered by GLM-5.3-Flash through Sarvam. Configure its business instructions and greeting.",
+    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
@@ -347,7 +347,7 @@ const NODE_TYPES = {
   },
   ai_employee_sarvam: {
     label: "Sarvam AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "High School Passout AI Employee powered by Sarvam AI. Configure its business instructions and greeting.",
+    desc: "Premium AI Employee powered by Sarvam AI. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
@@ -434,7 +434,7 @@ const NODE_TYPES = {
     defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
   },
 };
-const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant"]);
+const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam"]);
 const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type || "").startsWith("shopify_");
 
 const BLOCK_CATEGORIES = [
