@@ -129,7 +129,7 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
     out.push(`[Existing bot FAQ — ${faq.key}]\n${faq.answer.slice(0, 1600)}`);
   }
 
-  return out.slice(0, 8);
+  return out.slice(0, asksAllTreatments ? 12 : 8);
 }
 
 module.exports = { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms };
