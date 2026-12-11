@@ -2449,7 +2449,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "ai_employee" && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
-                    ✓ Dedicated AI Employee powered only by GLM-5.3-Flash. No Sarvam/Groq model selector. Configure ZAI_API_KEY on the backend server.
+                    ✓ Dedicated AI Employee powered by GLM-5.3-Flash through your existing shared Sarvam API key. No separate key or model selector.
                   </div>
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
