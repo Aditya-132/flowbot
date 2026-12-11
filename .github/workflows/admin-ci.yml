@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/owner-admin-panel]
+    branches: [feature/owner-admin-panel, feature/ai-employee-memory-crud-tone]
 
 jobs:
   backend:
