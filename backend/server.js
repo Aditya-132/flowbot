@@ -401,8 +401,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const keys=Object.keys(action.data);
     if(!keys.length || keys.length>30) return null;
     const recordId=action.action==="update"?action.recordId:null;
-    const conflict=await store.findAiEmployeeScheduleConflict({botId:flow.id,nodeId,recordId,data:action.data});
-    if(conflict) return {conflict:true};
+    // Conflict detection and persistence share one transaction/advisory slot lock.
     return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
   };
 
