@@ -517,6 +517,40 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_knowledge_search ON ai_employee_knowledge_chunks USING GIN (search_vector);`);
+
+  // Learning Center: customer questions remain untrusted until an owner approves an answer.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_learning_questions (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      question TEXT NOT NULL,
+      question_hash TEXT NOT NULL,
+      occurrences INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','approved','dismissed')),
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (bot_id,node_id,id)
+    );
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_learning_open_dedupe
+    ON ai_employee_learning_questions (bot_id,node_id,question_hash) WHERE status='open';`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_verified_knowledge (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      source_question_id BIGINT REFERENCES ai_employee_learning_questions(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_verified_knowledge_scope
+    ON ai_employee_verified_knowledge (bot_id,node_id,status,updated_at DESC);`);
+
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -632,6 +666,83 @@ async function getFlow(id) {
 }
 
 module.exports = {
+  recordAiEmployeeLearningQuestion: async (botId,nodeId,question) => {
+    const text=String(question||"").replace(/\\s+/g," ").trim().slice(0,1200);
+    if(!text) return null;
+    const hash=require("crypto").createHash("sha256").update(text.toLowerCase()).digest("hex");
+    const {rows}=await pool.query(`
+      INSERT INTO ai_employee_learning_questions (bot_id,node_id,question,question_hash)
+      VALUES ($1,$2,$3,$4)
+      ON CONFLICT (bot_id,node_id,question_hash) WHERE status='open'
+      DO UPDATE SET occurrences=ai_employee_learning_questions.occurrences+1,last_seen=now()
+      RETURNING id,question,occurrences,status,first_seen,last_seen
+    `,[String(botId),String(nodeId),text,hash]);
+    return rows[0]||null;
+  },
+  listAiEmployeeLearningQuestions: async (botId,nodeId) => {
+    const {rows}=await pool.query(`SELECT id,question,occurrences,first_seen,last_seen
+      FROM ai_employee_learning_questions WHERE bot_id=$1 AND node_id=$2 AND status='open'
+      ORDER BY last_seen DESC,id DESC LIMIT 200`,[String(botId),String(nodeId)]);
+    return rows;
+  },
+  listAiEmployeeVerifiedKnowledge: async (botId,nodeId) => {
+    const {rows}=await pool.query(`SELECT id,question,answer,created_at,updated_at
+      FROM ai_employee_verified_knowledge WHERE bot_id=$1 AND node_id=$2 AND status='active'
+      ORDER BY updated_at DESC,id DESC LIMIT 300`,[String(botId),String(nodeId)]);
+    return rows;
+  },
+  approveAiEmployeeLearningQuestion: async (botId,nodeId,questionId,answer) => {
+    const clean=String(answer||"").trim().slice(0,6000);
+    if(!clean) throw new Error("answer_required");
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found=await client.query(`SELECT id,question,status FROM ai_employee_learning_questions
+        WHERE id=$1 AND bot_id=$2 AND node_id=$3 FOR UPDATE`,[String(questionId),String(botId),String(nodeId)]);
+      if(!found.rows[0]) throw new Error("learning_question_not_found");
+      if(found.rows[0].status!=="open") throw new Error("learning_question_not_open");
+      const saved=await client.query(`INSERT INTO ai_employee_verified_knowledge
+        (bot_id,node_id,question,answer,source_question_id,status)
+        VALUES ($1,$2,$3,$4,$5,'active')
+        ON CONFLICT DO NOTHING RETURNING id,question,answer,created_at,updated_at`,
+        [String(botId),String(nodeId),found.rows[0].question,clean,String(questionId)]);
+      await client.query("UPDATE ai_employee_learning_questions SET status='approved' WHERE id=$1",[String(questionId)]);
+      let knowledge=saved.rows[0];
+      if(!knowledge){
+        const existing=await client.query("SELECT id,question,answer,created_at,updated_at FROM ai_employee_verified_knowledge WHERE source_question_id=$1",[String(questionId)]);
+        knowledge=existing.rows[0];
+      }
+      await client.query("COMMIT");
+      return knowledge;
+    } catch(error){await client.query("ROLLBACK");throw error;} finally{client.release();}
+  },
+  updateAiEmployeeVerifiedKnowledge: async (botId,nodeId,knowledgeId,answer) => {
+    const clean=String(answer||"").trim().slice(0,6000);
+    if(!clean) throw new Error("answer_required");
+    const {rows}=await pool.query(`UPDATE ai_employee_verified_knowledge SET answer=$4,updated_at=now()
+      WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND status='active'
+      RETURNING id,question,answer,created_at,updated_at`,
+      [String(knowledgeId),String(botId),String(nodeId),clean]);
+    if(!rows[0]) throw new Error("verified_knowledge_not_found");
+    return rows[0];
+  },
+  retireAiEmployeeVerifiedKnowledge: async (botId,nodeId,knowledgeId) => {
+    const {rowCount}=await pool.query(`UPDATE ai_employee_verified_knowledge SET status='retired',updated_at=now()
+      WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND status='active'`,
+      [String(knowledgeId),String(botId),String(nodeId)]);
+    return rowCount>0;
+  },
+  searchAiEmployeeVerifiedKnowledge: async (botId,nodeId,question) => {
+    const q=String(question||"").trim().slice(0,500);
+    if(!q) return [];
+    const {rows}=await pool.query(`SELECT question,answer FROM ai_employee_verified_knowledge
+      WHERE bot_id=$1 AND node_id=$2 AND status='active'
+        AND (to_tsvector('simple',question||' '||answer) @@ plainto_tsquery('simple',$3)
+          OR question ILIKE '%'||$3||'%')
+      ORDER BY ts_rank(to_tsvector('simple',question||' '||answer),plainto_tsquery('simple',$3)) DESC,updated_at DESC
+      LIMIT 3`,[String(botId),String(nodeId),q]);
+    return rows.map(row=>`Verified business answer to "${row.question}": ${row.answer}`);
+  },
   getAiEmployeeSettings: async (botId,nodeId) => {
     const {rows}=await pool.query("SELECT settings FROM ai_employee_settings WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
     return rows[0]?.settings || {};
