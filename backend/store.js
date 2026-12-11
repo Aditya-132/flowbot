@@ -470,6 +470,33 @@ async function init() {
       PRIMARY KEY (bot_id, provider, event_id)
     );
   `);
+
+  // AI Employee knowledge is isolated by bot and block. The PDF itself lives in Cloudinary;
+  // PostgreSQL stores its metadata and searchable text chunks only.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_documents (
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      cloudinary_public_id TEXT NOT NULL,
+      cloudinary_url TEXT NOT NULL,
+      page_count INTEGER NOT NULL DEFAULT 0,
+      word_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (bot_id, node_id)
+    );
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_knowledge_chunks (
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      content TEXT NOT NULL,
+      search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
+      PRIMARY KEY (bot_id, node_id, chunk_index)
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_knowledge_search ON ai_employee_knowledge_chunks USING GIN (search_vector);`);
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing

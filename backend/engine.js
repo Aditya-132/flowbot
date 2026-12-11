@@ -120,8 +120,8 @@ async function sendEmailSmtp(c, vars) {
    owner adds an AI Reply block. AI Reply uses FlowBot-managed Groq. Premium
    AI Takeover and AI Shopping Assistant may use Sarvam. Credentials stay server-side. */
 
-const AI_PROVIDERS = new Set(["groq", "sarvam", "anthropic", "openai", "gemini"]);
-const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
+const AI_PROVIDERS = new Set(["groq", "sarvam", "sarvam_glm", "anthropic", "openai", "gemini"]);
+const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", sarvam_glm: "glm5.3-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
@@ -140,11 +140,11 @@ function classifyAiHttpError(status, provider) {
 async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq") {
   const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
   const model = AI_DEFAULT_MODELS[provider];
-  const isSarvam = provider === "sarvam";
-  const token = String(process.env[isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY"] || "").trim();
+  const isSarvam = provider === "sarvam" || provider === "sarvam_glm";
+  const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
+  const token = String(process.env[keyName] || "").trim();
   if (!token) {
-    const keyName = isSarvam ? "SARVAM_API_KEY" : "GROQ_API_KEY";
-    const errorCode = isSarvam ? "MISSING_SARVAM_API_KEY" : "MISSING_GROQ_API_KEY";
+    const errorCode = `MISSING_${keyName}`;
     logAiDiagnostic(errorCode);
     return { ok: false, errorCode, error: `FlowBot AI is not configured on the server. Add ${keyName} in Vercel.` };
   }
@@ -179,17 +179,17 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? 4000 : 350,
+    max_tokens: isSarvam ? (provider === "sarvam_glm" ? 700 : 4000) : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
   // Token-budget accounting is an estimate, not a provider output cap.
   // Reserve a modest baseline before the call; provider usage is logged below.
 
-  if (provider === "sarvam" && typeof consumeQuota === "function") {
+  if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, 4000);
+      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? 700 : 4000);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -1057,6 +1057,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
         case "ai_reply":
           out.push(interp(c.greeting || "🤖 You're chatting with our AI assistant now. Ask me anything — type 0 to go back.", session.vars));
+          session.state = cur.id;
+          return;
+
+        case "ai_employee":
+          out.push(interp(c.greeting || "👋 Hi! I'm your support assistant. How can I help you today?", session.vars));
           session.state = cur.id;
           return;
 
@@ -2216,7 +2221,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply") {
+  if (cur.type === "ai_reply" || cur.type === "ai_employee") {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       delete (session.aiHist || {})[cur.id];
       await continueOrEnd(cur, 0);
@@ -2224,7 +2229,21 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+    const employeeProvider = cur.type === "ai_employee" ? "sarvam_glm" : "groq";
+    let employeeConfig = c;
+    if (cur.type === "ai_employee") {
+      const knowledge = hooks?.getAiEmployeeKnowledge
+        ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
+        : [];
+      employeeConfig = {
+        ...c,
+        context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
+
+Retrieved business knowledge (use only when relevant; never invent missing facts):
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\n${part}`).join("\n\n") : "No matching PDF knowledge was found for this question. If the business instructions do not contain the answer, say you are not sure and offer human support."}`,
+      };
+    }
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);

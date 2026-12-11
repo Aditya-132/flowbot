@@ -92,6 +92,8 @@ function Builder({ user, onAuthed, onLogout }) {
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
+  const [aiEmployeePdf, setAiEmployeePdf] = useState(null);
+  const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
   const [botName, setBotName] = useState("FreshMart Grocery Store");
   const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
@@ -423,6 +425,18 @@ function Builder({ user, onAuthed, onLogout }) {
 
   const hasWelcome = nodes.some((n) => n.type === "welcome");
   const selNode = nodes.find((n) => n.id === sel);
+
+  useEffect(() => {
+    if (!botId || selNode?.type !== "ai_employee") {
+      setAiEmployeePdf(null);
+      return undefined;
+    }
+    let active = true;
+    api.getAiEmployeePdf(botId, selNode.id)
+      .then(({ document }) => { if (active) setAiEmployeePdf(document || null); })
+      .catch(() => { if (active) setAiEmployeePdf(null); });
+    return () => { active = false; };
+  }, [botId, selNode?.id, selNode?.type]);
   const funnelMax = funnel ? Math.max(1, ...Object.values(funnel.nodes).map((v) => v.sessions)) : 1;
 
   useEffect(() => { userRef.current = user; }, [user]);
@@ -2433,6 +2447,69 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
+                {selNode.type === "ai_employee" && (<>
+                  <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
+                    ✓ Dedicated AI Employee powered by GLM-5.3-Flash through your existing shared Sarvam API key. No separate key or model selector.
+                  </div>
+                  <Field label="Business instructions">
+                    <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
+                      placeholder="Describe your business, products, services, prices, policies, support rules and when to hand over to a human."
+                      onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
+                  </Field>
+                  <Field label="Greeting">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""}
+                      onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
+                  </Field>
+                  <Field label="Error message">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""}
+                      onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
+                  </Field>
+                  <div style={{ border: "1px solid #ddd6fe", background: "#faf5ff", borderRadius: 10, padding: 12, marginTop: 12 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#5b21b6", marginBottom: 5 }}>Business knowledge PDF</div>
+                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
+                      Upload one text-based PDF (up to 4 MB). FlowBot extracts and indexes it once; only relevant passages are sent to GLM when customers ask questions.
+                    </div>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 8, background: aiEmployeePdfBusy ? "#94a3b8" : "#6d28d9", color: "#fff", fontSize: 12, fontWeight: 700, cursor: aiEmployeePdfBusy ? "wait" : "pointer" }}>
+                      {aiEmployeePdfBusy ? "Processing PDF…" : aiEmployeePdf ? "Replace PDF" : "Upload PDF"}
+                      <input type="file" accept="application/pdf,.pdf" disabled={aiEmployeePdfBusy} style={{ display: "none" }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          if (!file.name.toLowerCase().endsWith(".pdf") || (file.type && file.type !== "application/pdf")) {
+                            flash("Please choose a PDF file.", true);
+                            return;
+                          }
+                          if (file.size > 4 * 1024 * 1024) {
+                            flash("PDF must be 4 MB or smaller.", true);
+                            return;
+                          }
+                          setAiEmployeePdfBusy(true);
+                          try {
+                            const flowId = botId || await ensureSaved();
+                            if (!flowId) throw new Error("Save this bot before uploading its PDF.");
+                            const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
+                            setAiEmployeePdf(result.document || null);
+                            flash("AI Employee knowledge PDF uploaded and indexed.");
+                          } catch (error) {
+                            flash(error.message || "PDF upload failed.", true);
+                          } finally {
+                            setAiEmployeePdfBusy(false);
+                          }
+                        }} />
+                    </label>
+                    {aiEmployeePdf ? (
+                      <div style={{ marginTop: 10, fontSize: 11, color: "#334155", lineHeight: 1.6 }}>
+                        <b>Uploaded:</b> {aiEmployeePdf.file_name}<br />
+                        {aiEmployeePdf.page_count} pages · {Number(aiEmployeePdf.word_count || 0).toLocaleString()} words
+                      </div>
+                    ) : (
+                      <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
+                </>)}
+
                 {selNode.type === "ai_reply" && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
                     ✓ FlowBot AI — Groq (GPT-OSS 120B). Built in; no API key or model setup required.
@@ -2558,7 +2635,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
