@@ -41,7 +41,7 @@ app.use(cors());
 // AI Employee PDFs: upload to Cloudinary as raw assets, extract text once, and persist
 // tenant/block-scoped chunks in PostgreSQL. This route is deliberately separate from other AI blocks.
 function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
-  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\\n\\n").trim();
+  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   const chunks = [];
   let start = 0;
   while (start < text.length) {
