@@ -109,7 +109,8 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       const chunks = splitAiEmployeeText(extractedText);
       if (!chunks.length) return res.status(422).json({ error: "No readable text was found in this PDF." });
 
-      const rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
+      let rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
+      try { rawName = decodeURIComponent(rawName); } catch { /* use the original safe fallback */ }
       const fileName = rawName.replace(/[\\r\\n"]/g, "").slice(0, 180) || "business-knowledge.pdf";
       const timestamp = Math.floor(Date.now() / 1000);
       const folder = `flowbot/ai-employee/${flow.id}`;
@@ -135,6 +136,10 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       }
       uploadedPublicId = asset.public_id;
 
+      const previousDocument = await store.pool.query(
+        "SELECT cloudinary_public_id FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+        [flow.id, node.id]
+      );
       const client = await store.pool.connect();
       try {
         await client.query("BEGIN");
@@ -159,6 +164,24 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         throw error;
       } finally {
         client.release();
+      }
+      const oldPublicId = previousDocument.rows[0]?.cloudinary_public_id;
+      if (oldPublicId && oldPublicId !== asset.public_id) {
+        try {
+          const deleteTimestamp = Math.floor(Date.now() / 1000);
+          const deleteSignature = crypto.createHash("sha1")
+            .update(`public_id=${oldPublicId}&timestamp=${deleteTimestamp}${apiSecret}`).digest("hex");
+          const deleteForm = new FormData();
+          deleteForm.append("public_id", oldPublicId);
+          deleteForm.append("api_key", apiKey);
+          deleteForm.append("timestamp", String(deleteTimestamp));
+          deleteForm.append("signature", deleteSignature);
+          await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/destroy`, {
+            method: "POST", body: deleteForm,
+          });
+        } catch (cleanupError) {
+          console.error("Previous AI Employee PDF cleanup failed:", cleanupError.message);
+        }
       }
       res.status(201).json({ document: {
         file_name: fileName, page_count: Number(parsed.numpages) || 0,
