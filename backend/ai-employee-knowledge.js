@@ -9,8 +9,9 @@ const TYPO_ALIASES = {
   promocion: "promotion", promtion: "promotion", adresss: "address",
 };
 const SYNONYMS = {
-  deals: "offer", deal: "offer", promotions: "offer", promotion: "offer",
-  discount: "offer", discounts: "offer", sale: "offer", special: "offer",
+  deals: "offer", deal: "offer", offers: "offer", offeres: "offer",
+  promotions: "offer", promotion: "offer", specials: "offer", special: "offer",
+  discount: "offer", discounts: "offer", sale: "offer",
   treatments: "treatment", procedures: "treatment", services: "service",
   located: "location", directions: "address", map: "address",
   difference: "compare", versus: "compare",
@@ -65,17 +66,43 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
           (node.config.items || []).some((item) => /offer|promo|sale|discount/i.test(JSON.stringify(item))))
       : catalogues;
     const source = selected.length ? selected : (asksAllTreatments || asksComparison ? catalogues : []);
-    for (const node of source.slice(0, 9)) {
-      const c = node.config;
-      const items = Array.isArray(c.items) ? c.items : [];
-      const lines = items.slice(0, asksAllTreatments ? 80 : 40).map((item) => {
+    const comparisonTerms = queryTerms.filter((term) =>
+      !["what", "which", "between", "difference", "compare", "treatment", "treatments", "service", "services", "better", "best", "versus", "vs", "the", "and"].includes(term)
+    );
+    const allItems = source.flatMap((node) => (Array.isArray(node.config.items) ? node.config.items : [])
+      .map((item) => ({ node, item })));
+    let comparisonItems = [];
+    if (asksComparison && comparisonTerms.length) {
+      comparisonItems = allItems.map((entry) => {
+        const haystack = normalizeAiEmployeeSearchTerms([
+          entry.item?.name, entry.item?.title, entry.item?.description, entry.item?.details,
+          entry.item?.keywords, entry.node.config?.title
+        ].filter(Boolean).join(" "));
+        const score = comparisonTerms.reduce((sum, term) => sum + (haystack.includes(term) ? 1 : 0), 0);
+        return { ...entry, score };
+      }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
+    }
+    if (asksComparison && comparisonItems.length) {
+      for (const entry of comparisonItems) {
+        const item = entry.item;
         const name = String(item?.name || item?.title || "").trim();
         const price = String(item?.price || item?.priceShown || "").trim();
         const details = String(item?.description || item?.details || "").trim();
-        return [name, price ? `Price: ${price}` : "", details ? `Details: ${details.slice(0, 240)}` : ""].filter(Boolean).join(" — ");
-      }).filter(Boolean);
-      if (lines.length || c.title) {
-        out.push(`[Structured clinic catalogue: ${String(c.title || "Treatments").slice(0, 120)}]\n${lines.join("\n")}`);
+        out.push(`[Structured treatment from ${String(entry.node.config.title || "Clinic catalogue")}]${name ? `\nTreatment: ${name}` : ""}${price ? `\nClinic price: ${price}` : ""}${details ? `\nConfigured details: ${details.slice(0, 300)}` : ""}`);
+      }
+    } else {
+      for (const node of source.slice(0, 9)) {
+        const c = node.config;
+        const items = Array.isArray(c.items) ? c.items : [];
+        const lines = items.slice(0, asksAllTreatments ? 100 : 40).map((item) => {
+          const name = String(item?.name || item?.title || "").trim();
+          const price = String(item?.price || item?.priceShown || "").trim();
+          const details = String(item?.description || item?.details || "").trim();
+          return [name, price ? `Price: ${price}` : "", details ? `Details: ${details.slice(0, 240)}` : ""].filter(Boolean).join(" — ");
+        }).filter(Boolean);
+        if (lines.length || c.title) {
+          out.push(`[Structured clinic catalogue: ${String(c.title || "Treatments").slice(0, 120)}]\n${lines.join("\n")}`);
+        }
       }
     }
   }
