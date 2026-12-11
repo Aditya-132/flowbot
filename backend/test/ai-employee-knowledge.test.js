@@ -43,3 +43,16 @@ test("retrieves both named treatments for a comparison", () => {
 test("does not expose another AI Employee node's knowledge", () => {
   assert.deepEqual(getStructuredAiEmployeeKnowledge(nodes, "not-this-node", "address"), []);
 });
+
+test("keeps large catalogue retrieval within a compact prompt budget", () => {
+  const manyItems = Array.from({ length: 120 }, (_, index) => ({
+    name: `Treatment ${index + 1}`, price: `R${index + 1}`, description: "Long description ".repeat(30),
+  }));
+  const largeNodes = [
+    { id: "employee-1", type: "ai_employee", config: {} },
+    { id: "large-catalog", type: "catalog", config: { title: "Treatments", items: manyItems } },
+  ];
+  const result = getStructuredAiEmployeeKnowledge(largeNodes, "employee-1", "list all treatments");
+  assert.ok(result.join("\\n").length <= 6500);
+  assert.ok(!result.join("\\n").includes("Long description"));
+});
