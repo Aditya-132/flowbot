@@ -2226,7 +2226,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply" || cur.type === "ai_employee") {
+  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       delete (session.aiHist || {})[cur.id];
       await continueOrEnd(cur, 0);
