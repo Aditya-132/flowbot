@@ -2467,7 +2467,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ border: "1px solid #ddd6fe", background: "#faf5ff", borderRadius: 10, padding: 12, marginTop: 12 }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: "#5b21b6", marginBottom: 5 }}>Business knowledge PDF</div>
                     <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
-                      Upload one text-based PDF (up to 10 MB). FlowBot extracts and indexes it once; only relevant passages are sent to GLM when customers ask questions.
+                      Upload one text-based PDF (up to 4 MB). FlowBot extracts and indexes it once; only relevant passages are sent to GLM when customers ask questions.
                     </div>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 8, background: aiEmployeePdfBusy ? "#94a3b8" : "#6d28d9", color: "#fff", fontSize: 12, fontWeight: 700, cursor: aiEmployeePdfBusy ? "wait" : "pointer" }}>
                       {aiEmployeePdfBusy ? "Processing PDF…" : aiEmployeePdf ? "Replace PDF" : "Upload PDF"}
@@ -2480,7 +2480,7 @@ function Builder({ user, onAuthed, onLogout }) {
                             flash("Please choose a PDF file.", true);
                             return;
                           }
-                          if (file.size > 10 * 1024 * 1024) {
+                          if (file.size > 4 * 1024 * 1024) {
                             flash("PDF must be 10 MB or smaller.", true);
                             return;
                           }
