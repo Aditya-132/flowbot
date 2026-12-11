@@ -90,7 +90,7 @@ router.post("/send",auth.requireAuth,async(req,res)=>{
  try {
   const access=await getAccessToken(req.user.id);
   const q=await store.pool.query("SELECT email FROM email_google_accounts WHERE user_id=$1",[req.user.id]);
-  const from=String(req.body.from||q.rows[0].email).trim();
+  const from=q.rows[0].email;
   const id=crypto.randomBytes(16).toString("hex"), origin=base();
   let tracked=html.replace(/href=(["'])(https?:\/\/[^"']+)\1/gi,(m,quote,url)=>"href="+quote+origin+"/api/email-tracking/c/"+id+"?u="+encodeURIComponent(Buffer.from(url).toString("base64url"))+quote);
   tracked+='<img src="'+origin+"/api/email-tracking/o/"+id+'.gif" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />';
