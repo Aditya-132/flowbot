@@ -1661,6 +1661,14 @@ app.get("/api/healthz", (_req, res) => {
   res.json({ ok: true, service: "flowbot-backend" });
 });
 
+/* ------------------- Public legal pages (Meta app settings) ------------------- */
+const legalPages = require("./legal-pages");
+for (const [legalPath, legalHtml] of Object.entries(legalPages)) {
+  app.get(legalPath, (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300").type("html").send(legalHtml);
+  });
+}
+
 /* ------------------- SEO: pages, robots.txt, sitemap.xml, llms.txt ------------------- */
 const seo = require("./seo");
 
