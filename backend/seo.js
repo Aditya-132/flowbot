@@ -214,6 +214,14 @@ const FOOTER = `
       </ul>
     </div>
     <div>
+      <h4>Legal</h4>
+      <ul>
+        <li><a href="/privacy-policy">Privacy Policy</a></li>
+        <li><a href="/terms-of-service">Terms of Service</a></li>
+        <li><a href="/data-deletion">Data Deletion</a></li>
+      </ul>
+    </div>
+    <div>
       <h4>Product</h4>
       <ul>
         <li><a href="/app">Open the builder (free)</a></li>
