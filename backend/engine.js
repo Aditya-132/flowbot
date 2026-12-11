@@ -137,7 +137,7 @@ function classifyAiHttpError(status, provider) {
   return `${prefix}_HTTP_ERROR`;
 }
 
-async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq") {
+async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq", requestOptions = {}) {
   const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
   const model = AI_DEFAULT_MODELS[provider];
   const isSarvam = provider === "sarvam" || provider === "sarvam_glm";
@@ -157,16 +157,21 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   // ceiling around 100K estimated tokens (roughly 4 chars/token), leaving
   // room for conversation history and the 4K completion budget.
   // Preserve both the opening instructions and priority facts at the end.
-  const system = rawSystem.length > 400000
-    ? `${rawSystem.slice(0, 300000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-100000)}`
+  const maxSystemChars = Math.max(4000, Number(requestOptions.maxSystemChars) || 400000);
+  const system = rawSystem.length > maxSystemChars
+    ? `${rawSystem.slice(0, Math.floor(maxSystemChars * 0.55))}\\n\\n[Less relevant context omitted.]\\n\\n${rawSystem.slice(-Math.floor(maxSystemChars * 0.45))}`
     : rawSystem;
-  // Retain recent context, but avoid resending a huge transcript on every turn.
+  // Per-feature limits: only AI Employee opts into tighter context and output budgets.
+  const historyMessages = Math.max(0, Number.isFinite(Number(requestOptions.historyMessages)) ? Number(requestOptions.historyMessages) : 8);
+  const historyChars = Math.max(100, Number(requestOptions.historyChars) || 900);
+  const userChars = Math.max(200, Number(requestOptions.userChars) || 1500);
+  const maxOutputTokens = Math.max(100, Number(requestOptions.maxTokens) || (provider === "sarvam_glm" ? 700 : 350));
   const msgs = [
-    ...history.slice(-8).map((m) => ({
+    ...history.slice(-historyMessages).map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: String(m.content || "").slice(0, 900),
+      content: String(m.content || "").slice(0, historyChars),
     })),
-    { role: "user", content: String(userText).slice(0, 1500) },
+    { role: "user", content: String(userText).slice(0, userChars) },
   ];
   const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
   const headers = isSarvam
@@ -179,7 +184,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? (provider === "sarvam_glm" ? 700 : 4000) : 350,
+    max_tokens: isSarvam ? (provider === "sarvam_glm" ? maxOutputTokens : 4000) : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
@@ -189,7 +194,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? 700 : 4000);
+      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? maxOutputTokens : 4000);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -2259,7 +2264,12 @@ Retrieved business knowledge (authoritative for clinic-specific facts; use only 
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
     }
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
+      employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
+      cur.type === "ai_employee"
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: 350, maxSystemChars: 16000 }
+        : {}
+    );
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
