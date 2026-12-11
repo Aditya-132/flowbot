@@ -2234,9 +2234,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const employeeProvider = cur.type === "ai_employee" ? "sarvam_glm" : "groq";
+    const employeeProvider = cur.type === "ai_employee_sarvam" ? "sarvam" : (cur.type === "ai_employee" ? "sarvam_glm" : "groq");
     let employeeConfig = c;
-    if (cur.type === "ai_employee") {
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const knowledge = hooks?.getAiEmployeeKnowledge
         ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
         : [];
@@ -2266,7 +2266,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      cur.type === "ai_employee"
+      ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
         ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000 }
         : {}
     );
