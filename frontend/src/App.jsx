@@ -955,6 +955,12 @@ function Builder({ user, onAuthed, onLogout }) {
   const S = styles;
   const navigateWorkspace = (page) => { setWorkspacePage(page); window.history.replaceState({}, "", page === "overview" ? "/app" : "/app#" + page); };
   const openBuilderPage = () => { navigateWorkspace("builder"); setTab(0); };
+  const addIntegrationBlock = (type) => {
+    openBuilderPage();
+    window.setTimeout(() => {
+      if (addNode(type)) flash(`${NODE_TYPES[type]?.label || "Integration"} block added to your canvas`);
+    }, 0);
+  };
   const openToolPage = (fn, returnPage = "analytics") => { setWorkspaceReturnPage(returnPage); navigateWorkspace("builder"); window.setTimeout(() => fn(), 0); };
   const providerReady =
     provider === "meta"
@@ -976,6 +982,7 @@ function Builder({ user, onAuthed, onLogout }) {
       botId={botId}
       savedFlows={savedFlows}
       onOpenBuilder={openBuilderPage}
+      onAddIntegrationBlock={addIntegrationBlock}
       onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
       hasPremiumAccess={hasPremiumAccess}
       flash={flash}
