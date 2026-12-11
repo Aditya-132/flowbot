@@ -385,12 +385,16 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.aiEmployeePhone = String(from || "");
   hooks.aiEmployeeChannel = String(channel || "");
   hooks.getAiEmployeeMemory = async (nodeId) => {
-    const settings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
+    const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
     const records=await store.listAiEmployeeRecords(flow.id,nodeId,20);
     return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at}))};
   };
   hooks.saveAiEmployeeMemory = async (nodeId, action) => {
-    const settings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
+    const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
     if(!settings.enabled || !String(settings.captureInstructions||"").trim()) return null;
     if(!action || !["create","update"].includes(action.action) || !action.data || typeof action.data!=="object" || Array.isArray(action.data)) return null;
     if(action.action==="update" && !action.recordId) return null;
