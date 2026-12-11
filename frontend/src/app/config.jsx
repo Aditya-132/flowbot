@@ -335,7 +335,7 @@ const NODE_TYPES = {
   },
   ai_employee: {
     label: "AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "A dedicated GLM-5.3-Flash customer-support employee. Configure its business instructions and greeting.",
+    desc: "A dedicated GLM-5.3-Flash customer-support employee, served through Sarvam. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
