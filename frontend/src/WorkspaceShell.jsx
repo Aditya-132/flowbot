@@ -17,6 +17,7 @@ const NAV = [
     ["heatmap", "▥", "Heatmap"],
     ["broadcasts", "↗", "Broadcast"],
     ["data", "▤", "Data"],
+    ["ai-data", "✦", "Data taken by AI"],
     ["time-machine", "◷", "Time Machine"],
   ]},
   { group: "INTEGRATIONS", items: [
@@ -38,6 +39,7 @@ const pageMeta = {
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],
   broadcasts: ["Broadcast campaigns", "Reach customers who have already chatted with your bot."],
   data: ["Customer data", "Explore the variables collected by your WhatsApp flows."],
+  "ai-data": ["Data taken by AI", "Review useful customer information and booking details captured by your AI Employee."],
   "time-machine": ["Time Machine", "Safely compare your draft with real past conversations."],
   "mini-store": ["WhatsApp Mini Store", "Manage the commerce experience connected to your bot."],
   orders: ["Orders", "Your commerce operations at a glance."],
@@ -110,6 +112,15 @@ export default function WorkspaceShell({
     if (page === "heatmap") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▥</span><div><h3>Flow traffic heatmap</h3><p>Visualise which blocks customers reach most often. The heatmap is rendered directly on the flow canvas so you can inspect each node in context.</p><button className="fbw-primary" onClick={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}>View heatmap on canvas →</button></div></div></div>;
     if (page === "broadcasts") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">↗</span><div><h3>Broadcast campaigns</h3><p>Create a WhatsApp broadcast for contacts who have messaged this bot. Review delivery progress and past campaigns.</p><button className="fbw-primary" onClick={onOpenBroadcast}>Open campaign manager →</button></div></div></div>;
     if (page === "data") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Collected customer data</h3><p>Browse records captured by your flow, share a read-only view with teammates and export the table as CSV.</p><button className="fbw-primary" onClick={onOpenData}>Open customer data →</button></div></div></div>;
+    if (page === "ai-data") return <div className="fbw-page">
+      <div className="fbw-callout"><b>Useful information captured by your AI Employee.</b><span>This space is for details the AI collects to complete a business task or serve the customer later — such as appointment requests, booking details, preferred timings, rescheduling instructions, contact details and other relevant requirements. Casual questions, general doubts and one-off queries (for example, asking for an address) are not saved as customer records.</span></div>
+      <div className="fbw-grid fbw-grid-2">
+        <div className="fbw-feature"><span className="fbw-feature-icon">✦</span><div><h3>Flexible customer records</h3><p>The AI can capture useful fields dynamically instead of being restricted to one fixed form or predefined schema.</p></div></div>
+        <div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Bookings & schedule changes</h3><p>Appointment dates, times, status and rescheduling preferences belong here. The AI should check existing records for conflicts before confirming a different time.</p></div></div>
+      </div>
+      <div className="fbw-section-head"><div><h3>AI-captured records</h3><p>Customer details collected for follow-up and business actions.</p></div></div>
+      <div className="fbw-empty">No AI-captured records to display yet. Record storage and schedule-conflict handling will be connected in a later implementation step.</div>
+    </div>;
     if (page === "time-machine") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Test changes before they go live</h3><p>Time Machine replays up to 20 recent real conversations through your saved flow and current draft. It is a dry run: no messages, APIs or emails are sent.</p><button className="fbw-primary" onClick={onRunTimeMachine}>Run Time Machine →</button></div></div></div>;
     if (page === "mini-store" || page === "orders") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▣</span><div><h3>{page === "orders" ? "Order operations" : "WhatsApp Mini Store"}</h3><p>{page === "orders" ? "Order and billing journeys are configured through your flow's commerce blocks." : "Build product discovery, cart and checkout experiences with Store Catalog and Cart blocks."}</p><button className="fbw-primary" onClick={onOpenBuilder}>Open commerce flow in builder →</button></div></div></div>;
     if (page === "integrations") return <div className="fbw-page">
