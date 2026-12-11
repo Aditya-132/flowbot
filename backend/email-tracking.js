@@ -34,10 +34,20 @@ router.post("/send",auth.requireAuth,async(req,res)=>{
  const id=crypto.randomBytes(16).toString("hex"); const base=String(process.env.PUBLIC_BASE_URL||"https://flochatbot.com").replace(/\/$/,"");
  let tracked=html.replace(/href=(["'])(https?:\/\/[^"']+)\1/gi,(match,q,url)=>{const dest=Buffer.from(url).toString("base64url");return `href=${q}${base}/api/email-tracking/c/${id}?u=${encodeURIComponent(dest)}${q}`;});
  tracked += `<img src="${base}/api/email-tracking/o/${id}.gif" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />`;
- const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":`Bearer ${apiKey}`,"Content-Type":"application/json"},body:JSON.stringify({from,to,subject,html:tracked})});
- const result=await response.json().catch(()=>({}));
- if(!response.ok) return res.status(response.status>=500?502:400).json({error:result.message||result.name||"Resend could not send this email."});
- await store.pool.query("INSERT INTO tracked_emails(id,user_id,to_email,subject,status) VALUES($1,$2,$3,$4,'sent')",[id,req.user.id,to,subject]);
+ await store.pool.query("INSERT INTO tracked_emails(id,user_id,to_email,subject,status) VALUES($1,$2,$3,$4,'sending')",[id,req.user.id,to,subject]);
+ let response, result;
+ try {
+  response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":`Bearer ${apiKey}`,"Content-Type":"application/json"},body:JSON.stringify({from,to,subject,html:tracked})});
+  result=await response.json().catch(()=>({}));
+ } catch(error) {
+  await store.pool.query("UPDATE tracked_emails SET status='failed' WHERE id=$1",[id]);
+  return res.status(502).json({error:"Could not reach the email provider. Please retry."});
+ }
+ if(!response.ok) {
+  await store.pool.query("UPDATE tracked_emails SET status='failed' WHERE id=$1",[id]);
+  return res.status(response.status>=500?502:400).json({error:result.message||result.name||"Resend could not send this email."});
+ }
+ await store.pool.query("UPDATE tracked_emails SET status='sent' WHERE id=$1",[id]);
  res.status(201).json({ok:true,id,providerId:result.id});
 });
 router.get("/o/:id.gif",async(req,res)=>{
