@@ -5,6 +5,7 @@ import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
+import WorkspaceShell from "./WorkspaceShell.jsx";
 import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
@@ -14,643 +15,15 @@ import AccountSettings from "./AccountSettings.jsx";
    38 pre-embedded features. NO AI in the bot runtime.
    ============================================================ */
 
-const NODE_W = 220;
-
-// Latest models per provider — used by the AI Builder panel and the AI Reply
-// block. First entry = default when switching provider.
-const MODEL_OPTIONS = {
-  groq: ["openai/gpt-oss-120b"],
-  sarvam: ["sarvam-105b"],
-  anthropic: ["claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-haiku-4-5"],
-  openai: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4o-mini"],
-  gemini: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-pro-preview", "gemini-2.5-flash", "gemini-2.5-pro"],
-};
-// cheap+fast defaults for the customer-facing AI Reply block (owner pays per message)
-const CHAT_MODEL_DEFAULTS = { groq: "openai/gpt-oss-120b", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-3.6-flash" };
-
-// Use the browser's complete IANA timezone database when available.
-const TIME_ZONE_OPTIONS = (() => {
-  const fallback = ["Africa/Johannesburg", "America/Los_Angeles", "America/New_York", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Australia/Sydney", "Europe/London", "Europe/Paris", "UTC"];
-  try {
-    const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : fallback;
-    return [...new Set(["UTC", ...zones])].sort((a, b) => a.localeCompare(b));
-  } catch {
-    return fallback;
-  }
-})();
-
-// A model <select> that also keeps unknown/legacy model ids selectable.
-function ModelSelect({ value, provider, style, onChange }) {
-  const opts = MODEL_OPTIONS[provider] || MODEL_OPTIONS.anthropic;
-  const all = value && !opts.includes(value) ? [value, ...opts] : opts;
-  return (
-    <select style={style} value={value || opts[0]} onChange={(e) => onChange(e.target.value)}>
-      {all.map((m) => <option key={m} value={m}>{m}</option>)}
-    </select>
-  );
-}
-
-const NODE_TYPES = {
-  welcome: {
-    label: "Welcome Message", icon: "👋", color: "#25D366",
-    desc: "Entry point. Greets the customer on their first message.",
-    defaults: () => ({ message: "👋 Hi! Welcome to QuickKart. I'm your assistant bot." }),
-  },
-  menu: {
-    label: "Menu Options", icon: "🔢", color: "#F5B841",
-    desc: "Numbered menu. Each option branches to another block.",
-    defaults: () => ({ prompt: "How can I help you today?", options: ["Browse products", "Order status", "Talk to a human"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  clickable_menu: {
-    label: "Clickable Menu", icon: "🖱️", color: "#14B8A6",
-    desc: "Sends tappable WhatsApp reply buttons (up to 3 short options). Each button branches to another block.",
-    defaults: () => ({ prompt: "How can I help you today?", options: ["Book appointment", "Our services", "Talk to staff"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  faq: {
-    label: "FAQ Auto-Reply", icon: "💬", color: "#4EA8DE",
-    desc: "Keyword → answer table. Replies when a keyword matches.",
-    defaults: () => ({
-      pairs: [
-        { k: "price", a: "Our plans start at ₹499/month." },
-        { k: "delivery", a: "Delivery takes 2–4 business days." },
-      ],
-    }),
-  },
-  collect: {
-    label: "Collect Info", icon: "📝", color: "#B983FF",
-    desc: "Asks a question and saves the reply into a variable.",
-    defaults: () => ({ question: "Please share your name:", field: "name" }),
-  },
-  goodbye: {
-    label: "Goodbye / Handoff", icon: "🤝", color: "#ef4444",
-    desc: "Ends the conversation. Supports {variables} like {name}.",
-    defaults: () => ({ message: "Thanks {name}! Our team will reach out shortly. 🙌" }),
-    outputs: () => 0,
-  },
-  text: {
-    label: "Text Message", icon: "✉️", color: "#60A5FA",
-    desc: "Sends a plain message and continues.",
-    defaults: () => ({ message: "Here is the information you asked for." }),
-  },
-  quick_reply: {
-    label: "Quick Replies", icon: "⚡", color: "#FACC15",
-    desc: "Small choice list; each choice gets a branch.",
-    defaults: () => ({ prompt: "Pick one:", options: ["Yes", "No"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  link: {
-    label: "Send Link", icon: "🔗", color: "#38BDF8",
-    desc: "Shares a URL with a short message.",
-    defaults: () => ({ message: "Open this link:", url: "https://example.com" }),
-  },
-  image: {
-    label: "Image / Media Link", icon: "🖼️", color: "#A78BFA",
-    desc: "Sends an image or media URL as a WhatsApp-safe text link.",
-    defaults: () => ({ caption: "Here is the image:", url: "https://example.com/image.jpg" }),
-  },
-  coupon: {
-    label: "Coupon Code", icon: "🏷️", color: "#FB7185",
-    desc: "Shares an offer or discount code.",
-    defaults: () => ({ message: "Limited-time offer:", code: "SAVE10" }),
-  },
-  product_card: {
-    label: "Product Card", icon: "🛍️", color: "#34D399",
-    desc: "Shows one product with price, details, and link.",
-    defaults: () => ({ name: "Classic Sneakers", price: "₹1,999", description: "Comfortable daily wear sneakers.", link: "https://example.com/products/sneakers" }),
-  },
-  catalog: {
-    label: "Mini Catalog", icon: "📦", color: "#22C55E",
-    desc: "Lists products or services inside chat.",
-    defaults: () => ({
-      title: "Popular products",
-      items: [
-        { name: "Classic Sneakers", price: "₹1,999" },
-        { name: "Travel Backpack", price: "₹1,499" },
-      ],
-    }),
-  },
-  store_catalog: {
-    label: "Store Catalog", icon: "🛍️", color: "#0D9488",
-    desc: "Mini Store product cards. Up to 3 products per block; shared cart across all Store Catalog blocks.",
-    defaults: () => ({ title: "Browse products", currency: "₹", products: [{ name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" }] }),
-  },
-  cart: {
-    label: "Cart", icon: "🛒", color: "#F59E0B",
-    desc: "Collects products from every Store Catalog block for this customer and handles checkout.",
-    defaults: () => ({ title: "Your cart", currency: "₹", checkoutMessage: "Thank you! Your order summary is ready." }),
-  },
-  product_search: {
-    label: "Product Search", icon: "🔎", color: "#06B6D4",
-    desc: "Asks a keyword, then replies with a matching product.",
-    defaults: () => ({
-      question: "What product are you looking for?",
-      notFound: "I could not find that product. Try another keyword.",
-      items: [
-        { name: "Sneakers", keywords: "shoes footwear", price: "₹1,999", description: "Comfortable daily wear sneakers.", link: "https://example.com/sneakers" },
-        { name: "Backpack", keywords: "bag travel school", price: "₹1,499", description: "Lightweight everyday backpack.", link: "https://example.com/backpack" },
-      ],
-    }),
-    outputs: () => 2,
-  },
-  order_status: {
-    label: "Order Status", icon: "🧾", color: "#F97316",
-    desc: "Collects an order ID and stores it as {orderId}.",
-    defaults: () => ({ question: "Please share your order ID:", ack: "Thanks. Checking order {orderId}. Our team will update you shortly." }),
-  },
-  tracking_link: {
-    label: "Tracking Link", icon: "🚚", color: "#84CC16",
-    desc: "Collects tracking ID and returns a tracking URL.",
-    defaults: () => ({ question: "Please enter your tracking ID:", baseUrl: "https://example.com/track/", ack: "Tracking link: {baseUrl}{trackingId}" }),
-  },
-  appointment: {
-    label: "Appointment Booking", icon: "📅", color: "#C084FC",
-    desc: "Collects preferred date/time.",
-    defaults: () => ({ question: "What date and time works for you?", ack: "Appointment request saved for {appointmentTime}." }),
-  },
-  booking_confirm: {
-    label: "Booking Confirm", icon: "✅", color: "#2DD4BF",
-    desc: "Confirms booking using collected variables.",
-    defaults: () => ({ message: "Confirmed. We have your request for {appointmentTime}." }),
-  },
-  lead_qualify: {
-    label: "Lead Qualification", icon: "🎯", color: "#F59E0B",
-    desc: "Branches by lead intent, budget, or need.",
-    defaults: () => ({ prompt: "What best describes you?", options: ["Ready to buy", "Just comparing", "Need a demo"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  collect_email: {
-    label: "Collect Email", icon: "📧", color: "#818CF8",
-    desc: "Asks and saves {email}.",
-    defaults: () => ({ question: "Please share your email:", ack: "Thanks, I saved your email." }),
-  },
-  collect_phone: {
-    label: "Collect Phone", icon: "📞", color: "#14B8A6",
-    desc: "Asks and saves {phone}.",
-    defaults: () => ({ question: "Please share your phone number:", ack: "Thanks, I saved your phone number." }),
-  },
-  collect_address: {
-    label: "Collect Address", icon: "📍", color: "#F43F5E",
-    desc: "Asks and saves {address}.",
-    defaults: () => ({ question: "Please share your delivery address:", ack: "Thanks, I saved your address." }),
-  },
-  csat: {
-    label: "CSAT Rating", icon: "⭐", color: "#FBBF24",
-    desc: "Collects a 1-5 satisfaction score; each rating can branch.",
-    defaults: () => ({ question: "Rate your experience from 1 to 5.", field: "rating", thanks: "Thanks for rating us {rating}/5." }),
-    outputs: () => 5,
-  },
-  feedback: {
-    label: "Feedback", icon: "🗣️", color: "#93C5FD",
-    desc: "Collects free-text feedback as {feedback}.",
-    defaults: () => ({ question: "What should we improve?", ack: "Thanks for the feedback." }),
-  },
-  language: {
-    label: "Language Router", icon: "🌐", color: "#67E8F9",
-    desc: "Lets customers choose language and branches.",
-    defaults: () => ({ prompt: "Choose language:", options: ["English", "हिन्दी", "मराठी"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  business_hours: {
-    label: "Business Hours", icon: "🕒", color: "#A3E635",
-    desc: "Branches based on the business timezone you select.",
-    defaults: () => ({ timezone: "Asia/Kolkata", startTime: "09:00", endTime: "18:00", openMessage: "We are open right now.", closedMessage: "We are closed right now. Leave a message and we will reply soon." }),
-    outputs: () => 2,
-  },
-  human_handoff: {
-    label: "Human Handoff", icon: "🙋", color: "#F87171",
-    desc: "Marks handoff and tells the user a person will take over.",
-    defaults: () => ({ message: "I am connecting you to a human teammate. Please wait." }),
-  },
-  human_handoff_resolver: {
-    label: "Human Handover (Resolver)", icon: "🧑‍💼", color: "#FB7185",
-    desc: "Pauses this customer’s bot, notifies the configured resolver on WhatsApp with a numeric ticket ID, and resumes only when that resolver sends #TICKET_ID to this bot number. The command is intercepted before the bot engine and never receives a reply.",
-    defaults: () => ({ resolverName: "Support Agent", countryCode: "+91", phone: "", message: "Your query has been handed over to a human agent. Please wait." }),
-  },
-  tag_customer: {
-    label: "Tag Customer", icon: "🏷️", color: "#FB923C",
-    desc: "Adds a lightweight tag to session variables.",
-    defaults: () => ({ tag: "hot_lead", message: "Tagged as hot_lead." }),
-  },
-  set_variable: {
-    label: "Set Variable", icon: "🧩", color: "#4ADE80",
-    desc: "Stores a fixed value, like {plan} or {source}.",
-    defaults: () => ({ field: "plan", value: "starter", message: "Saved {plan} plan." }),
-  },
-  global_variables: {
-    label: "Global Variables", icon: "🌍", color: "#0EA5E9",
-    desc: "Define typed variables available to later blocks in this customer's conversation.",
-    defaults: () => ({ variables: [{ name: "customer_type", type: "alphabet", value: "regular" }], message: "Variables saved." }),
-  },
-  math_operations: {
-    label: "Math Operations", icon: "🧮", color: "#8B5CF6",
-    desc: "Add, subtract or multiply numbers and save the result to a variable.",
-    defaults: () => ({ operation: "addition", left: "0", right: "0", saveAs: "result", message: "Result: {result}" }),
-  },
-  condition: {
-    label: "Condition", icon: "🔀", color: "#F472B6",
-    desc: "Branches if a variable equals or contains a value.",
-    defaults: () => ({ field: "plan", operator: "equals", value: "starter", trueMessage: "Matched.", falseMessage: "Did not match." }),
-    outputs: () => 2,
-  },
-  save_note: {
-    label: "Save Note", icon: "🗒️", color: "#CBD5E1",
-    desc: "Creates an internal note in session variables.",
-    defaults: () => ({ field: "note", note: "Customer asked about pricing.", message: "Note saved." }),
-  },
-  delay: {
-    label: "Delay / Wait", icon: "⏳", color: "#94A3B8",
-    desc: "Pauses a few seconds before sending the next message — natural typing pauses.",
-    defaults: () => ({ seconds: 3 }),
-  },
-  interactive_list: {
-    label: "Interactive List", icon: "📋", color: "#F59E0B",
-    desc: "A tappable list menu — up to 10 options (more than 3 buttons allow). Each option branches.",
-    defaults: () => ({ prompt: "Choose a service 💇", options: ["Haircut", "Facial", "Manicure", "Hair Spa", "Bridal Makeup"] }),
-    outputs: (c) => (c.options || []).length,
-  },
-  media: {
-    label: "Media (image/video/doc)", icon: "🎬", color: "#8B5CF6",
-    desc: "Sends an image, video, document or audio by URL, with a caption.",
-    defaults: () => ({ mediaType: "image", url: "https://example.com/file.jpg", caption: "Here you go:" }),
-  },
-  send_email: {
-    label: "Send Email", icon: "📧", color: "#0EA5E9",
-    desc: "Emails a notification — directly via SMTP (your app password) or by POSTing to an email endpoint. Branches on success/error.",
-    defaults: () => ({
-      mode: "smtp",
-      host: "smtp.gmail.com", port: 465, username: "", appPassword: "", from: "",
-      url: "https://your-email-endpoint/exec",
-      to: "owner@example.com",
-      subject: "New booking from {name}",
-      body: "{name} booked {choice} on {appointmentTime}. Phone: {phone}",
-      successMessage: "", errorMessage: "",
-    }),
-    outputs: () => 2,
-  },
-  shopify_trigger: {
-    label: "Shopify Trigger", icon: "🛍️", color: "#16A34A",
-    desc: "Starts this workflow when a connected Shopify store creates or updates an order or product.",
-    defaults: () => ({ shop: "", event: "order_created" }),
-    outputs: () => 1,
-  },
-  shopify_action: {
-    label: "Shopify Action", icon: "🛒", color: "#0F766E",
-    desc: "Read or update Shopify products and orders using your connected store.",
-    defaults: () => ({ shop: "", action: "get_products", resourceId: "{productId}", title: "{productTitle}", description: "", status: "DRAFT", note: "", saveAs: "shopifyResult", successMessage: "Done.", errorMessage: "Sorry, the Shopify action failed." }),
-    outputs: () => 2,
-  },
-  shopify_list_products: { label: "Shopify · List Products", icon: "📦", color: "#0F766E", desc: "Fetch recent products from your connected Shopify store.", defaults: () => ({ shop: "", action: "get_products", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_search_products: { label: "Shopify · Search Products", icon: "🔎", color: "#0F766E", desc: "Search products by title, vendor, tag or Shopify search syntax.", defaults: () => ({ shop: "", action: "search_products", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_get_product: { label: "Shopify · Get Product", icon: "🛍️", color: "#0F766E", desc: "Fetch one product and its variants by Shopify product ID.", defaults: () => ({ shop: "", action: "get_product", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_get_inventory: { label: "Shopify · Get Inventory", icon: "📊", color: "#0F766E", desc: "Read inventory levels for every variant of a product.", defaults: () => ({ shop: "", action: "get_inventory_levels", resourceId: "{productId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_create_product: { label: "Shopify · Create Product", icon: "➕", color: "#0F766E", desc: "Create a new draft or active product.", defaults: () => ({ shop: "", action: "create_product", title: "", description: "", status: "DRAFT", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_update_product: { label: "Shopify · Update Product", icon: "✏️", color: "#0F766E", desc: "Update product title, description and status.", defaults: () => ({ shop: "", action: "update_product", resourceId: "{productId}", title: "", description: "", status: "ACTIVE", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_list_orders: { label: "Shopify · List Orders", icon: "🧾", color: "#0F766E", desc: "Fetch recent orders with an optional Shopify search filter.", defaults: () => ({ shop: "", action: "list_orders", search: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_get_order: { label: "Shopify · Get Order", icon: "📄", color: "#0F766E", desc: "Fetch order details, payment and fulfillment status.", defaults: () => ({ shop: "", action: "get_order", resourceId: "{orderId}", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_update_order: { label: "Shopify · Update Order Note", icon: "📝", color: "#0F766E", desc: "Update the note attached to an order.", defaults: () => ({ shop: "", action: "update_order", resourceId: "{orderId}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_add_order_tags: { label: "Shopify · Add Order Tags", icon: "🏷️", color: "#0F766E", desc: "Add one or more tags to an order.", defaults: () => ({ shop: "", action: "add_order_tags", resourceId: "{orderId}", tags: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  shopify_create_draft_order: { label: "Shopify · Create Draft Order", icon: "🛒", color: "#0F766E", desc: "Create a draft order from a variant ID and quantity.", defaults: () => ({ shop: "", action: "create_draft_order", variantId: "", quantity: 1, email: "{customerEmail}", note: "", saveAs: "shopifyResult", errorMessage: "Shopify request failed." }), outputs: () => 2 },
-  http_request: {
-    label: "HTTP Request / API", icon: "🌐", color: "#6366F1",
-    desc: "Calls any external API (GET/POST/PUT/PATCH/DELETE) mid-flow and saves the response into a variable. Branches on success/error.",
-    defaults: () => ({
-      method: "GET",
-      url: "https://api.example.com/orders/{orderId}",
-      headers: [],
-      body: "",
-      saveAs: "apiResult",
-      jsonPath: "",
-      successMessage: "",
-      errorMessage: "Sorry, I couldn't reach the service right now. Please try again later.",
-    }),
-    outputs: () => 2,
-  },
-  ai_reply: {
-    label: "AI Reply (built-in AI)", icon: "🤖", color: "#A855F7",
-    desc: "Optional AI chat powered by Groq. No customer API key needed.",
-    defaults: () => ({
-      greeting: "🤖 You're chatting with our AI assistant now. Ask me anything — type 0 to go back.",
-      context: "You are a helpful assistant for <your business name>. Be brief, friendly and accurate. If you are not sure, say a human teammate will follow up.",
-      provider: "groq",
-      apiKey: "",
-      model: "openai/gpt-oss-120b",
-      baseUrl: "",
-      errorMessage: "Sorry, I'm having trouble thinking right now. Type 0 to continue.",
-    }),
-  },
-  ai_takeover: {
-    label: "AI Takeover", icon: "🧠", color: "#0EA5E9",
-    desc: "AI controls navigation across the entire flow, choosing and executing the right blocks for each customer request.",
-    defaults: () => ({
-      greeting: "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.",
-      context: "You are a helpful WhatsApp commerce assistant. Guide customers through the available flow blocks. Be concise, friendly and accurate.",
-      // Sarvam credentials/model and safety/limit/error handling are managed internally.
-    }),
-  },
-  ai_shopping_assistant: {
-    label: "AI Shopping Assistant", icon: "🛍️", color: "#0D9488",
-    desc: "Understands what shoppers want, recommends matching products from your Store Catalog blocks, and adds selections to the shared Cart.",
-    defaults: () => ({
-      greeting: "🛍️ Hi! Tell me what you're shopping for, your budget, or the features you need. I'll find matching products from our catalog.",
-      context: "You are a friendly shopping assistant. Recommend only products configured in this flow's Store Catalog blocks. Never invent prices, product details or availability.",
-    }),
-  },
-  payment_gateway: {
-    label: "Payment Gateway", icon: "💰", color: "#22C55E",
-    desc: "Creates a real Razorpay or Stripe payment link on YOUR own gateway account, waits for the payment, then branches: paid / failed. Connect your keys in Payment settings.",
-    defaults: () => ({
-      amount: "499",
-      currency: "INR",
-      description: "Order payment",
-      message: "💳 Please complete your payment:",
-      paidMessage: "✅ Payment received. Thank you!",
-      failedMessage: "Sorry, the payment didn't go through. Please try again later.",
-      waitMessage: "⏳ Still waiting for your payment.",
-      expiryMinutes: 60,
-    }),
-    outputs: () => 2,
-  },
-  order_billing: {
-    label: "Order & Billing", icon: "🧾", color: "#0D9488",
-    desc: "Create multiple product lists (up to 100 items each). Add items returns to category selection, and all selections go into one combined bill.",
-    defaults: () => ({
-      prompt: "🛍️ Choose an item:",
-      quantityPrompt: "How many {item_name} would you like?",
-      continuePrompt: "What would you like to do next?",
-      billTitle: "🧾 Your order summary",
-      currency: "₹",
-      entryListVariable: "order_list",
-      lists: [{ id: "food", name: "Food", items: [{ name: "Burger", price: 100 }, { name: "Pizza", price: 250 }] }],
-    }),
-  },
-  payment_link: {
-    label: "Payment Link", icon: "💳", color: "#10B981",
-    desc: "Shares checkout or payment URL.",
-    defaults: () => ({ message: "You can pay here:", url: "https://example.com/pay" }),
-  },
-  return_policy: {
-    label: "Return Policy", icon: "↩️", color: "#FCA5A5",
-    desc: "Answers returns/exchange questions.",
-    defaults: () => ({ message: "Returns are accepted within 7 days for unused items with original packaging." }),
-  },
-  shipping_info: {
-    label: "Shipping Info", icon: "📮", color: "#86EFAC",
-    desc: "Answers delivery fee and timeline questions.",
-    defaults: () => ({ message: "Standard delivery takes 2-4 business days. Shipping is free above ₹999." }),
-  },
-  abandoned_cart: {
-    label: "Cart Recovery", icon: "🛒", color: "#FDBA74",
-    desc: "Nudges a shopper back to checkout.",
-    defaults: () => ({ message: "Looks like you left something in your cart. Want help completing the order?" }),
-  },
-  review_request: {
-    label: "Review Request", icon: "💚", color: "#6EE7B7",
-    desc: "Asks happy customers for a review.",
-    defaults: () => ({ message: "If you liked the experience, please leave us a quick review: https://example.com/review" }),
-  },
-  collect_number: {
-    label: "Collect Number", icon: "#️⃣", color: "#FDE047",
-    desc: "Asks a numeric question (guests, room no.) and validates the reply.",
-    defaults: () => ({ question: "How many guests?", field: "guests", ack: "Got it." }),
-  },
-  location: {
-    label: "Location / Map", icon: "🗺️", color: "#5EEAD4",
-    desc: "Sends your address with a Google Maps link.",
-    defaults: () => ({ title: "Our address", address: "12 MG Road, Pune 411001", mapsUrl: "https://maps.google.com/?q=example" }),
-  },
-  contact_card: {
-    label: "Contact Card", icon: "📇", color: "#FDA4AF",
-    desc: "Shares phone, email and website in one card.",
-    defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
-  },
-};
-const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant"]);
-const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type || "").startsWith("shopify_");
-
-const BLOCK_CATEGORIES = [
-  { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
-  { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
-  { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
-  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["ai_shopping_assistant", "catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
-  { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email", "ai_reply", "ai_takeover"] },
-  { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
-  { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
-  { id: "custom", label: "Custom", icon: "🧪", blocks: [] },
-];
-
-
-const shopifyActionTypes = new Set(["shopify_action","shopify_list_products","shopify_search_products","shopify_get_product","shopify_get_inventory","shopify_create_product","shopify_update_product","shopify_list_orders","shopify_get_order","shopify_update_order","shopify_add_order_tags","shopify_create_draft_order"]);
-const menuLikeTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
-const branchLabels = {
-  condition: ["true", "false"],
-  business_hours: ["open", "closed"],
-  product_search: ["found", "not found"],
-  http_request: ["success", "error"],
-  shopify_action: ["success", "error"],
-  shopify_list_products: ["success", "error"], shopify_search_products: ["success", "error"], shopify_get_product: ["success", "error"], shopify_get_inventory: ["success", "error"], shopify_create_product: ["success", "error"], shopify_update_product: ["success", "error"], shopify_list_orders: ["success", "error"], shopify_get_order: ["success", "error"], shopify_update_order: ["success", "error"], shopify_add_order_tags: ["success", "error"], shopify_create_draft_order: ["success", "error"],
-  send_email: ["success", "error"],
-  payment_gateway: ["paid", "failed"],
-  csat: ["1", "2", "3", "4", "5"],
-};
-
-/* ---------- custom blocks (Block Lab) ---------- */
-const STEP_KINDS = {
-  say: { label: "Send message", icon: "💬" },
-  ask: { label: "Ask & save answer", icon: "❓" },
-  set: { label: "Set variable", icon: "🧩" },
-  api: { label: "Call an API (HTTP)", icon: "🌐" },
-  ai: { label: "AI chat (your API key)", icon: "🤖" },
-  choice: { label: "Choices (branches)", icon: "🔀" },
-};
-const stepDefaults = {
-  say: () => ({ kind: "say", message: "Here is some information." }),
-  ask: () => ({ kind: "ask", question: "What's your answer?", field: "answer", validate: "text", ack: "" }),
-  set: () => ({ kind: "set", field: "source", value: "whatsapp" }),
-  api: () => ({ kind: "api", method: "GET", url: "", headers: [], body: "", field: "apiResult", jsonPath: "", errorMessage: "Sorry, I couldn't fetch that right now." }),
-  ai: () => ({ kind: "ai", provider: "anthropic", apiKey: "", model: "claude-haiku-4-5", baseUrl: "", greeting: "🤖 AI assistant here — ask anything, type 0 to continue.", context: "You are a helpful assistant for <your business name>. Be brief, friendly and accurate.", errorMessage: "Sorry, I can't reply right now. Type 0 to continue." }),
-  choice: () => ({ kind: "choice", prompt: "Pick one:", options: ["Option A", "Option B"] }),
-};
-const stepSummary = (s) =>
-  s.kind === "say" ? s.message
-    : s.kind === "ask" ? `${s.question} → {${s.field || "value"}}`
-      : s.kind === "set" ? `{${s.field}} = ${s.value}`
-        : s.kind === "api" ? `${s.method || "GET"} ${s.url || ""} → {${s.field || "apiResult"}}`
-          : s.kind === "ai" ? `AI chat · ${s.provider || "anthropic"} · ${s.model || "default"}${s.apiKey ? "" : " · ⚠ no key"}`
-            : `${s.prompt} · ${(s.options || []).length} branches`;
-const customSteps = (n) => (Array.isArray(n.config?.steps) ? n.config.steps : []);
-const lastChoice = (n) => {
-  const steps = customSteps(n);
-  const last = steps[steps.length - 1];
-  return last && last.kind === "choice" ? last : null;
-};
-
-// darkens a block accent color so it stays readable as text on light backgrounds
-const shade = (hex, f = 0.55) => {
-  if (!/^#[0-9a-fA-F]{6}$/.test(hex || "")) return hex;
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${(((n >> 16) & 255) * f) | 0},${(((n >> 8) & 255) * f) | 0},${((n & 255) * f) | 0})`;
-};
-
-// resolves look & label for both built-in and user-made blocks
-const typeInfo = (n) =>
-  n.type === "custom"
-    ? { label: n.config?.label || "Custom block", icon: n.config?.icon || "🧩", color: n.config?.color || "#0f766e", desc: "Your custom block" }
-    : NODE_TYPES[n.type];
-
-/* ---------- geometry ---------- */
-const listRows = (n) => {
-  if (menuLikeTypes.has(n.type)) return n.config.options?.length || 0;
-  if (n.type === "faq") return n.config.pairs?.length || 0;
-  if (n.type === "catalog" || n.type === "product_search") return n.config.items?.length || 0;
-  if (n.type === "csat") return 5;
-  if (n.type === "custom") return Math.min(customSteps(n).length, 8);
-  if (branchLabels[n.type]) return branchLabels[n.type].length;
-  return 0;
-};
-const nodeH = (n) => Math.max(90, 66 + listRows(n) * 26 + 12);
-const outPortPos = (n, i) =>
-  outputCount(n) > 1 ? { x: n.x + NODE_W, y: n.y + 66 + i * 26 + 13 } : { x: n.x + NODE_W, y: n.y + 60 };
-const inPortPos = (n) => ({ x: n.x, y: n.y + 18 });
-const outputCount = (n) => {
-  if (n.type === "custom") {
-    const c = lastChoice(n);
-    return c ? Math.max(c.options.length, 1) : 1;
-  }
-  const fn = NODE_TYPES[n.type]?.outputs;
-  if (!fn) return 1;
-  const k = fn(n.config || {});
-  return Number.isFinite(k) && k > 0 ? k : 1;
-};
-const portLabel = (n, i) => {
-  if (menuLikeTypes.has(n.type)) return (n.config.options || [])[i] || `option ${i + 1}`;
-  if (n.type === "custom") return (lastChoice(n)?.options || [])[i] || "";
-  if (branchLabels[n.type]) return branchLabels[n.type][i] || "";
-  return "";
-};
-
-/* ---------- Flow Doctor: instant, offline health check (pure rules, no AI, no network) ----------
-   Runs entirely on the nodes/edges already in memory — no save required, no server round-trip.
-   Catches what a first-time WhatsApp bot builder always misses: unreachable blocks, dead-end
-   branches (an option or an error path nobody wired anywhere), missing/duplicate entry points,
-   blank messages, and button text WhatsApp will silently refuse to render as a tappable button. */
-function runFlowDoctor(nodes, edges) {
-  const issues = []; // {severity: 'error'|'warn'|'info', nodeId, message}
-  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const welcomes = nodes.filter((n) => n.type === "welcome");
-
-  if (welcomes.length === 0) {
-    issues.push({ severity: "error", nodeId: null, message: "No Welcome block — the bot has no entry point and will never start." });
-  } else if (welcomes.length > 1) {
-    for (const w of welcomes.slice(1)) {
-      issues.push({ severity: "warn", nodeId: w.id, message: `Extra Welcome block — only the first one on the canvas is used as the entry point; this one is ignored.` });
-    }
-  }
-
-  // BFS reachability from every Welcome block, following any wired edge
-  const reachable = new Set();
-  const queue = welcomes.map((w) => w.id);
-  while (queue.length) {
-    const id = queue.shift();
-    if (reachable.has(id) || !byId[id]) continue;
-    reachable.add(id);
-    for (const e of edges) if (e.from === id) queue.push(e.to);
-  }
-
-  for (const n of nodes) {
-    // blank-message check must run before the welcome skip, or Welcome is never checked
-    if (["welcome", "goodbye", "text"].includes(n.type) && !String(n.config?.message || "").trim()) {
-      issues.push({ severity: "warn", nodeId: n.id, message: `"${typeInfo(n).label}" has no message text.` });
-    }
-    if (n.type === "welcome") continue;
-    if (!reachable.has(n.id)) {
-      issues.push({ severity: "warn", nodeId: n.id, message: `"${typeInfo(n).label}" is unreachable — no path from Welcome leads here yet.` });
-      continue; // unreachable already explains any "dead" outputs below it
-    }
-    // a menu with zero options renders an empty list — nothing a customer types can
-    // ever match, so everyone who reaches it is permanently stuck. The port check
-    // below can't catch this: zero options means zero expected output ports.
-    if (menuLikeTypes.has(n.type) && !(n.config?.options || []).length) {
-      issues.push({ severity: "error", nodeId: n.id, message: `"${typeInfo(n).label}" has no options — nothing a customer types can match, so anyone who reaches it is permanently stuck.` });
-    }
-    // terminal blocks (goodbye) really have 0 outputs — outputCount() clamps 0 to 1
-    // for canvas port rendering, which would flag every goodbye as a fake dead end
-    const outFn = NODE_TYPES[n.type]?.outputs;
-    const expected = outFn && outFn(n.config || {}) === 0 ? 0 : outputCount(n);
-    const wiredPorts = new Set(edges.filter((e) => e.from === n.id).map((e) => e.fromPort));
-    for (let i = 0; i < expected; i++) {
-      if (!wiredPorts.has(i)) {
-        const label = portLabel(n, i);
-        issues.push({ severity: "error", nodeId: n.id, message: `"${typeInfo(n).label}" — ${label ? `the "${label}" branch` : `output ${i + 1}`} isn't connected to anything. A customer who lands there gets no reply.` });
-      }
-    }
-    // WhatsApp only turns a menu into tappable buttons when it has <=3 options
-    // each <=20 chars — longer text silently falls back to a numbered list.
-    if (n.type === "clickable_menu") {
-      const opts = n.config?.options || [];
-      if (opts.length > 3) issues.push({ severity: "warn", nodeId: n.id, message: `"Clickable Menu" has more than 3 options — WhatsApp reply buttons support up to 3, so this menu will fall back to a numbered list.` });
-      if (opts.some((o) => String(o).length > 20)) issues.push({ severity: "warn", nodeId: n.id, message: `"Clickable Menu" has an option over 20 characters — shorten it to keep the WhatsApp button tappable.` });
-    }
-  }
-
-  const score = Math.max(0, 100
-    - issues.filter((i) => i.severity === "error").length * 12
-    - issues.filter((i) => i.severity === "warn").length * 6
-    - issues.filter((i) => i.severity === "info").length * 2);
-  return { score, issues };
-}
-const bez = (a, b) => {
-  const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
-  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-};
-const uid = () => Math.random().toString(36).slice(2, 9);
-
-// true below 860px — palette becomes a drawer, inspector a bottom sheet
-function useIsMobile() {
-  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 860px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 860px)");
-    const onChange = (e) => setMobile(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return mobile;
-}
-const nodeSummary = (n) => {
-  const c = n.config || {};
-  if (menuLikeTypes.has(n.type)) return `${c.prompt || "Choose"} · ${(c.options || []).join(", ")}`;
-  if (n.type === "faq") return `${(c.pairs || []).length} keyword repl${(c.pairs || []).length === 1 ? "y" : "ies"}: ${(c.pairs || []).map((p) => p.k).join(", ")}`;
-  if (n.type === "collect") return `${c.question} · saves {${c.field}}`;
-  if (n.type === "product_card") return `${c.name} · ${c.price}`;
-  if (n.type === "catalog") return `${c.title} · ${(c.items || []).length} items`;
-  if (n.type === "product_search") return `${c.question} · ${(c.items || []).length} searchable items`;
-  if (n.type === "business_hours") return `${c.startTime || `${String(c.startHour ?? 9).padStart(2, "0")}:00`}-${c.endTime || `${String(c.endHour ?? 18).padStart(2, "0")}:00`}`;
-  if (n.type === "condition") return `{${c.field}} ${c.operator || "equals"} ${c.value}`;
-  if (n.type === "http_request") return `${c.method || "GET"} ${c.url || ""} → {${c.saveAs || "apiResult"}}`;
-  if (n.type === "payment_gateway") return `${c.currency || "INR"} ${c.amount || "?"} · ${c.description || "payment"} → paid / failed`;
-  if (n.type === "ai_reply") return `AI chat · ${c.provider || "anthropic"} · ${c.model || "default model"}${c.apiKey ? "" : " · ⚠ no key yet"}`;
-  if (n.type === "custom") return `${customSteps(n).length} step${customSteps(n).length === 1 ? "" : "s"}`;
-  return c.message || c.question || c.caption || c.url || c.note || NODE_TYPES[n.type]?.desc || "";
-};
-
-/* ---------- app shell: builder is open to guests; auth appears as a
-   modal only when saving, making blocks, exporting code or activating ---------- */
-/* ---------- inbox display helpers ---------- */
-const CHANNEL_ICON = { twilio: "📞", meta: "🟢", green: "💚", whapi: "📲", whinta: "🟩", widget: "🌐", simulator: "🧪" };
-const convoLabel = (key) => {
-  const from = key.split("|").slice(1).join("|");
-  if (from.startsWith("web:")) return "Web visitor " + from.slice(4, 10);
-  return from.replace(/^whatsapp:/, "").replace(/@c\.us$/, "");
-};
-const fmtTs = (ts) => {
-  const d = new Date(ts);
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date().toDateString()
-    ? time
-    : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + time;
-};
+import { NODE_W, MODEL_OPTIONS, CHAT_MODEL_DEFAULTS, TIME_ZONE_OPTIONS, ModelSelect, NODE_TYPES, PREMIUM_BLOCK_TYPES, isPremiumBlock, BLOCK_CATEGORIES, shopifyActionTypes, menuLikeTypes, branchLabels, STEP_KINDS, stepDefaults, stepSummary, customSteps, lastChoice } from "./app/config.jsx";
+import { shade, typeInfo, listRows, nodeH, outPortPos, inPortPos, outputCount, portLabel, runFlowDoctor, bez, uid, nodeSummary, CHANNEL_ICON, convoLabel, fmtTs } from "./app/flowUtils.js";
+import useIsMobile from "./app/useIsMobile.js";
+import { mono, styles } from "./app/styles.js";
+import StepsEditor from "./components/StepsEditor.jsx";
+import Tour from "./components/Tour.jsx";
+import { HeadersEditor, exportDataCsv, DataTable } from "./components/DataTable.jsx";
+import { Field, GenericConfig } from "./components/NodeConfig.jsx";
+import { Toggle, Trunc, ArrayEditor } from "./components/SmallControls.jsx";
 
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = checking session
@@ -701,7 +74,7 @@ function Builder({ user, onAuthed, onLogout }) {
     let active = true;
     const refresh = () => api.aiUsage().then((usage) => {
       // Keep the plan identifier even when token budgeting is not applicable,
-      // so Free users can see explicit zero balances in Activate & Test.
+      // so Free users can see explicit zero balances in Connect to WhatsApp and test.
       if (active) setAiUsage(usage || null);
     }).catch(() => {});
     refresh();
@@ -715,6 +88,8 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","analytics","heatmap","broadcasts","data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -1481,7 +856,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setMicRecording(false);
       return;
     }
-    if (!voiceInputEnabled) { flash("Turn on Voice Input in Activate & Test first.", true); return; }
+    if (!voiceInputEnabled) { flash("Turn on Voice Input in Connect to WhatsApp and test first.", true); return; }
     const flowId = await ensureSaved();
     if (!flowId) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -1581,6 +956,15 @@ function Builder({ user, onAuthed, onLogout }) {
   };
 
   const S = styles;
+  const navigateWorkspace = (page) => { setWorkspacePage(page); window.history.replaceState({}, "", page === "overview" ? "/app" : "/app#" + page); };
+  const openBuilderPage = () => { navigateWorkspace("builder"); setTab(0); };
+  const addIntegrationBlock = (type) => {
+    openBuilderPage();
+    window.setTimeout(() => {
+      if (addNode(type)) flash(`${NODE_TYPES[type]?.label || "Integration"} block added to your canvas`);
+    }, 0);
+  };
+  const openToolPage = (fn, returnPage = "analytics") => { setWorkspaceReturnPage(returnPage); navigateWorkspace("builder"); window.setTimeout(() => fn(), 0); };
   const providerReady =
     provider === "meta"
       ? metaCreds.accessToken && metaCreds.phoneNumberId
@@ -1593,6 +977,30 @@ function Builder({ user, onAuthed, onLogout }) {
         : creds.sid && creds.token && creds.number;
 
   return (
+    <WorkspaceShell
+      page={workspacePage}
+      setPage={setWorkspacePage}
+      user={user}
+      botName={botName}
+      botId={botId}
+      savedFlows={savedFlows}
+      onOpenBuilder={openBuilderPage}
+      onAddIntegrationBlock={addIntegrationBlock}
+      onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
+      hasPremiumAccess={hasPremiumAccess}
+      flash={flash}
+      copyText={copyText}
+      onLoadBot={(id) => { openBuilderPage(); window.setTimeout(() => loadFlow(id), 0); }}
+      onOpenInbox={() => openToolPage(openInbox, "inbox")}
+      onOpenBroadcast={() => openToolPage(openBroadcast, "broadcasts")}
+      onOpenData={() => openToolPage(openData, "data")}
+      onRunTimeMachine={() => openToolPage(runTimeMachine, "time-machine")}
+      onToggleHeatmap={() => openToolPage(toggleFunnel, "heatmap")}
+      onOpenAI={() => { openBuilderPage(); setAiPanel(true); }}
+      onOpenShare={() => openToolPage(openShare)}
+      onOpenBilling={() => { window.location.href = "/billing"; }}
+      onLogout={handleLogout}
+    >
     <div style={S.app}>
       <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
@@ -1626,7 +1034,6 @@ function Builder({ user, onAuthed, onLogout }) {
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => { window.location.href = "/billing"; }} title="Upgrade your FlowBot plan">💳 Plans & Billing</button>
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             ✨ AI Builder
           </button>
@@ -1634,37 +1041,11 @@ function Builder({ user, onAuthed, onLogout }) {
             title="Website widget, public share link & analytics">
             📣 Share
           </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openInbox}
-            title="Live conversations — read along and take over from the bot">
-            📥 Inbox
-          </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openBroadcast}
-            title="Send one message to everyone who has chatted with your bot on WhatsApp">
-            📢 Broadcast
-          </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openData}
-            title="Every variable your bot collected, per phone number — shareable with login">
-            🗂️ Data
-          </button>
-          {tab === 0 && (
-            <button onClick={toggleFunnel}
-              title="Overlay: how many conversations reached each block (last 30 days)"
-              style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5, ...(funnel ? { background: "#dcfce7", borderColor: "#059669", color: "#065f46" } : {}) }}>
-              📊 Heatmap{funnel ? ` · ${funnel.totalSessions} convos` : ""}
-            </button>
-          )}
           {tab === 0 && (
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
               🩺 Flow Doctor
-            </button>
-          )}
-          {tab === 0 && (
-            <button onClick={runTimeMachine}
-              title="Replay your bot's real past conversations through this draft — see who'd get a different experience BEFORE you save. Dry-run: nothing is sent, no API/email fires."
-              style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🕰 Time Machine
             </button>
           )}
           {tab === 0 && (
@@ -1675,24 +1056,10 @@ function Builder({ user, onAuthed, onLogout }) {
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Activate & test"]).map((t, i) => (
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((t, i) => (
               <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
             ))}
           </div>
-          <a
-            href="/docs"
-            title="Read FlowBot documentation"
-            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
-            📚 Docs
-          </a>
-          <a
-            href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Get help in the FlowBot WhatsApp community"
-            style={{ ...S.ghostBtn, padding: "8px 13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}>
-            💬 Help
-          </a>
           {!isMobile && (
             <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour}>❓</button>
           )}
@@ -1721,7 +1088,7 @@ function Builder({ user, onAuthed, onLogout }) {
       )}
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
-      {accountSettingsOpen && <AccountSettings onClose={() => setAccountSettingsOpen(false)} onDeleted={() => { setAccountSettingsOpen(false); setToken(null); onAuthed(null); }} />}
+      
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
@@ -1851,15 +1218,15 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ LIVE INBOX: real conversations + human takeover ============ */}
       {inboxOpen && (
-        <div style={S.overlay} onClick={() => setInboxOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, width: "min(880px, 96vw)", height: "min(640px, 90vh)", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setInboxOpen(false); navigateWorkspace("inbox"); }}>
+          <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
                 📥 Inbox — {botName}
                 <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8", marginLeft: 10 }}>auto-refreshes</span>
               </div>
-              <button style={S.miniBtn} onClick={() => setInboxOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setInboxOpen(false); navigateWorkspace(workspaceReturnPage); }}>✕ close</button>
             </div>
             <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
               {/* conversation list */}
@@ -1954,8 +1321,8 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ TIME MACHINE: draft vs real past conversations ============ */}
       {tmOpen && (
-        <div style={S.overlay} onClick={() => setTmOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, width: "min(620px, 94vw)", maxHeight: "86vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setTmOpen(false); navigateWorkspace(workspaceReturnPage); }}>
+          <div style={{ background: "#fff", borderRadius: 0, width: "100%", height: "100vh", maxHeight: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: 22 }}>🕰</div>
@@ -1965,7 +1332,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   Your current canvas, tested against the bot's real past conversations — before you save.
                 </div>
               </div>
-              <button style={S.miniBtn} onClick={() => setTmOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setTmOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
               {tmBusy ? (
@@ -2170,12 +1537,12 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ BROADCAST: one message to every past WhatsApp contact ============ */}
       {bcOpen && (
-        <div style={S.overlay} onClick={() => setBcOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 20, width: "min(580px, 94vw)", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setBcOpen(false); navigateWorkspace(workspaceReturnPage); }}>
+          <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>📢 Broadcast — {botName}</div>
-              <button style={S.miniBtn} onClick={() => setBcOpen(false)}>✕ close</button>
+              <button style={S.miniBtn} onClick={() => { setBcOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
             </div>
             {!bcInfo ? (
               <div style={{ padding: 30, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading…</div>
@@ -2237,8 +1604,8 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ DATA TABLE: collected variables per phone number ============ */}
       {dataOpen && (
-        <div style={S.overlay} onClick={() => setDataOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 20, width: "min(1000px, 96vw)", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 80px rgba(15,23,42,.3)" }}
+        <div style={{ ...S.overlay, padding: 0, alignItems: "stretch", justifyContent: "stretch" }} onClick={() => { setDataOpen(false); navigateWorkspace(workspaceReturnPage); }}>
+          <div style={{ background: "#fff", borderRadius: 0, padding: 28, width: "100%", height: "100vh", maxHeight: "100vh", overflowY: "auto", boxShadow: "none" }}
             onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4, gap: 10 }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -2253,7 +1620,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   onClick={() => exportDataCsv(dataInfo.columns || [], dataInfo.rows || [], dataMode === "shared" ? dataInfo?.botName : botName)}>
                   ⬇ Export CSV
                 </button>
-                <button style={S.miniBtn} onClick={() => setDataOpen(false)}>✕ close</button>
+                <button style={S.miniBtn} onClick={() => { setDataOpen(false); setWorkspacePage("analytics"); }}>✕ close</button>
               </div>
             </div>
 
@@ -2304,6 +1671,7 @@ function Builder({ user, onAuthed, onLogout }) {
         <AuthPage modal onAuth={handleAuthed}
           onClose={() => { setAuthOpen(false); pendingAuth.current = null; }} />
       )}
+      {accountSettingsOpen && <AccountSettings onClose={() => setAccountSettingsOpen(false)} onDeleted={() => { setAccountSettingsOpen(false); setToken(null); onAuthed(null); }} />}
 
       {/* ============ BLOCK LAB: design your own feature block ============ */}
       {blockLab && (
@@ -3234,10 +2602,11 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {/* ============ TAB 3: ACTIVATE ============ */}
       {tab === 2 && (
-        <div style={S.activateWrap}>
+        <div className="fb-connect-page" style={S.activateWrap}>
+          <style>{`.fb-connect-page{display:grid!important;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start!important;justify-content:stretch!important;gap:22px!important;padding:24px 26px!important;background:#f5f7fb;min-height:calc(100vh - 110px)} .fb-connect-page>.fb-connect-config,.fb-connect-page>.fb-connect-token,.fb-connect-page>.fb-connect-voice,.fb-connect-page>.fb-connect-providers{grid-column:1;min-width:0;width:100%!important;max-width:none!important} .fb-connect-page>.fb-connect-phone{grid-column:2;grid-row:1 / span 4;position:sticky;top:27px;align-self:start;justify-self:center;transform:translateY(-35px);width:min(85%,332px)!important;height:min(586px,calc(85dvh - 89px))!important;min-height:425px!important} .fb-connect-page .fb-connect-token,.fb-connect-page .fb-connect-voice,.fb-connect-page .fb-connect-providers,.fb-connect-page .fb-connect-config{border:1px solid #e4e9f2!important;border-radius:18px!important;padding:20px!important;background:#fff!important;box-shadow:0 8px 28px rgba(25,39,70,.05)!important} .fb-connect-page .fb-connect-token{background:linear-gradient(145deg,#fff,#fbfcff)!important} .fb-connect-page .fb-connect-heading{font-size:16px!important;letter-spacing:-.35px;color:#17243a!important;font-weight:800!important} .fb-connect-page .fb-connect-metric{border:1px solid #e8edf5!important;border-radius:12px!important;background:#f8faff!important;padding:12px!important} .fb-connect-page .fb-connect-tabs button{min-height:39px!important;border-radius:10px!important;font-weight:700!important} .fb-connect-page .fb-connect-tabs button:hover{border-color:#b7c8e4!important} .fb-connect-page .fb-connect-token-chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 16px} .fb-connect-page .fb-connect-chart-group{padding:13px;border:1px solid #e8edf5;border-radius:13px;background:#fbfcff} .fb-connect-page .fb-connect-chart-title{font-size:11px;font-weight:800;color:#64748b;margin-bottom:10px;letter-spacing:.04em;text-transform:uppercase} .fb-connect-page .fb-connect-bar-row{display:grid;grid-template-columns:75px minmax(0,1fr) 54px;align-items:center;gap:8px;margin:9px 0;font-size:10px;color:#64748b} .fb-connect-page .fb-connect-bar-track{height:7px;background:#e9eef6;border-radius:99px;overflow:hidden} .fb-connect-page .fb-connect-bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#4779d8,#7c9be7)} .fb-connect-page .fb-connect-bar-value{text-align:right;font-variant-numeric:tabular-nums;color:#34445e;font-weight:750} .fb-connect-page .fb-connect-phone{border:1px solid #d8e1ef!important;border-radius:26px!important;outline:5px solid rgba(255,255,255,.88);box-shadow:0 30px 80px rgba(23,42,76,.2),0 8px 22px rgba(23,42,76,.09),0 0 0 1px rgba(148,163,184,.12)!important} @media(max-width:900px){.fb-connect-page{grid-template-columns:minmax(0,1fr)!important;padding:16px!important}.fb-connect-page>.fb-connect-phone{grid-column:1;grid-row:auto;position:relative;top:auto;justify-self:center;width:min(85%,332px)!important;height:510px!important}.fb-connect-page>.fb-connect-token,.fb-connect-page>.fb-connect-voice,.fb-connect-page>.fb-connect-providers,.fb-connect-page>.fb-connect-config{grid-column:1}} @media(max-width:520px){.fb-connect-page .fb-connect-token-chart{grid-template-columns:1fr}.fb-connect-page{gap:14px!important;padding:12px!important}}`}</style>
           {aiUsage && (aiUsage.applicable || aiUsage.planId === "free") && (
-            <div style={{ ...S.credCard, marginBottom: 12 }}>
-              <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>✨ AI token usage</div>
+            <div className="fb-connect-token" style={{ ...S.credCard, marginBottom: 12 }}>
+              <div className="fb-connect-heading" style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>AI token usage <span style={{fontSize:10,fontWeight:600,color:"#8290a5",marginLeft:6}}>Live usage</span></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
                 {[
                   ["Daily input used", aiUsage.daily.input],
@@ -3255,9 +2624,25 @@ function Builder({ user, onAuthed, onLogout }) {
                   </div>
                 ))}
               </div>
+              {(() => {
+                const groups = [
+                  { title: "Daily tokens", values: [["Input", aiUsage.daily.input], ["Output", aiUsage.daily.output], ["Cached input", aiUsage.daily.cachedInput]] },
+                  { title: "Monthly tokens", values: [["Input", aiUsage.monthly.input], ["Output", aiUsage.monthly.output], ["Cached input", aiUsage.monthly.cachedInput]] },
+                ];
+                return <div className="fb-connect-token-chart">{groups.map((group) => {
+                  const max = Math.max(1, ...group.values.map(([, value]) => Number(value || 0)));
+                  return <div className="fb-connect-chart-group" key={group.title}>
+                    <div className="fb-connect-chart-title">{group.title}</div>
+                    {group.values.map(([label, value]) => <div className="fb-connect-bar-row" key={label}>
+                      <span>{label}</span><div className="fb-connect-bar-track"><div className="fb-connect-bar-fill" style={{width: (Math.max(2, Number(value || 0) / max * 100)) + "%"}} /></div>
+                      <span className="fb-connect-bar-value">{Number(value || 0).toLocaleString("en-IN")}</span>
+                    </div>)}
+                  </div>;
+                })}</div>;
+              })()}
             </div>
           )}
-          <div style={{ ...S.credCard, marginBottom: 12 }}>
+          <div className="fb-connect-voice" style={{ ...S.credCard, marginBottom: 12 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 800, color: "#0f172a" }}>
               <input type="checkbox" checked={voiceInputEnabled} onChange={(e) => { setVoiceInputEnabled(e.target.checked); setDirty(true); }} />
               🎙️ Activate &amp; Test Voice Input
@@ -3266,9 +2651,9 @@ function Builder({ user, onAuthed, onLogout }) {
               When enabled, WhatsApp voice notes (up to 30 seconds) are transcribed with Sarvam Saaras and interpreted against this bot’s existing blocks, options and variables. No API key is needed from you.
             </div>
           </div>
-          <div style={S.credCard}>
-            <div style={S.paneTitle}>Connect a provider</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+          <div className="fb-connect-providers" style={S.credCard}>
+            <div className="fb-connect-heading" style={S.paneTitle}>Connect a provider</div>
+            <div className="fb-connect-tabs" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
               {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
                 <button key={p} onClick={() => setProvider(p)}
                   style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
@@ -3462,7 +2847,7 @@ function Builder({ user, onAuthed, onLogout }) {
           </div>
 
           {/* phone simulator */}
-          <div style={S.phone}>
+          <div className="fb-connect-phone" style={S.phone}>
             <div style={S.phoneHeader}>
               <div style={S.avatar}>🤖</div>
               <div>
@@ -3522,7 +2907,7 @@ function Builder({ user, onAuthed, onLogout }) {
             <div style={S.phoneInput}>
               <button
                 type="button"
-                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Activate & Test"}
+                title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Connect to WhatsApp and test"}
                 aria-label={micRecording ? "Stop voice recording" : "Record voice message"}
                 disabled={!botId || micBusy}
                 onClick={toggleSimulatorMic}
@@ -3548,409 +2933,17 @@ function Builder({ user, onAuthed, onLogout }) {
                 ? voiceUsage.planId === "free"
                   ? `Free lifetime voice conversations: ${voiceUsage.used}/${voiceUsage.limit}`
                   : `Voice inputs today: ${voiceUsage.used}/${voiceUsage.limit}`
-                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Activate & Test to use the mic"}
+                : voiceInputEnabled ? "Tap 🎙️ to test WhatsApp-style voice input" : "Enable Voice Input in Connect to WhatsApp and test to use the mic"}
             </div>
           </div>
         </div>
       )}
     </div>
+    </WorkspaceShell>
   );
 }
 
 /* ---------- Block Lab: step editor (shared by lab modal + inspector) ---------- */
-function StepsEditor({ steps, onChange }) {
-  const S = styles;
-  const patch = (i, p) => onChange(steps.map((s, j) => (j === i ? { ...s, ...p } : s)));
-  const move = (i, d) => {
-    const j = i + d;
-    if (j < 0 || j >= steps.length) return;
-    const next = [...steps];
-    [next[i], next[j]] = [next[j], next[i]];
-    onChange(next);
-  };
-  const hasChoice = steps.some((s) => s.kind === "choice");
-  return (
-    <div>
-      {steps.map((s, i) => (
-        <div key={i} style={{ marginBottom: 8, padding: 8, background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: "#0f766e", flex: 1 }}>
-              {i + 1}. {STEP_KINDS[s.kind]?.icon} {STEP_KINDS[s.kind]?.label}
-            </span>
-            <button style={S.miniBtn} title="Move up" onClick={() => move(i, -1)}>↑</button>
-            <button style={S.miniBtn} title="Move down" onClick={() => move(i, 1)}>↓</button>
-            <button style={{ ...S.miniBtn, color: "#ef4444" }} title="Remove step" onClick={() => onChange(steps.filter((_, j) => j !== i))}>✕</button>
-          </div>
-          {s.kind === "say" && (
-            <textarea style={S.textarea} rows={2} value={s.message} placeholder="Message to send — {vars} allowed"
-              onChange={(e) => patch(i, { message: e.target.value })} />
-          )}
-          {s.kind === "ask" && (<>
-            <textarea style={{ ...S.textarea, marginBottom: 6 }} rows={2} value={s.question} placeholder="Question to ask"
-              onChange={(e) => patch(i, { question: e.target.value })} />
-            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <input style={{ ...S.input, flex: 1 }} value={s.field} placeholder="save as variable"
-                onChange={(e) => patch(i, { field: e.target.value.replace(/\W/g, "") })} />
-              <select style={{ ...S.input, width: 110 }} value={s.validate || "text"}
-                onChange={(e) => patch(i, { validate: e.target.value })}>
-                <option value="text">any text</option>
-                <option value="number">number</option>
-                <option value="email">email</option>
-                <option value="phone">phone</option>
-              </select>
-            </div>
-            <input style={S.input} value={s.ack || ""} placeholder={"reply after saving (optional) — e.g. Got it, {" + (s.field || "value") + "}!"}
-              onChange={(e) => patch(i, { ack: e.target.value })} />
-          </>)}
-          {s.kind === "set" && (
-            <div style={{ display: "flex", gap: 6 }}>
-              <input style={{ ...S.input, flex: 1 }} value={s.field} placeholder="variable"
-                onChange={(e) => patch(i, { field: e.target.value.replace(/\W/g, "") })} />
-              <input style={{ ...S.input, flex: 1 }} value={s.value} placeholder="value"
-                onChange={(e) => patch(i, { value: e.target.value })} />
-            </div>
-          )}
-          {s.kind === "api" && (<>
-            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <select style={{ ...S.input, width: 92 }} value={s.method || "GET"}
-                onChange={(e) => patch(i, { method: e.target.value })}>
-                {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-              <input style={{ ...S.input, flex: 1 }} value={s.url || ""} placeholder="https://api.example.com/{var}"
-                onChange={(e) => patch(i, { url: e.target.value })} />
-            </div>
-            <HeadersEditor value={Array.isArray(s.headers) ? s.headers : []}
-              onChange={(headers) => patch(i, { headers })} />
-            {(s.method || "GET") !== "GET" && (
-              <textarea style={{ ...S.textarea, marginTop: 6 }} rows={2} value={s.body || ""}
-                placeholder={'Body (JSON, {vars} ok) — {"name": "{name}"}'}
-                onChange={(e) => patch(i, { body: e.target.value })} />
-            )}
-            <div style={{ display: "flex", gap: 6, marginTop: 6, marginBottom: 6 }}>
-              <input style={{ ...S.input, flex: 1 }} value={s.field || ""} placeholder="save response as variable"
-                onChange={(e) => patch(i, { field: e.target.value.replace(/\W/g, "") })} />
-              <input style={{ ...S.input, flex: 1 }} value={s.jsonPath || ""} placeholder="JSON path (optional)"
-                onChange={(e) => patch(i, { jsonPath: e.target.value })} />
-            </div>
-            <input style={S.input} value={s.errorMessage || ""} placeholder="message if the request fails"
-              onChange={(e) => patch(i, { errorMessage: e.target.value })} />
-          </>)}
-          {s.kind === "ai" && (<>
-            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <select style={{ ...S.input, width: 150 }} value={s.provider || "anthropic"}
-                onChange={(e) => {
-                  const provider = e.target.value;
-                  patch(i, { provider, model: CHAT_MODEL_DEFAULTS[provider] || "" });
-                }}>
-                <option value="anthropic">Anthropic (Claude)</option>
-                <option value="openai">OpenAI / compatible</option>
-                <option value="gemini">Google Gemini</option>
-              </select>
-              <ModelSelect style={{ ...S.input, flex: 1 }} provider={s.provider || "anthropic"}
-                value={s.model || ""} onChange={(model) => patch(i, { model })} />
-            </div>
-            <input style={{ ...S.input, marginBottom: 6 }} type="password" form="flowbot-credential-fields" value={s.apiKey || ""}
-              placeholder="your provider API key (used server-side only)"
-              onChange={(e) => patch(i, { apiKey: e.target.value.trim() })} />
-            {(s.provider || "anthropic") === "openai" && (
-              <input style={{ ...S.input, marginBottom: 6 }} value={s.baseUrl || ""}
-                placeholder="base URL (optional — OpenAI-compatible provider…)"
-                onChange={(e) => patch(i, { baseUrl: e.target.value.trim() })} />
-            )}
-            <textarea style={{ ...S.textarea, marginBottom: 6 }} rows={3} value={s.context || ""}
-              placeholder="Business context — the AI's instructions"
-              onChange={(e) => patch(i, { context: e.target.value })} />
-            <input style={{ ...S.input, marginBottom: 6 }} value={s.greeting || ""}
-              placeholder="greeting when AI chat starts"
-              onChange={(e) => patch(i, { greeting: e.target.value })} />
-            <input style={S.input} value={s.errorMessage || ""} placeholder="message if the AI can't reply"
-              onChange={(e) => patch(i, { errorMessage: e.target.value })} />
-            <div style={{ fontSize: 10.5, color: "#94a3b8", marginTop: 4 }}>
-              Customer chats with the AI until they type 0 — then the next step runs.
-            </div>
-          </>)}
-          {s.kind === "choice" && (<>
-            <input style={{ ...S.input, marginBottom: 6 }} value={s.prompt} placeholder="Prompt"
-              onChange={(e) => patch(i, { prompt: e.target.value })} />
-            {(s.options || []).map((o, oi) => (
-              <div key={oi} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-                <input style={{ ...S.input, flex: 1 }} value={o}
-                  onChange={(e) => patch(i, { options: s.options.map((x, xj) => (xj === oi ? e.target.value : x)) })} />
-                {s.options.length > 1 && (
-                  <button style={S.miniBtn} onClick={() => patch(i, { options: s.options.filter((_, xj) => xj !== oi) })}>✕</button>
-                )}
-              </div>
-            ))}
-            {(s.options || []).length < 8 && (
-              <button style={S.addBtn} onClick={() => patch(i, { options: [...(s.options || []), "New option"] })}>+ Add option</button>
-            )}
-            <div style={{ fontSize: 10.5, color: "#94a3b8", marginTop: 4 }}>Each option becomes an output dot on the block.</div>
-          </>)}
-        </div>
-      ))}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {Object.entries(STEP_KINDS).map(([kind, meta]) => (
-          <button key={kind} style={{ ...styles.miniBtn, opacity: kind === "choice" && hasChoice ? 0.4 : 1 }}
-            disabled={kind === "choice" && hasChoice}
-            onClick={() => onChange([...steps.filter((s) => s.kind !== "choice"), stepDefaults[kind](), ...steps.filter((s) => s.kind === "choice")])}>
-            + {meta.icon} {meta.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- guided tour for first-time visitors ---------- */
-const TOUR_STEPS = [
-  { target: null, title: "👋 Welcome to FlowBot!", body: "Build a real WhatsApp bot by drawing a flowchart — no code needed. This 60-second tour shows you everything." },
-  { target: "palette", title: "🧱 Feature blocks", body: "40 ready-made blocks — menus, FAQs, bookings, payments, API calls, even AI chat. Click any block to drop it on the canvas. You can also invent your own in the Block Lab." },
-  { target: "canvas", title: "🎨 The canvas — your bot", body: "This flowchart IS your bot. Drag blocks by their colored header. To connect two blocks, drag from a block's right dot onto the next block. Click a wire to delete it." },
-  { target: "inspector", title: "⚙️ Block settings", body: "Click any block on the canvas and edit its texts, options and behavior here. Use {variables} like {name} to personalize messages." },
-  { target: "ai-builder", title: "✨ Or just describe it — AI Builder", body: "Type what you want — \"a bot for my restaurant with menu and table booking\" — in any language, and the whole flowchart appears on your canvas. Uses your own AI key." },
-  { target: "save", title: "💾 Save your bot", body: "Saving needs a free account and keeps your bot on the server — ready for the simulator and for going live." },
-  { target: "tabs", title: "🚀 Code, test & go live", body: "Tab 2 shows your bot's complete source code (download as ZIP — it's yours). Tab 3 has a WhatsApp-style simulator and one-click activation on Meta, Twilio, Green API or Whapi." },
-  { target: null, title: "🎉 You're ready!", body: "Pro tip: pick a ready-made bot from \"Start from template…\" and customize it. Reopen this tour anytime with the ❓ button in the header." },
-];
-
-function Tour({ step, setStep, onClose }) {
-  const s = TOUR_STEPS[step];
-  const [rect, setRect] = useState(null);
-  useEffect(() => {
-    const measure = () => {
-      if (!s.target) return setRect(null);
-      const el = document.querySelector(`[data-tour="${s.target}"]`);
-      if (!el) return setRect(null);
-      const r = el.getBoundingClientRect();
-      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [step, s.target]);
-
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const W = 320, H = 240;
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  let cardStyle;
-  if (!rect) {
-    cardStyle = { top: "50%", left: "50%", transform: "translate(-50%,-50%)" };
-  } else if (rect.left + rect.width + W + 28 < vw) {
-    cardStyle = { top: clamp(rect.top, 12, vh - H), left: rect.left + rect.width + 14 };
-  } else if (rect.left - W - 28 > 0) {
-    cardStyle = { top: clamp(rect.top, 12, vh - H), left: rect.left - W - 14 };
-  } else {
-    const below = rect.top + rect.height + 14;
-    cardStyle = { top: below + H < vh ? below : Math.max(12, rect.top - H - 14), left: clamp(rect.left, 12, vw - W - 12) };
-  }
-
-  return (
-    <>
-      {rect ? (
-        <div style={{
-          position: "fixed", zIndex: 94, pointerEvents: "none",
-          top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12,
-          border: "2.5px solid #25D366", borderRadius: 12,
-          boxShadow: "0 0 0 9999px rgba(15,23,42,.55)",
-        }} />
-      ) : (
-        <div style={{ position: "fixed", inset: 0, zIndex: 94, background: "rgba(15,23,42,.55)" }} onClick={onClose} />
-      )}
-      <div style={{
-        position: "fixed", zIndex: 95, width: W, background: "#ffffff", borderRadius: 14,
-        padding: 16, boxShadow: "0 20px 50px rgba(15,23,42,.35)", border: "1px solid #e2e8f0", ...cardStyle,
-      }}>
-        <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 6 }}>{s.title}</div>
-        <div style={{ fontSize: 12.5, color: "#475569", lineHeight: 1.6, marginBottom: 12 }}>{s.body}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <div style={{ display: "flex", gap: 4, marginRight: "auto" }}>
-            {TOUR_STEPS.map((_, i) => (
-              <div key={i} style={{ width: 7, height: 7, borderRadius: "50%", background: i === step ? "#25D366" : "#dbe3ee" }} />
-            ))}
-          </div>
-          <button style={styles.miniBtn} onClick={onClose}>Skip</button>
-          {step > 0 && <button style={styles.miniBtn} onClick={() => setStep(step - 1)}>← Back</button>}
-          <button style={{ ...styles.primaryBtn, padding: "6px 14px", fontSize: 12 }}
-            onClick={() => (step + 1 < TOUR_STEPS.length ? setStep(step + 1) : onClose())}>
-            {step + 1 < TOUR_STEPS.length ? "Next →" : "Let's build! 🚀"}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/* ---------- small components ---------- */
-// key/value pairs for the HTTP Request block + api steps ({vars} allowed in values)
-function HeadersEditor({ value, onChange }) {
-  return (
-    <div>
-      {value.map((h, i) => (
-        <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-          <input style={{ ...styles.input, flex: 1 }} placeholder="Header" value={h.key || ""}
-            onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))} />
-          <input style={{ ...styles.input, flex: 1 }} placeholder="Value — {vars} ok" value={h.value || ""}
-            onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
-          <button style={styles.miniBtn} title="Remove header" onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</button>
-        </div>
-      ))}
-      <button style={styles.addBtn} onClick={() => onChange([...value, { key: "", value: "" }])}>+ Add header</button>
-    </div>
-  );
-}
-// Export the data table as a CSV file (Excel-safe: UTF-8 BOM, quoted cells, formula-injection guard).
-function exportDataCsv(columns, rows, name) {
-  const esc = (v) => {
-    let t = v == null ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?\d+(\.\d+)?$/.test(t) && !/^\+?[\d\s()-]+$/.test(t)) t = "'" + t;
-    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-  };
-  const head = ["Name", "Phone", ...columns, "Channel", "Last updated"];
-  const lines = [head, ...rows.map((r) => [
-    r.name ?? "", r.phone ?? "",
-    ...columns.map((c) => r.vars?.[c] ?? ""),
-    r.channel ?? "", r.updatedAt ? new Date(r.updatedAt).toISOString() : "",
-  ])].map((l) => l.map(esc).join(","));
-  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const safe = String(name || "flowbot").replace(/[^\w\-]+/g, "_").slice(0, 60);
-  a.href = url; a.download = `${safe}-data-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-// Read-only table of collected variables: one row per contact, one column per variable.
-function DataTable({ columns, rows }) {
-  if (!rows.length) {
-    return (
-      <div style={{ padding: 28, textAlign: "center", color: "#64748b", fontSize: 13, border: "1px dashed #cbd5e1", borderRadius: 12, marginTop: 10, lineHeight: 1.6 }}>
-        No data yet. The fields you set up in your flow (Collect Info and similar blocks) show up here next to the
-        customer's name and phone number — your <b>simulator</b> tests appear too, with the phone shown as <b>simulator</b>.
-        {columns.length > 0 && (
-          <div style={{ marginTop: 10, fontSize: 12 }}>
-            Your columns: {columns.map((c) => (
-              <span key={c} style={{ display: "inline-block", background: "#e2e8f0", color: "#334155", borderRadius: 999, padding: "1px 9px", margin: "2px 3px", fontWeight: 700 }}>{c}</span>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-  const th = { position: "sticky", top: 0, background: "#f1f5f9", textAlign: "left", padding: "8px 10px", fontSize: 11.5, fontWeight: 800, color: "#334155", borderBottom: "1px solid #e2e8f0", whiteSpace: "nowrap" };
-  const td = { padding: "7px 10px", fontSize: 12.5, color: "#0f172a", borderBottom: "1px solid #f1f5f9", verticalAlign: "top", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-  return (
-    <div style={{ overflow: "auto", maxHeight: "58vh", border: "1px solid #e2e8f0", borderRadius: 10, marginTop: 10 }}>
-      <table style={{ borderCollapse: "collapse", width: "100%" }}>
-        <thead>
-          <tr>
-            <th style={th}>Name</th>
-            <th style={th}>Phone</th>
-            {columns.map((c) => <th key={c} style={th}>{c}</th>)}
-            <th style={th}>Channel</th>
-            <th style={th}>Last updated</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td style={{ ...td, fontWeight: 700 }} title={r.name ?? ""}>
-                {r.name ?? <span style={{ color: "#cbd5e1", fontWeight: 500 }}>—</span>}
-              </td>
-              <td style={{ ...td, fontWeight: 700 }}>
-                {r.phone === "simulator"
-                  ? <span style={{ background: "#ede9fe", color: "#5b21b6", borderRadius: 999, padding: "1px 8px", fontSize: 11.5 }}>simulator</span>
-                  : r.phone ?? <span style={{ color: "#94a3b8", fontWeight: 500 }}>null</span>}
-              </td>
-              {columns.map((c) => (
-                <td key={c} style={td} title={r.vars?.[c] ?? ""}>
-                  {r.vars?.[c] ?? <span style={{ color: "#cbd5e1" }}>—</span>}
-                </td>
-              ))}
-              <td style={{ ...td, color: "#64748b" }}>{r.channel}</td>
-              <td style={{ ...td, color: "#64748b" }}>{fmtTs(r.updatedAt)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Toggle({ on, onChange }) {
-  return (
-    <button onClick={() => onChange(!on)} aria-pressed={on}
-      style={{ width: 46, height: 26, borderRadius: 999, border: "none", cursor: "pointer", background: on ? "#25D366" : "#cbd5e1", position: "relative", transition: "background .15s", flex: "none" }}>
-      <span style={{ position: "absolute", top: 3, left: on ? 23 : 3, width: 20, height: 20, borderRadius: "50%", background: "#fff", transition: "left .15s", boxShadow: "0 1px 3px rgba(0,0,0,.3)" }} />
-    </button>
-  );
-}
-function Trunc({ text }) {
-  return <div style={{ fontSize: 11.5, color: "#475569", lineHeight: 1.4 }}>{text.length > 62 ? text.slice(0, 62) + "…" : text}</div>;
-}
-function Field({ label, children }) {
-  return (
-    <div style={{ marginBottom: 12 }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 5 }}>{label}</div>
-      {children}
-    </div>
-  );
-}
-function GenericConfig({ node, updateConfig }) {
-  const patch = (key, value) => updateConfig(node.id, { [key]: value });
-  return (
-    <>
-      {Object.entries(node.config || {}).map(([key, value]) => (
-        <Field key={key} label={key.replace(/([A-Z])/g, " $1")}>
-          {Array.isArray(value) ? (
-            <ArrayEditor value={value} onChange={(next) => patch(key, next)} />
-          ) : typeof value === "number" ? (
-            <input style={styles.input} type="number" value={value} onChange={(e) => patch(key, Number(e.target.value))} />
-          ) : longField(key, value) ? (
-            <textarea style={styles.textarea} rows={3} value={value}
-              onChange={(e) => patch(key, e.target.value)} />
-          ) : (
-            <input style={styles.input} value={value}
-              onChange={(e) => patch(key, e.target.value)} />
-          )}
-        </Field>
-      ))}
-    </>
-  );
-}
-function longField(key, value) {
-  return /message|question|description|caption|note|policy|ack|notFound|thanks/i.test(key) || String(value || "").length > 54;
-}
-function ArrayEditor({ value, onChange }) {
-  const isObjectList = value.some((item) => item && typeof item === "object" && !Array.isArray(item));
-  const updateItem = (idx, next) => onChange(value.map((item, i) => (i === idx ? next : item)));
-  const removeItem = (idx) => onChange(value.filter((_, i) => i !== idx));
-  const addItem = () => {
-    if (isObjectList) {
-      const template = value[0] || { name: "New item", price: "" };
-      onChange([...value, Object.fromEntries(Object.keys(template).map((k) => [k, k === "name" ? "New item" : ""]))]);
-    } else {
-      onChange([...value, "New option"]);
-    }
-  };
-  return (
-    <div>
-      {value.map((item, idx) => (
-        <div key={idx} style={{ marginBottom: 8, padding: 8, background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
-          {isObjectList ? Object.entries(item).map(([k, v]) => (
-            <input key={k} style={{ ...styles.input, marginBottom: 6 }} placeholder={k} value={v}
-              onChange={(e) => updateItem(idx, { ...item, [k]: e.target.value })} />
-          )) : (
-            <input style={styles.input} value={item} onChange={(e) => updateItem(idx, e.target.value)} />
-          )}
-          {value.length > 1 && <button style={{ ...styles.miniBtn, marginTop: 4 }} onClick={() => removeItem(idx)}>✕ remove</button>}
-        </div>
-      ))}
-      <button style={styles.addBtn} onClick={addItem}>+ Add</button>
-    </div>
-  );
-}
-
-/* ---------- demo flow ---------- */
 function demoNodes() {
   return [
     { id: "n1", type: "welcome", x: 40, y: 120, config: NODE_TYPES.welcome.defaults() },
@@ -3972,77 +2965,3 @@ function demoEdges() {
 }
 
 /* ---------- styles (light + colorful) ---------- */
-const mono = "'JetBrains Mono','SF Mono',Menlo,Consolas,monospace";
-const styles = {
-  app: { height: "100vh", display: "flex", flexDirection: "column", background: "linear-gradient(160deg,#eef2f9 0%,#e8f4ee 100%)", color: "#0f172a", fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", overflow: "hidden" },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "10px 16px", borderBottom: "1px solid rgba(226,232,240,.9)", background: "rgba(255,255,255,.92)", backdropFilter: "blur(10px)", boxShadow: "0 2px 20px rgba(15,23,42,.07)" },
-  logo: { width: 38, height: 38, borderRadius: 11, background: "linear-gradient(135deg,#25D366,#128C7E)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, boxShadow: "0 6px 20px #25d36666, inset 0 1px 0 rgba(255,255,255,.35)" },
-  tab: { padding: "8px 15px", borderRadius: 999, border: "1px solid #dbe3ee", background: "#ffffff", color: "#64748b", fontSize: 12.5, fontWeight: 700, cursor: "pointer" },
-  tabActive: { background: "linear-gradient(135deg,#25D366,#128C7E)", borderColor: "transparent", color: "#ffffff", boxShadow: "0 5px 16px rgba(18,140,126,.4)" },
-  toast: { position: "fixed", top: 70, left: "50%", transform: "translateX(-50%)", zIndex: 99, padding: "8px 18px", borderRadius: 10, border: "1px solid", fontSize: 13, fontWeight: 700, boxShadow: "0 10px 30px rgba(15,23,42,.15)" },
-  overlay: { position: "fixed", inset: 0, zIndex: 90, background: "rgba(15,23,42,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 },
-  labCard: { width: 560, maxWidth: "94vw", maxHeight: "88vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 16, padding: 20, boxShadow: "0 24px 60px rgba(15,23,42,.25)" },
-
-  designWrap: { flex: 1, display: "flex", minHeight: 0 },
-  palette: { width: 230, padding: 14, borderRight: "1px solid #e2e8f0", overflowY: "auto", background: "#ffffff", flexShrink: 0 },
-  paneTitle: { fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f766e", marginBottom: 8 },
-  paletteItem: { display: "flex", gap: 10, alignItems: "flex-start", width: "100%", textAlign: "left", padding: 10, marginBottom: 8, borderRadius: 11, border: "1px solid #e5eaf2", background: "linear-gradient(180deg,#ffffff,#f8fafc)", cursor: "pointer", color: "inherit", fontFamily: "inherit", boxShadow: "0 1px 3px rgba(15,23,42,.04)" },
-  tipBox: { marginTop: 10, padding: 10, fontSize: 11, color: "#64748b", background: "#f0fdf4", border: "1px dashed #86d5ac", borderRadius: 10, lineHeight: 1.5 },
-
-  // canvas pans with touch; nodes set touchAction:none so dragging them doesn't scroll
-  canvas: { flex: 1, position: "relative", overflow: "auto", backgroundImage: "radial-gradient(#c6d3e8 1.2px, transparent 1.2px)", backgroundSize: "22px 22px", backgroundColor: "#f1f5fb", touchAction: "pan-x pan-y", WebkitOverflowScrolling: "touch" },
-  svg: { position: "absolute", top: 0, left: 0, pointerEvents: "none" },
-
-  node: { position: "absolute", width: NODE_W, background: "#ffffff", border: "1.5px solid #e2e8f0", borderRadius: 13, boxShadow: "0 4px 16px rgba(15,23,42,.07)", userSelect: "none", touchAction: "none" },
-  nodeHeader: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", fontSize: 12, fontWeight: 800, borderRadius: "10px 10px 0 0", cursor: "grab" },
-  entryBadge: { fontSize: 9, fontWeight: 800, background: "#25D366", color: "#ffffff", padding: "1px 6px", borderRadius: 6 },
-  nodeBody: { padding: "8px 10px" },
-  menuRow: { fontSize: 11, color: "#334155", background: "#f1f5f9", borderRadius: 6, padding: "3px 8px", marginTop: 5 },
-  chip: { display: "inline-block", marginTop: 6, fontSize: 10, fontFamily: mono, color: "#7c3aed", background: "#7c3aed14", padding: "2px 8px", borderRadius: 6 },
-  port: { position: "absolute", width: 14, height: 14, borderRadius: "50%", border: "2.5px solid #ffffff", cursor: "crosshair", zIndex: 5 },
-  warnFloat: { position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", background: "#fff7ed", border: "1px solid #f59e0b", color: "#b45309", fontSize: 12, padding: "6px 14px", borderRadius: 8, boxShadow: "0 6px 20px rgba(15,23,42,.12)" },
-
-  inspector: { width: 260, padding: 14, borderLeft: "1px solid #e2e8f0", overflowY: "auto", background: "#ffffff", flexShrink: 0 },
-
-  /* mobile: palette slides in from the left, inspector rises as a bottom sheet */
-  paletteDrawer: { position: "fixed", top: 0, left: 0, bottom: 0, width: "min(320px, 85vw)", zIndex: 70, borderRight: "1px solid #e2e8f0", boxShadow: "12px 0 40px rgba(15,23,42,.2)" },
-  drawerBackdrop: { position: "fixed", inset: 0, zIndex: 65, background: "rgba(15,23,42,.4)" },
-  inspectorSheet: { position: "fixed", left: 0, right: 0, bottom: 0, width: "auto", maxHeight: "58vh", zIndex: 60, borderLeft: "none", borderTop: "1px solid #e2e8f0", borderRadius: "16px 16px 0 0", boxShadow: "0 -12px 40px rgba(15,23,42,.2)" },
-  fab: { position: "fixed", bottom: 16, left: 16, zIndex: 40, padding: "12px 18px", fontSize: 14, fontWeight: 800, borderRadius: 999, border: "none", background: "linear-gradient(135deg,#25D366,#128C7E)", color: "#ffffff", cursor: "pointer", fontFamily: "inherit", boxShadow: "0 8px 24px rgba(18,140,126,.4)" },
-  input: { boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid #d6dee9", background: "#ffffff", color: "#0f172a", fontSize: 12.5, outline: "none", fontFamily: "inherit", width: "100%" },
-  textarea: { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid #d6dee9", background: "#ffffff", color: "#0f172a", fontSize: 12.5, outline: "none", resize: "vertical", fontFamily: "inherit" },
-  miniBtn: { padding: "4px 8px", fontSize: 11, borderRadius: 6, border: "1px solid #dbe3ee", background: "#ffffff", color: "#64748b", cursor: "pointer", fontFamily: "inherit" },
-  addBtn: { width: "100%", padding: "7px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "1px dashed #059669", background: "transparent", color: "#059669", cursor: "pointer", fontFamily: "inherit" },
-  dangerBtn: { width: "100%", marginTop: 8, padding: "8px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "1px solid #fecdd3", background: "#fff1f2", color: "#e11d48", cursor: "pointer", fontFamily: "inherit" },
-  primaryBtn: { padding: "9px 18px", fontSize: 13, fontWeight: 800, borderRadius: 10, border: "none", background: "linear-gradient(135deg,#2ce07a 0%,#25D366 45%,#128C7E 100%)", color: "#ffffff", cursor: "pointer", fontFamily: "inherit", boxShadow: "0 6px 18px rgba(18,140,126,.38), inset 0 1px 0 rgba(255,255,255,.28)" },
-  ghostBtn: { padding: "8px 14px", fontSize: 12.5, fontWeight: 700, borderRadius: 9, border: "1px solid #c8e6d5", background: "#f0fdf4", color: "#0f766e", cursor: "pointer", fontFamily: "inherit" },
-
-  codeWrap: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, padding: 16, gap: 10 },
-  codeBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
-  warnBar: { padding: "8px 12px", borderRadius: 8, background: "#fff7ed", border: "1px solid #f59e0b", color: "#b45309", fontSize: 12 },
-  codeBox: { flex: 1, margin: 0, overflow: "auto", background: "#0f172a", border: "1px solid #1e293b", borderRadius: 12, padding: 16, fontSize: 11.5, lineHeight: 1.55, color: "#86efac", fontFamily: mono, whiteSpace: "pre", boxShadow: "0 10px 30px rgba(15,23,42,.15)" },
-  inlineCode: { fontFamily: mono, fontSize: 11, background: "#e8eef7", padding: "1px 6px", borderRadius: 5, color: "#0f766e" },
-
-  activateWrap: { flex: 1, display: "flex", gap: 18, padding: 18, overflow: "auto", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "center" },
-  credCard: { width: 360, maxWidth: "100%", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 16, padding: 18, boxShadow: "0 14px 40px rgba(15,23,42,.09)" },
-  liveBox: { marginTop: 14, padding: 12, borderRadius: 12, background: "linear-gradient(160deg,#ecfdf5,#f0fdf9)", border: "1px solid #34d399", boxShadow: "0 6px 20px rgba(52,211,153,.15)" },
-  liveBadge: { fontSize: 9.5, fontWeight: 800, letterSpacing: 1, color: "#ffffff", background: "linear-gradient(135deg,#22c55e,#059669)", padding: "2px 8px", borderRadius: 999, boxShadow: "0 0 0 3px rgba(34,197,94,.18)", animation: "none" },
-
-  phone: { width: 340, maxWidth: "100%", height: "min(560px, calc(100dvh - 180px))", minHeight: 380, display: "flex", flexDirection: "column", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 22, overflow: "hidden", boxShadow: "0 20px 50px rgba(15,23,42,.18)" },
-  phoneHeader: { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "linear-gradient(135deg,#128C7E,#25D366)", color: "#ffffff" },
-  avatar: { width: 32, height: 32, borderRadius: "50%", background: "rgba(255,255,255,.25)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 },
-  phoneBody: { flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 7, backgroundColor: "#efeae2", backgroundImage: "radial-gradient(#dcd3c3 1px, transparent 1px)", backgroundSize: "16px 16px" },
-  bubble: { maxWidth: "80%", padding: "8px 11px", borderRadius: 12, fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-wrap" },
-  bubbleBot: { background: "#ffffff", border: "1px solid #e5decf", borderTopLeftRadius: 3 },
-  bubbleMe: { background: "#d9fdd3", color: "#0b3d2c", borderTopRightRadius: 3 },
-  phoneInput: { display: "flex", gap: 8, padding: 10, borderTop: "1px solid #e2e8f0", background: "#f8fafc" },
-
-  /* AI Builder side panel */
-  aiPanel: { position: "fixed", top: 0, right: 0, bottom: 0, width: "min(370px, 100vw)", zIndex: 85, display: "flex", flexDirection: "column", background: "#ffffff", borderLeft: "1px solid #e2e8f0", boxShadow: "-12px 0 40px rgba(15,23,42,.18)" },
-  aiHeader: { display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", background: "linear-gradient(135deg,#7c3aed,#a855f7)", color: "#ffffff" },
-  aiSettings: { padding: "10px 12px", borderBottom: "1px solid #e2e8f0", background: "#faf5ff" },
-  aiBody: { flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 7, background: "#f8fafc" },
-  aiBubbleMe: { background: "linear-gradient(135deg,#7c3aed,#a855f7)", color: "#ffffff", borderTopRightRadius: 3 },
-  aiBubbleBot: { background: "#ffffff", border: "1px solid #e2e8f0", borderTopLeftRadius: 3, color: "#334155" },
-  aiInputRow: { display: "flex", gap: 8, padding: 10, borderTop: "1px solid #e2e8f0", background: "#ffffff" },
-};
