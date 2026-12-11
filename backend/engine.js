@@ -189,7 +189,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, 4000);
+      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? 700 : 4000);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
