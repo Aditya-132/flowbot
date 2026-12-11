@@ -330,6 +330,21 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // Starter and Scale use Sarvam for AI Takeover, AI Shopping Assistant and voice intent.
   // Free and all AI Reply blocks continue to use Groq.
   hooks.premiumAiProvider = (["starter", "scale", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) ? "sarvam" : "groq";
+  // This retrieval hook is consumed exclusively by the dedicated AI Employee node.
+  hooks.getAiEmployeeKnowledge = async (nodeId, question) => {
+    const q = String(question || "").slice(0, 500).trim();
+    if (!q) return [];
+    const { rows } = await store.pool.query(
+      `SELECT content
+         FROM ai_employee_knowledge_chunks
+        WHERE bot_id=$1 AND node_id=$2
+          AND search_vector @@ plainto_tsquery('simple', $3)
+        ORDER BY ts_rank_cd(search_vector, plainto_tsquery('simple', $3)) DESC, chunk_index ASC
+        LIMIT 3`,
+      [flow.id, String(nodeId), q]
+    );
+    return rows.map((row) => row.content);
+  };
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
