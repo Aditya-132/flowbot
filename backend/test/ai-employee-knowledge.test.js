@@ -1,0 +1,39 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  getStructuredAiEmployeeKnowledge,
+  normalizeAiEmployeeSearchTerms,
+} = require("../ai-employee-knowledge");
+
+const nodes = [
+  { id: "employee-1", type: "ai_employee", config: {} },
+  { id: "loc", type: "location", config: { title: "Clinic", address: "2nd Floor, Crownwood Road", mapsUrl: "https://maps.example" } },
+  { id: "catalog", type: "catalog", config: { title: "Treatments", items: [{ name: "Microneedling", price: "R350" }, { name: "Carbon Laser", price: "R500" }] } },
+  { id: "faq", type: "faq", config: { pairs: [{ k: "current offers", a: "Ask us about the current seasonal promotion." }] } },
+];
+
+test("normalizes common misspellings and offer synonyms", () => {
+  assert.deepEqual(normalizeAiEmployeeSearchTerms("tell me your adress"), ["tell", "address"]);
+  assert.ok(normalizeAiEmployeeSearchTerms("current promotions").includes("offer"));
+});
+
+test("retrieves location from structured flow blocks despite address typo", () => {
+  const result = getStructuredAiEmployeeKnowledge(nodes, "employee-1", "tell me your adress");
+  assert.ok(result.some((entry) => entry.includes("Crownwood Road")));
+});
+
+test("retrieves all configured treatments and prices from catalog blocks", () => {
+  const result = getStructuredAiEmployeeKnowledge(nodes, "employee-1", "tell me all treatments you have");
+  assert.ok(result.some((entry) => entry.includes("Microneedling") && entry.includes("R350")));
+  assert.ok(result.some((entry) => entry.includes("Carbon Laser") && entry.includes("R500")));
+});
+
+test("retrieves configured promotion FAQ without a web search", () => {
+  const result = getStructuredAiEmployeeKnowledge(nodes, "employee-1", "what current offers are available");
+  assert.ok(result.some((entry) => entry.includes("seasonal promotion")));
+});
+
+test("does not expose another AI Employee node's knowledge", () => {
+  assert.deepEqual(getStructuredAiEmployeeKnowledge(nodes, "not-this-node", "address"), []);
+});
