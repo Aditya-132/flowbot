@@ -643,10 +643,10 @@ module.exports = {
       [String(botId),String(nodeId),JSON.stringify(safe)]);
     return rows[0].settings;
   },
-  listAiEmployeeRecords: async (botId,nodeId,limit=200) => {
+  listAiEmployeeRecords: async (botId,nodeId,limit=200,contact=null) => {
     const {rows}=await pool.query(`SELECT id,contact,phone,channel,data,created_at,updated_at FROM ai_employee_records
-      WHERE bot_id=$1 AND node_id=$2 ORDER BY updated_at DESC,id DESC LIMIT $3`,
-      [String(botId),String(nodeId),Math.max(1,Math.min(500,Number(limit)||200))]);
+      WHERE bot_id=$1 AND node_id=$2 AND ($4::text IS NULL OR contact=$4) ORDER BY updated_at DESC,id DESC LIMIT $3`,
+      [String(botId),String(nodeId),Math.max(1,Math.min(500,Number(limit)||200)),contact==null?null:String(contact)]);
     return rows;
   },
   getAiEmployeeRecordHistory: async (botId,nodeId,recordId) => {
