@@ -177,14 +177,13 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  // Sarvam chooses its output length from the available context; do not impose
-  // FlowBot's old 350-token response cap. Keep the cap for Groq AI Reply.
+  // General Sarvam features retain their existing 4K response allowance.
+  // AI Employee opts into its explicit 350/650-token cap to control cost.
+  const sarvamOutputLimit = requestOptions.enforceOutputLimit ? maxOutputTokens : (provider === "sarvam_glm" ? maxOutputTokens : 4000);
   const body = {
     model,
     messages: [{ role: "system", content: system }, ...msgs],
-    // V2 can otherwise generate up to the full context window. Set a bounded
-    // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? (provider === "sarvam_glm" ? maxOutputTokens : 4000) : 350,
+    max_tokens: isSarvam ? sarvamOutputLimit : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
@@ -194,7 +193,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? maxOutputTokens : 4000);
+      const budget = await consumeQuota(estimatedInputTokens, sarvamOutputLimit);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -2283,7 +2282,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000 }
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2298,7 +2297,13 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
               catch (error) { customerReply = "I could not save that change yet. Let me get a team member to help."; logAiDiagnostic("AI_EMPLOYEE_MEMORY_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" }); }
             }
           }
-        } catch { /* retain plain-text answer if the model misses JSON format */ }
+        } catch {
+          // Never leak a malformed JSON envelope or claim a record was saved.
+          if (/^\s*\{/.test(String(r.text || "")) || /"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
+            customerReply = "I couldn't safely process that update. Could you confirm the details once more, or let me connect you with the team?";
+            logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
+          }
+        }
       }
       hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
