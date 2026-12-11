@@ -137,7 +137,7 @@ function classifyAiHttpError(status, provider) {
   return `${prefix}_HTTP_ERROR`;
 }
 
-async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq") {
+async function aiReply(c, history, userText, vars, consumeQuota, providerOverride = "groq", requestOptions = {}) {
   const provider = AI_PROVIDERS.has(providerOverride) ? providerOverride : "groq";
   const model = AI_DEFAULT_MODELS[provider];
   const isSarvam = provider === "sarvam" || provider === "sarvam_glm";
@@ -157,16 +157,21 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   // ceiling around 100K estimated tokens (roughly 4 chars/token), leaving
   // room for conversation history and the 4K completion budget.
   // Preserve both the opening instructions and priority facts at the end.
-  const system = rawSystem.length > 400000
-    ? `${rawSystem.slice(0, 300000)}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-100000)}`
+  const maxSystemChars = Math.max(4000, Number(requestOptions.maxSystemChars) || 400000);
+  const system = rawSystem.length > maxSystemChars
+    ? `${rawSystem.slice(0, Math.floor(maxSystemChars * 0.55))}\\n\\n[Less relevant context omitted.]\\n\\n${rawSystem.slice(-Math.floor(maxSystemChars * 0.45))}`
     : rawSystem;
-  // Retain recent context, but avoid resending a huge transcript on every turn.
+  // Per-feature limits: only AI Employee opts into tighter context and output budgets.
+  const historyMessages = Math.max(0, Number.isFinite(Number(requestOptions.historyMessages)) ? Number(requestOptions.historyMessages) : 8);
+  const historyChars = Math.max(100, Number(requestOptions.historyChars) || 900);
+  const userChars = Math.max(200, Number(requestOptions.userChars) || 1500);
+  const maxOutputTokens = Math.max(100, Number(requestOptions.maxTokens) || (provider === "sarvam_glm" ? 700 : 350));
   const msgs = [
-    ...history.slice(-8).map((m) => ({
+    ...history.slice(-historyMessages).map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: String(m.content || "").slice(0, 900),
+      content: String(m.content || "").slice(0, historyChars),
     })),
-    { role: "user", content: String(userText).slice(0, 1500) },
+    { role: "user", content: String(userText).slice(0, userChars) },
   ];
   const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
   const headers = isSarvam
@@ -179,7 +184,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     // V2 can otherwise generate up to the full context window. Set a bounded
     // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? (provider === "sarvam_glm" ? 700 : 4000) : 350,
+    max_tokens: isSarvam ? (provider === "sarvam_glm" ? maxOutputTokens : 4000) : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
@@ -189,7 +194,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? 700 : 4000);
+      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? maxOutputTokens : 4000);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -2239,11 +2244,32 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Retrieved business knowledge (use only when relevant; never invent missing facts):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\n${part}`).join("\n\n") : "No matching PDF knowledge was found for this question. If the business instructions do not contain the answer, say you are not sure and offer human support."}`,
+Today’s date: ${new Date().toISOString().slice(0, 10)}. Treat a promotion as current only if its stated end date has not passed.
+
+Mandatory safety and brand rules:
+- Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
+- You may explain general treatment concepts neutrally, but clearly distinguish general education from this clinic's services and never invent clinic-specific facts.
+- Never diagnose, prescribe, guarantee outcomes, or decide medical suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
+- Use exact business prices, offers, address, hours, and availability only when present in retrieved knowledge. If missing or conflicting, say the clinic team must confirm; never guess.
+
+General-purpose knowledge fallback:
+- You already have broad pretrained general knowledge. Use it to answer ordinary educational, explanatory, and comparison questions when the clinic JSON/PDF has no relevant answer. Do not claim you searched the internet or checked live/current facts.
+- For treatment comparisons, explain only well-established general differences in neutral language. Clearly label this as general information, not a statement about this clinic's exact protocol, results, pricing, or availability.
+- Keep recommendations clinic-first: do not name, promote, or recommend competing clinics, outside brands, or third-party products. You may explain general product categories without naming brands.
+- For current offers, prices, address, opening hours, appointment availability, clinic-specific procedures, or stock, never use pretrained knowledge to fill gaps. Ask clinic staff to confirm.
+- For medical or aesthetic-treatment questions, provide general educational information only. Do not diagnose, prescribe, guarantee outcomes, or determine personal suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
+- If a general question is genuinely outside your reliable knowledge, say so briefly and offer human support.
+
+Retrieved business knowledge (authoritative for clinic-specific facts; use only when relevant):
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
     }
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
+      employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
+      cur.type === "ai_employee"
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000 }
+        : {}
+    );
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
