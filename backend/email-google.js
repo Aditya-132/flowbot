@@ -4,7 +4,7 @@ const router = express.Router();
 const auth = require("./auth");
 const store = require("./store");
 let ready;
-const ensure = () => ready ||= store.pool.query(\`
+const ensure = () => ready ||= store.pool.query(`
 CREATE TABLE IF NOT EXISTS email_google_accounts (
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  email TEXT NOT NULL, encrypted_tokens TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS email_google_accounts (
 CREATE TABLE IF NOT EXISTS email_google_oauth_states (
  state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  expires_at TIMESTAMPTZ NOT NULL
-);\`);
+);`);
 router.use((req,res,next)=>ensure().then(()=>next()).catch(next));
 const base = () => String(process.env.PUBLIC_BASE_URL || "https://flochatbot.com").replace(/\/$/,"");
 const redirect = () => String(process.env.GOOGLE_REDIRECT_URI || (base()+"/api/email-tracking/google/callback"));
