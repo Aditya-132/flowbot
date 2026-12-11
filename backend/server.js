@@ -1700,7 +1700,7 @@ const compare = require("./compare");
 const templatePages = require("./template-pages");
 
 // docs + competitor-comparison + template-gallery pages all feed sitemap + llms.txt
-const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries];
+const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries, { path: "/privacy-policy", title: "Privacy Policy", desc: "FlowBot privacy practices.", changefreq: "yearly", priority: "0.3" }, { path: "/terms-of-service", title: "Terms of Service", desc: "Terms governing FlowBot use.", changefreq: "yearly", priority: "0.3" }, { path: "/data-deletion", title: "Data Deletion Instructions", desc: "How to request FlowBot data deletion.", changefreq: "yearly", priority: "0.3" }];
 
 // Explicit short cache: without a Cache-Control header Railway's edge caches
 // these for hours, so crawlers kept getting a pre-deploy sitemap.
