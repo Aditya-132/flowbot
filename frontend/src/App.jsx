@@ -5,6 +5,7 @@ import AuthPage from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
+import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -676,6 +677,7 @@ export default function App() {
 }
 
 function Builder({ user, onAuthed, onLogout }) {
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [hasPremiumAccess, setHasPremiumAccess] = useState(false);
   const [premiumPrompt, setPremiumPrompt] = useState("");
   useEffect(() => {
@@ -1131,7 +1133,8 @@ function Builder({ user, onAuthed, onLogout }) {
     flash("↩ Restored the flow from before the last AI edit");
   };
 
-  const flash = (msg, err = false) => { setToast({ msg, err }); setTimeout(() => setToast(null), 2400); };
+  const flash = (msg, err = false) => { setToast({ msg, err }); setTimeout(() => setToast(null), 4200); };
+  useEffect(() => { if (user?.accountRestored) flash("Your account has been restored. The deletion request is cancelled."); }, [user]);
   const refreshList = () => api.listFlows().then(setSavedFlows).catch(() => {});
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
@@ -1698,6 +1701,7 @@ function Builder({ user, onAuthed, onLogout }) {
               title={user.email}>
               👤 {user.name || user.email}
             </span>
+            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>⚙ Settings</button>
             <button style={S.ghostBtn} onClick={handleLogout}>Log out</button>
           </>) : (
             <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
@@ -1717,6 +1721,7 @@ function Builder({ user, onAuthed, onLogout }) {
       )}
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
+      {accountSettingsOpen && <AccountSettings onClose={() => setAccountSettingsOpen(false)} onDeleted={() => { setAccountSettingsOpen(false); setToken(null); onAuthed(null); }} />}
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>

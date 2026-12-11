@@ -500,6 +500,7 @@ app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
+app.post("/api/auth/delete-account", auth.requireAuth, wrap(auth.requestAccountDeletion));
 
 /* ------------------- FlowBot platform billing (Razorpay Standard Checkout) ------------------- */
 app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
@@ -1545,7 +1546,8 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   await processBroadcasts(20000);
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
-  res.json({ ok: true });
+  const accountPurge = await store.purgeExpiredAccounts();
+  res.json({ ok: true, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,
@@ -1661,6 +1663,14 @@ app.get("/api/healthz", (_req, res) => {
   res.json({ ok: true, service: "flowbot-backend" });
 });
 
+/* ------------------- Public legal pages (Meta app settings) ------------------- */
+const legalPages = require("./legal-pages");
+for (const [legalPath, legalHtml] of Object.entries(legalPages)) {
+  app.get(legalPath, (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300").type("html").send(legalHtml);
+  });
+}
+
 /* ------------------- SEO: pages, robots.txt, sitemap.xml, llms.txt ------------------- */
 const seo = require("./seo");
 
@@ -1692,7 +1702,7 @@ const compare = require("./compare");
 const templatePages = require("./template-pages");
 
 // docs + competitor-comparison + template-gallery pages all feed sitemap + llms.txt
-const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries];
+const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries, { path: "/privacy-policy", title: "Privacy Policy", desc: "FlowBot privacy practices.", changefreq: "yearly", priority: "0.3" }, { path: "/terms-of-service", title: "Terms of Service", desc: "Terms governing FlowBot use.", changefreq: "yearly", priority: "0.3" }, { path: "/data-deletion", title: "Data Deletion Instructions", desc: "How to request FlowBot data deletion.", changefreq: "yearly", priority: "0.3" }];
 
 // Explicit short cache: without a Cache-Control header Railway's edge caches
 // these for hours, so crawlers kept getting a pre-deploy sitemap.

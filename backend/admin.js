@@ -101,6 +101,58 @@ router.get("/users", asyncRoute(async (req, res) => {
   res.json({ users: result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
+router.get("/deletion-queue", asyncRoute(async (req, res) => {
+  const o = listOptions(req, ["deletion_requested_at","email","name"], "deletion_requested_at");
+  const search = "%" + String(req.query.q || "").trim().slice(0, 120) + "%";
+  const where = "u.status='deletion_pending' AND ($1='%%' OR u.email ILIKE $1 OR u.name ILIKE $1 OR u.phone ILIKE $1)";
+  const [result, count] = await Promise.all([
+    store.pool.query(`
+      SELECT u.id,u.email,u.name,u.phone,u.country_code,u.created_at,u.deletion_requested_at,
+             u.deletion_requested_at + interval '30 days' AS scheduled_purge_at,
+             GREATEST(0, CEIL(EXTRACT(EPOCH FROM (u.deletion_requested_at + interval '30 days' - now())) / 86400))::int AS days_remaining,
+             COUNT(DISTINCT f.id)::int AS bot_count
+        FROM users u LEFT JOIN flows f ON f.user_id=u.id
+       WHERE ${where}
+       GROUP BY u.id
+       ORDER BY u.${o.sortBy} ${o.sortDir} NULLS LAST,u.id ASC LIMIT $2 OFFSET $3
+    `, [search,o.limit,o.offset]),
+    store.pool.query(`SELECT COUNT(*)::int AS total FROM users u WHERE ${where}`, [search])
+  ]);
+  res.json({ users: result.rows, ...pageMeta(o,count.rows[0].total) });
+}));
+
+router.post("/users/:id/cancel-deletion", asyncRoute(async (req, res) => {
+  const client = await store.pool.connect();
+  let user;
+  try {
+    await client.query("BEGIN");
+    const restored = await client.query(
+      `UPDATE users SET status='active',deletion_requested_at=NULL
+        WHERE id=$1 AND status='deletion_pending'
+          AND deletion_requested_at > now() - interval '30 days'
+        RETURNING id,email`,
+      [req.params.id]
+    );
+    user = restored.rows[0];
+    if (!user) {
+      const exists = await client.query("SELECT status FROM users WHERE id=$1", [req.params.id]);
+      await client.query("ROLLBACK");
+      if (!exists.rows[0]) return res.status(404).json({ error: "User not found." });
+      return res.status(409).json({ error: "Deletion can no longer be cancelled. The account may already be restored or past its 30-day recovery period." });
+    }
+    await client.query(
+      "UPDATE flows SET active=COALESCE(deletion_was_active,false),deletion_was_active=NULL WHERE user_id=$1",
+      [user.id]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+  await audit(req, "user.deletion_cancelled", "user", user.id, { email: user.email });
+  res.json({ user: { ...user, status: "active" }, message: "Account deletion cancelled. The user can log in again." });
+}));
+
 router.get("/users/:id", asyncRoute(async (req, res) => {
   const user = await store.pool.query(
     "SELECT id, email, name, phone, country_code, status, created_at, tz_offset_minutes FROM users WHERE id=$1",
