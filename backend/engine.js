@@ -2040,7 +2040,16 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+      let employeeMemory = null;
+    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+      employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
+      const settings = employeeMemory?.settings || {};
+      const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
+      const capture = settings.enabled && String(settings.captureInstructions || "").trim();
+      const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn JSON with reply and dataAction. dataAction=null for ordinary chat. For new data use {action:create,data:{...}}. For an edit use {action:update,recordId:<existing id>,data:{changed fields}}. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
+    }
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         if (hist.length > 12) hist.splice(0, hist.length - 12);
@@ -2271,9 +2280,22 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         : {}
     );
     if (r.ok) {
-      hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
+      let customerReply = r.text;
+      if (employeeMemory?.settings?.enabled && String(employeeMemory.settings.captureInstructions || "").trim()) {
+        try {
+          const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
+          if (envelope && typeof envelope.reply === "string") {
+            customerReply = envelope.reply.slice(0,1800);
+            if (!dryRun && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
+              try { await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction); }
+              catch (error) { logAiDiagnostic("AI_EMPLOYEE_MEMORY_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" }); }
+            }
+          }
+        } catch { /* retain plain-text answer if the model misses JSON format */ }
+      }
+      hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
-      out.push(r.text);
+      out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
     } else {
