@@ -1063,6 +1063,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.state = cur.id;
           return;
 
+        case "ai_employee":
+          out.push(interp(c.greeting || "👋 Hi! I'm your support assistant. How can I help you today?", session.vars));
+          session.state = cur.id;
+          return;
+
         case "ai_shopping_assistant":
           session.aiShopHistory = session.aiShopHistory || {};
           session.aiShopHistory[cur.id] = [];
@@ -1357,7 +1362,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     const promptConfig = { ...c, context: takeoverSystemContext(c, null) };
     if (dryRun) { out.push("[dry-run: AI Takeover routing skipped]"); return out; }
-    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, c.provider || hooks?.premiumAiProvider || "sarvam");
+    const route = await aiReply(promptConfig, history, t, session.vars, hooks?.consumeAiQuota, hooks?.premiumAiProvider || "sarvam");
     if (!route.ok) {
       logAiDiagnostic("AI_TAKEOVER_REPLY_FAILED", { errorCode: route.errorCode || "UNKNOWN_AI_ERROR" });
       // In the pre-production simulator, expose the provider failure so it can be debugged.
@@ -2219,7 +2224,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply") {
+  if (cur.type === "ai_reply" || cur.type === "ai_employee") {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       delete (session.aiHist || {})[cur.id];
       await continueOrEnd(cur, 0);
@@ -2227,7 +2232,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+    const employeeProvider = cur.type === "ai_employee" ? "zai" : "groq";
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
