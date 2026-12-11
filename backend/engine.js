@@ -2233,7 +2233,18 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
     const employeeProvider = cur.type === "ai_employee" ? "zai" : "groq";
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(c, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
+    let employeeConfig = c;
+    if (cur.type === "ai_employee") {
+      const knowledge = await hooks?.getAiEmployeeKnowledge?.(cur.id, t).catch(() => []) || [];
+      employeeConfig = {
+        ...c,
+        context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
+
+Retrieved business knowledge (use only when relevant; never invent missing facts):
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching PDF knowledge was found for this question. If the business instructions do not contain the answer, say you are not sure and offer human support."}`,
+      };
+    }
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
     if (r.ok) {
       hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
