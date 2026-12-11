@@ -374,7 +374,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
           WHERE bot_id=$1 AND node_id=$2
             AND search_vector @@ to_tsquery('simple', $3)
           ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-          LIMIT 5`,
+          LIMIT 3`,
         [flow.id, String(nodeId), tsQuery]
       );
       pdfKnowledge = rows.map((row) => row.content);
