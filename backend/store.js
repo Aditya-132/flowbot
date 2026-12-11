@@ -475,7 +475,7 @@ async function init() {
   // PostgreSQL stores its metadata and searchable text chunks only.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_employee_documents (
-      bot_id TEXT NOT NULL,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
       node_id TEXT NOT NULL,
       file_name TEXT NOT NULL,
       cloudinary_public_id TEXT NOT NULL,
@@ -488,7 +488,7 @@ async function init() {
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_employee_knowledge_chunks (
-      bot_id TEXT NOT NULL,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
       node_id TEXT NOT NULL,
       chunk_index INTEGER NOT NULL,
       content TEXT NOT NULL,
