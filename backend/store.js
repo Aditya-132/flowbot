@@ -655,6 +655,18 @@ module.exports = {
       [String(botId),String(nodeId),String(recordId)]);
     return rows;
   },
+  findAiEmployeeScheduleConflict: async ({botId,nodeId,recordId,data}) => {
+    let candidate=data&&typeof data==="object"&&!Array.isArray(data)?{...data}:{};
+    if(recordId){
+      const own=await pool.query("SELECT data FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3",[String(recordId),String(botId),String(nodeId)]);
+      if(own.rows[0]) candidate={...(own.rows[0].data||{}),...candidate};
+    }
+    const dateKey=Object.keys(candidate).find(k=>/(appointment|booking|visit)?.*date|date/i.test(k));
+    const timeKey=Object.keys(candidate).find(k=>/(appointment|booking|visit)?.*time|time|slot/i.test(k));
+    if(!dateKey||!timeKey||!candidate[dateKey]||!candidate[timeKey]) return false;
+    const {rows}=await pool.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2 ORDER BY updated_at DESC LIMIT 1000",[String(botId),String(nodeId)]);
+    return rows.some(row=>String(row.id)!==String(recordId||"") && String(row.data?.[dateKey]||"")===String(candidate[dateKey]) && String(row.data?.[timeKey]||"")===String(candidate[timeKey]));
+  },
   saveAiEmployeeRecord: async ({botId,nodeId,contact,phone,channel,recordId,data}) => {
     const clean=data&&typeof data==="object"&&!Array.isArray(data)?data:{};
     const client=await pool.connect();
