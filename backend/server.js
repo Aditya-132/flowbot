@@ -798,10 +798,12 @@ const planFlowError = (nodes, plan) => {
   const features = [
     ["ai_takeover", "AI Takeover"],
     ["ai_shopping_assistant", "AI Shopping Assistant"],
+    ["ai_employee", "AI Employee"],
+    ["ai_employee_sarvam", "AI Employee"],
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
-    if (required && !planHas(plan, required[1])) return required[1] + " requires a paid plan.";
+    if (required && !planHas(plan, required[1])) return required[1] === "AI Employee" ? "AI Employee is a premium feature (₹2,000 per employee/month), currently included in Starter." : required[1] + " requires a paid plan.";
     if (String(node.type || "").startsWith("shopify_") && !planHas(plan, "Shopify integration"))
       return "Shopify integration requires a paid FlowBot plan.";
   }
