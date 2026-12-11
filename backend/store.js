@@ -193,6 +193,14 @@ async function init() {
     -- Existing Free plan rows also receive the limited Data Tab entitlement.
     UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
       WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
+    -- AI Employee is a premium block. Its standard add-on value is ₹2,000 per employee/month;
+    -- temporarily include it in Starter (and Scale, which includes Starter-level features).
+    UPDATE plans
+       SET features = features || '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('starter','scale')
+       AND NOT features @> '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb;
+
     -- Keep the Scale feature label accurate after removing the member cap.
     UPDATE plans SET features = (
       SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)"'::jsonb
