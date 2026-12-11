@@ -97,8 +97,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
         const lines = items.slice(0, asksAllTreatments ? 100 : 40).map((item) => {
           const name = String(item?.name || item?.title || "").trim();
           const price = String(item?.price || item?.priceShown || "").trim();
-          const details = String(item?.description || item?.details || "").trim();
-          return [name, price ? `Price: ${price}` : "", details ? `Details: ${details.slice(0, 240)}` : ""].filter(Boolean).join(" — ");
+          // Keep full treatment lists compact: names and prices answer the question.
+          return [name, price ? `Price: ${price}` : ""].filter(Boolean).join(" — ");
         }).filter(Boolean);
         if (lines.length || c.title) {
           out.push(`[Structured clinic catalogue: ${String(c.title || "Treatments").slice(0, 120)}]\n${lines.join("\n")}`);
@@ -129,7 +129,17 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
     out.push(`[Existing bot FAQ — ${faq.key}]\n${faq.answer.slice(0, 1600)}`);
   }
 
-  return out.slice(0, asksAllTreatments ? 12 : 8);
+  // Bound retrieved context so large clinic JSON/FAQ data cannot inflate every call.
+  const selected = out.slice(0, asksAllTreatments ? 12 : 8);
+  let remainingChars = asksAllTreatments ? 6500 : 5000;
+  const bounded = [];
+  for (const entry of selected) {
+    if (remainingChars <= 0) break;
+    const compact = String(entry).slice(0, remainingChars);
+    if (compact) bounded.push(compact);
+    remainingChars -= compact.length;
+  }
+  return bounded;
 }
 
 module.exports = { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms };
