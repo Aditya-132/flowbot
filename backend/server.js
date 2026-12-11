@@ -388,7 +388,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
     const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
     const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
-    const records=await store.listAiEmployeeRecords(flow.id,nodeId,20);
+    const records=await store.listAiEmployeeRecords(flow.id,nodeId,20,key);
     return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at}))};
   };
   hooks.saveAiEmployeeMemory = async (nodeId, action) => {
