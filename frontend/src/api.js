@@ -93,6 +93,9 @@ export const api = {
       body: file,
     }).then(j),
   getAiEmployeePdf: (flowId, nodeId) => get(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`).then(j),
+  aiEmployeeSettings: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`).then(j),
+  saveAiEmployeeSettings: (flowId,nodeId,body) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`, "PUT", body).then(j),
+  aiEmployeeRecords: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records`).then(j),
   uploadAiEmployeePdf: (flowId, nodeId, file) =>
     fetch(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`, {
       method: "POST",
