@@ -149,6 +149,7 @@ async function init() {
     );
   `);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE;`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS deletion_was_active BOOLEAN;`);
   // Owner-only admin, customer account status, plan catalogue and manual subscriptions.
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;`);
