@@ -165,76 +165,7 @@ footer.site li{margin:6px 0}
 .ctaband{background:#0b2818;border-radius:18px;padding:34px 28px;text-align:center;margin:44px 0 10px}
 .ctaband h2{color:#fff;margin:0 0 8px}
 .ctaband p{color:#bcd9c6;margin:0 0 20px}
-
-/* Homepage refresh: shadcn-inspired visual system, kept server-rendered for SEO. */
-.home-page{max-width:1180px;padding:0 28px}
-.home-page .hero{gap:48px;padding:76px 0 52px;align-items:center}
-.home-page .hero>div:first-child{flex:1 1 470px;max-width:560px}
-.home-page .hero>div:last-child{flex:1 1 480px;min-width:0}
-.home-page .hero h1{font-size:clamp(40px,5.2vw,64px);letter-spacing:-.055em;line-height:1.04;font-weight:850;color:#10251a;margin:12px 0 20px}
-.home-page .hero .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border:1px solid #d8e9de;background:#f0faf3;border-radius:999px;color:#18794e;font-size:12px;font-weight:800;letter-spacing:.08em}
-.home-page .hero .eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px #dcfce7}
-.home-page .hero .ownline{font-size:17px;margin-bottom:12px;color:#18794e}
-.home-page .hero p.lead{font-size:17px;line-height:1.8;color:#52665a;max-width:540px;margin-bottom:26px}
-.home-page .hero .cta.big{font-size:15px;padding:14px 22px;border-radius:10px;box-shadow:0 8px 22px rgba(22,163,74,.18)}
-.home-page .hero .sub{font-size:13px;color:#718276}
-.home-page .hero .videowrap{padding:10px;background:#fff;border:1px solid #dce8df;border-radius:20px;box-shadow:0 24px 70px rgba(20,54,34,.13)}
-.home-page .hero .videowrap video{border:0;border-radius:12px;box-shadow:none;aspect-ratio:16/9;object-fit:cover}
-.home-page .ownbanner{border:1px solid #174b31;box-shadow:0 18px 45px rgba(11,40,24,.12);padding:30px 34px;border-radius:18px}
-.home-page section{padding:48px 0}
-.home-page section>h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.035em;margin:0 0 10px}
-.home-page section>p{max-width:820px;color:#5a6d61;font-size:16px}
-.home-page .grid{gap:18px;margin-top:26px}
-.home-page .card{border-color:#e1e9e3;border-radius:16px;padding:23px;box-shadow:0 2px 8px rgba(15,40,25,.025);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.home-page .card:hover{transform:translateY(-3px);border-color:#b8d9c3;box-shadow:0 14px 34px rgba(15,40,25,.08)}
-.home-page .card h3{font-size:18px;letter-spacing:-.02em}
-.home-page .card p,.home-page .card li{color:#586b5e;line-height:1.7}
-.home-page .card ul{padding-left:19px}
-.home-page .card .cta{border-radius:9px;font-size:14px}
-.home-page #pricing .card:nth-child(2){border:1px solid #16a34a!important;box-shadow:0 12px 32px rgba(22,163,74,.09)}
-.home-page table{border:1px solid #e1e9e3;border-radius:14px;overflow:hidden}
-.home-page th{background:#f0f7f2;color:#193b28}
-.home-page td{color:#4c6254}
-.home-page .ctaband{border-radius:20px;padding:48px 24px;background:radial-gradient(ellipse at top right,#176b42 0%,#0b2818 62%)}
-@media(max-width:760px){.home-page{padding:0 18px}.home-page .hero{padding:48px 0 30px;gap:28px}.home-page .hero h1{font-size:clamp(38px,10vw,50px)}.home-page .hero>div:first-child,.home-page .hero>div:last-child{flex-basis:100%;max-width:none}.home-page section{padding:34px 0}.home-page .ownbanner{padding:23px}}
-@media(prefers-reduced-motion:reduce){.home-page .card{transition:none}.home-page .card:hover{transform:none}}
-
-/* Premium green homepage palette: restrained forest/emerald accents on warm white. */
-.home-page{color:#24352b}
-.home-page h1,.home-page h2,.home-page h3{color:#14251b}
-.home-page a:not(.cta){color:#176b46}
-.home-page a:not(.cta):hover{color:#0f5135}
-.home-page .hero .eyebrow{color:#176b46;background:#f0f7f2;border-color:#d6e7da}
-.home-page .hero .eyebrow:before{background:#27945f;box-shadow:0 0 0 3px #e1f1e6}
-.home-page .hero .ownline{color:#176b46}
-.home-page .hero .ownline strong{color:#14251b;border-color:#72ad88}
-.home-page .hero p.lead{color:#53665a}
-.home-page .hero .sub{color:#718176}
-.home-page .cta,.home-page a.cta{background:#176b46;color:#fff;box-shadow:0 8px 22px rgba(23,107,70,.16)}
-.home-page .cta:hover,.home-page a.cta:hover{background:#12583a}
-.home-page .hero .cta.big{box-shadow:0 8px 22px rgba(23,107,70,.16)}
-.home-page .hero .videowrap{border-color:#e1e9e2;box-shadow:0 24px 70px rgba(20,45,29,.10)}
-.home-page .ownbanner{background:linear-gradient(135deg,#142b1e,#176b46);border-color:#245b3c;box-shadow:0 18px 45px rgba(20,45,29,.12)}
-.home-page .ownbanner p{color:#d2e5d7}
-.home-page .ownbanner a{color:#b5dfc2}
-.home-page section>p{color:#647468}
-.home-page .card{background:#fff;border-color:#e3eae4;box-shadow:0 2px 8px rgba(20,45,29,.025)}
-.home-page .card:hover{border-color:#b8d4c0;box-shadow:0 14px 34px rgba(20,45,29,.075)}
-.home-page .card p,.home-page .card li{color:#647468}
-.home-page #pricing .card:nth-child(2){border:1px solid #4c9568!important;box-shadow:0 12px 32px rgba(23,107,70,.08)}
-.home-page table{border-color:#e3eae4}
-.home-page th{background:#f0f6f1;color:#244a32}
-.home-page td{color:#526457;border-color:#e3eae4}
-.home-page .faq{background:#fff;border-color:#e3eae4;color:#24352b}
-.home-page .faq summary{color:#24352b}
-.home-page .faq p{color:#647468}
-.home-page .ctaband{background:radial-gradient(ellipse at top right,#236b46 0%,#142b1e 68%);box-shadow:0 18px 50px rgba(20,45,29,.12)}
-.home-page .ctaband p{color:#d2e5d7}
-.home-page .exitcard{color:#24352b;box-shadow:0 24px 60px rgba(20,45,29,.20)}
-.home-page .exitcard p{color:#647468}
-.home-page .exitclose{color:#647468}
-@media(max-width:760px){.home-page .ownbanner{border-radius:16px}}
-` ;
+`;
 
 const LOGO_SVG = `<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#25D366"/><stop offset="1" stop-color="#128C7E"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><path d="M36 8 L18 36 h10 L26 56 L46 26 h-11 z" fill="#06130b"/></svg>`;
 
@@ -280,6 +211,14 @@ const FOOTER = `
         <li><a href="/whatsapp-bot-templates">Free templates</a></li>
         <li><a href="/export-whatsapp-bot-code">Export bot code</a></li>
         <li><a href="/whatsapp-bot-comparisons">Compare vs Wati, AiSensy…</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Legal</h4>
+      <ul>
+        <li><a href="/privacy-policy">Privacy Policy</a></li>
+        <li><a href="/terms-of-service">Terms of Service</a></li>
+        <li><a href="/data-deletion">Data Deletion</a></li>
       </ul>
     </div>
     <div>
@@ -330,7 +269,7 @@ const CTA_BAND = `
 function renderPage(page) {
   const url = `${CANONICAL}${page.path}`;
   const jsonLd = [];
-  if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd);
+  if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd, videoJsonLd);
   else jsonLd.push(breadcrumbJsonLd(page), orgJsonLd);
   if (page.faqs && page.faqs.length) jsonLd.push(faqJsonLd(page.faqs));
 
@@ -353,7 +292,7 @@ function renderPage(page) {
 <meta name="description" content="${esc(page.desc)}">
 <link rel="canonical" href="${url}">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#176b46">
+<meta name="theme-color" content="#25D366">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
@@ -371,15 +310,7 @@ function renderPage(page) {
 <meta name="twitter:image" content="${CANONICAL}/og-image.png">
 ${redirectScript}
 ${jsonLd.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`).join("\n")}
-<style>${CSS}/* Live branching flow-to-WhatsApp preview */
-.flow-chat-demo{width:100%;min-width:0;padding:0}.flow-demo-heading{text-align:left;margin:0 0 12px}.flow-demo-kicker{font-size:9px;letter-spacing:.13em;font-weight:850;color:#176b46}.flow-demo-heading h2{font-size:clamp(17px,2vw,22px);letter-spacing:-.04em;margin:4px 0;color:#111827;line-height:1.2}.flow-demo-heading p{color:#64748b;margin:0;font-size:11px;line-height:1.45}
-.flow-demo-shell{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);gap:5px;align-items:center;background:linear-gradient(135deg,#f7faf7,#f7faf7);border:1px solid #e2ebe4;border-radius:15px;padding:8px;box-shadow:0 16px 40px rgba(30,41,59,.08)}.flow-demo-panel{min-width:0;overflow:hidden;border:1px solid #e5e7eb;border-radius:11px;background:#fff;box-shadow:0 5px 16px rgba(15,23,42,.04)}.flow-demo-panel-head{display:flex;justify-content:space-between;align-items:center;gap:3px;padding:9px 7px;border-bottom:1px solid #eef0f4;font-size:10px;font-weight:800;color:#1f2937}.flow-demo-panel-head small{font-size:8px;color:#94a3b8;font-weight:600;white-space:nowrap}.flow-demo-dot,.flow-demo-foot i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#27945f;margin-right:4px}
-.flow-demo-stage{height:300px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:7px 3px}.flow-demo-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.flow-demo-wires path{fill:none;stroke:#e1e9e2;stroke-width:2.5;stroke-dasharray:5 6;transition:stroke .35s,stroke-dasharray .35s}.flow-demo-wires path.is-connected{stroke:#4c9568;stroke-dasharray:none}.flow-demo-wires path.is-selected{stroke:#176b46;stroke-width:4}.flow-demo-node{z-index:1;display:flex;align-items:center;gap:5px;width:90%;min-height:44px;padding:6px 5px;background:#fff;border:1px solid #e5e7eb;border-radius:8px;opacity:.28;transform:translateY(5px) scale(.98);transition:opacity .4s,transform .4s,border-color .4s,box-shadow .4s}.flow-demo-node.is-built{opacity:1;transform:none;border-color:#c5dfcd;box-shadow:0 3px 10px rgba(79,70,229,.08)}.flow-node-icon{display:grid;place-items:center;flex:0 0 23px;height:23px;border-radius:7px;background:#edf6ef;color:#176b46;font-size:13px;font-weight:800}.flow-demo-node b,.flow-demo-node small{display:block}.flow-demo-node b{font-size:9px;color:#1f2937;line-height:1.25}.flow-demo-node small{font-size:7px;color:#94a3b8;margin-top:2px;line-height:1.2}.flow-demo-node em{margin-left:auto;color:#27945f;font-size:8px;font-style:normal;opacity:0}.flow-demo-node.is-built em{opacity:1}.flow-demo-node.is-selected{border-color:#4c9568;background:#f2f8f3}.flow-demo-branches{z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;padding:0 1px}.flow-demo-branches .flow-demo-node{width:100%;min-width:0;min-height:48px;gap:3px;padding:5px 3px}.flow-demo-branches .flow-node-icon{flex-basis:19px;height:19px;font-size:11px}.flow-demo-branches .flow-demo-node b{font-size:8px}.flow-demo-branches .flow-demo-node small{font-size:7px}.flow-demo-foot{padding:8px 7px;border-top:1px solid #eef0f4;display:flex;justify-content:space-between;gap:2px;color:#94a3b8;font-size:8px}
-.flow-demo-bridge{display:flex;flex-direction:column;align-items:center;gap:4px;color:#27945f}.flow-demo-bridge span{font-size:7px;letter-spacing:.1em;font-weight:900;background:#edf6ef;padding:3px 5px;border-radius:20px}.flow-demo-bridge b{font-size:19px;font-weight:500}.flow-demo-wa-head{height:48px;background:#202938;color:#fff;display:flex;align-items:center;gap:6px;padding:0 7px}.flow-demo-avatar{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;background:#edf6ef;color:#176b46;font-weight:900;font-size:11px}.flow-demo-wa-head b,.flow-demo-wa-head small{display:block}.flow-demo-wa-head b{font-size:9px}.flow-demo-wa-head small{font-size:7px;color:#cbd5e1;margin-top:2px}.flow-demo-wa-more{margin-left:auto;letter-spacing:1px;font-size:9px}.flow-demo-chat{height:300px;padding:9px 6px;display:flex;flex-direction:column;gap:8px;overflow:auto;background-color:#f8fafc;background-image:radial-gradient(#e5e7eb .7px,transparent .7px);background-size:14px 14px}.flow-demo-chat-empty{margin:auto;text-align:center;color:#94a3b8}.flow-demo-chat-empty span{display:block;font-size:24px;color:#27945f;margin-bottom:5px}.flow-demo-chat-empty b,.flow-demo-chat-empty small{display:block}.flow-demo-chat-empty b{font-size:9px;color:#475569}.flow-demo-chat-empty small{font-size:7px;margin-top:3px}.flow-demo-bubble{align-self:flex-start;max-width:96%;padding:8px 7px 5px;background:#fff;border-radius:4px 10px 10px 10px;box-shadow:0 1px 2px rgba(15,23,42,.07);font-size:9px;line-height:1.4;color:#263244;opacity:0;transform:translateY(7px);transition:opacity .3s,transform .3s}.flow-demo-bubble.is-visible{opacity:1;transform:translateY(0)}.flow-demo-time{display:block;text-align:right;color:#a1a1aa;font-size:7px;margin-top:4px}.flow-demo-choices{display:grid;gap:4px;margin-top:7px}.flow-demo-choices button{display:block;width:100%;text-align:center;border:1px solid #d5e7d9;border-radius:6px;padding:5px 2px;background:#fff;color:#176b46;font:700 8px system-ui;cursor:pointer}.flow-demo-choices button:hover{background:#f2f8f3}.flow-demo-user{align-self:flex-end;max-width:90%;padding:7px 8px;background:#dceee1;border-radius:10px 4px 10px 10px;font-size:8px;color:#263244}.flow-demo-product{display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px;border:1px solid #e5e7eb;border-radius:7px}.flow-demo-product-art{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:6px;background:linear-gradient(135deg,#edf6ef,#c5dfcd);color:#176b46;font-size:18px}.flow-demo-product b,.flow-demo-product small{display:block}.flow-demo-product b{font-size:8px}.flow-demo-product small{font-size:7px;color:#94a3b8;margin-top:2px}.flow-demo-input{display:flex;justify-content:space-between;align-items:center;margin:6px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:22px;color:#9ca3af;font-size:8px}.flow-demo-input b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#176b46;color:#fff}
-.flow-demo-controls{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:9px 1px 0;color:#64748b;font-size:9px}.flow-demo-controls button{border:1px solid #dfe8e1;background:#fff;color:#176b46;border-radius:7px;padding:6px 8px;font:700 9px system-ui;cursor:pointer}.flow-demo-controls button:hover{background:#f2f8f3;border-color:#c5dfcd}.flow-demo-controls button.is-ready{box-shadow:0 0 0 3px #edf6ef}
-@media(max-width:900px){.home-page .hero{gap:25px}.home-page .hero>div:first-child,.home-page .hero>div:last-child{flex-basis:100%;max-width:none}.flow-demo-stage,.flow-demo-chat{height:290px}.flow-demo-shell{grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;padding:12px}.flow-demo-panel-head{padding:11px 10px;font-size:11px}.flow-demo-panel-head small{font-size:9px}.flow-demo-node{width:82%;min-height:48px;gap:8px;padding:7px}.flow-demo-node b{font-size:10px}.flow-demo-node small{font-size:8px}.flow-demo-branches .flow-demo-node{width:100%}.flow-demo-branches .flow-demo-node b{font-size:9px}.flow-demo-branches .flow-demo-node small{font-size:8px}.flow-demo-chat{padding:13px 10px}.flow-demo-bubble{font-size:11px;padding:9px}.flow-demo-choices button{font-size:10px;padding:7px}.flow-demo-user{font-size:10px}.flow-demo-wa-head{height:56px;padding:0 10px}.flow-demo-wa-head b{font-size:11px}.flow-demo-wa-head small{font-size:8px}.flow-demo-input{font-size:10px;padding:8px 10px}.flow-demo-controls{font-size:11px}.flow-demo-controls button{font-size:10px;padding:8px 10px}.flow-demo-heading h2{font-size:25px}.flow-demo-heading p{font-size:13px}}
-@media(max-width:420px){.flow-demo-shell{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:4px;padding:6px}.flow-demo-stage,.flow-demo-chat{height:270px}.flow-demo-node{width:94%;gap:3px;padding:5px 3px}.flow-demo-node b{font-size:8px}.flow-demo-node small{font-size:7px}.flow-demo-branches .flow-demo-node{gap:2px;padding:4px 2px}.flow-demo-branches .flow-demo-node b{font-size:7px}.flow-demo-branches .flow-demo-node small{font-size:6px}.flow-demo-bridge b{font-size:16px}}
-@media(prefers-reduced-motion:reduce){.flow-demo-node,.flow-demo-bubble,.flow-demo-wires path{transition:none!important;transform:none!important}}</style>
+<style>${CSS}</style>
 </head>
 <body>
 <header class="site"><div class="wrap">
@@ -387,7 +318,7 @@ ${jsonLd.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</sc
   ${NAV}
 </div></header>
 ${crumbs}
-<main class="wrap${page.path === "/" ? " home-page" : ""}">
+<main class="wrap">
 ${page.path !== "/" && page.h1 && !page.body.includes("<h1") ? `<h1>${esc(page.h1)}</h1>` : ""}
 ${page.body}
 ${page.faqs && page.faqs.length ? `<section id="faq"><h2>Frequently asked questions</h2>${faqHtml(page.faqs)}</section>` : ""}
@@ -395,7 +326,7 @@ ${CTA_BAND}
 </main>
 ${page.exitIntent ? EXIT_CTA : ""}
 ${FOOTER}
-${page.path === "/" ? '<script src="/flow-chat-demo.js" defer></script><div id="flowbot-sidekick-root"></div><script src="/sidekick-widget.js" defer></script>' : ""}
+${page.path === "/" ? '<div id="flowbot-sidekick-root"></div><script src="/sidekick-widget.js" defer></script>' : ""}
 </body>
 </html>`;
 }
@@ -413,14 +344,20 @@ const HOME = {
   body: `
 <div class="hero">
   <div>
-    <p class="eyebrow">WHATSAPP AUTOMATION, WITHOUT THE LOCK-IN</p>
     <h1>Build a WhatsApp chatbot visually — free, no code</h1>
     <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
     <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
     <a class="cta big" href="/app">Open the free builder</a>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
-  <div class="videowrap" id="flow-chat-demo-mount" aria-label="Interactive flowchart and WhatsApp chat demo"></div>
+  <div class="videowrap">
+    <video controls muted playsinline preload="none" poster="/demo-poster.jpg" width="1920" height="1080"
+      aria-label="70-second FlowBot demo: load a restaurant template, tour the flowchart, book a table in the live simulator">
+      <source src="/demo.mp4" type="video/mp4" />
+      Your browser doesn't support embedded video — <a href="/demo.mp4">download the demo</a> instead.
+    </video>
+    <p class="sub" style="text-align:center">▶ 70-second demo — recorded in the real builder</p>
+  </div>
 </div>
 
 <section>
