@@ -6,6 +6,7 @@ import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
+import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
    FlowBot — WhatsApp Bot Builder (full-stack)
@@ -122,6 +123,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [customBlocks, setCustomBlocks] = useState([]);
   const [blockLab, setBlockLab] = useState(null); // null | draft {id?, name, icon, color, descr, steps}
   const [authOpen, setAuthOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const isMobile = useIsMobile();
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
   const [activeBlockCategory, setActiveBlockCategory] = useState("conversation");
@@ -1065,6 +1067,7 @@ function Builder({ user, onAuthed, onLogout }) {
               title={user.email}>
               👤 {user.name || user.email}
             </span>
+            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>⚙ Settings</button>
             <button style={S.ghostBtn} onClick={handleLogout}>Log out</button>
           </>) : (
             <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
@@ -1666,6 +1669,7 @@ function Builder({ user, onAuthed, onLogout }) {
         <AuthPage modal onAuth={handleAuthed}
           onClose={() => { setAuthOpen(false); pendingAuth.current = null; }} />
       )}
+      {accountSettingsOpen && <AccountSettings onClose={() => setAccountSettingsOpen(false)} onDeleted={() => { setAccountSettingsOpen(false); setToken(null); onAuthed(null); }} />}
 
       {/* ============ BLOCK LAB: design your own feature block ============ */}
       {blockLab && (
