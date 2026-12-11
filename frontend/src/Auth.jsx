@@ -35,7 +35,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
             })
           : await api.login({ email, password });
       setToken(res.token);
-      onAuth(res.user);
+      onAuth({ ...res.user, accountRestored: res.accountRestored === true });
     } catch (err) {
       setError(err.message);
     } finally {
