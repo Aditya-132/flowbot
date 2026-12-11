@@ -379,7 +379,15 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       );
       pdfKnowledge = rows.map((row) => row.content);
     }
-    return [...structured, ...pdfKnowledge].slice(0, 10);
+    const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
+    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, 10);
+    // No second model call: queue only clear business-specific fact/availability questions
+    // for staff review when neither configured sources nor approved knowledge matched.
+    const businessSpecific = /\\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\\b/i.test(q);
+    if (!combined.length && businessSpecific) {
+      await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
+    }
+    return combined;
   };
   hooks.aiEmployeeContact = String(from || key);
   hooks.aiEmployeePhone = String(from || "");
@@ -1485,6 +1493,48 @@ app.get("/api/flows/:id/ai-employee/:nodeId/records/:recordId/history", wrap(asy
   if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
   res.json({history:await store.getAiEmployeeRecordHistory(f.id,req.params.nodeId,req.params.recordId)});
 }));
+
+app.get("/api/flows/:id/ai-employee/:nodeId/learning", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  const [questions,knowledge]=await Promise.all([
+    store.listAiEmployeeLearningQuestions(f.id,req.params.nodeId),
+    store.listAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId),
+  ]);
+  res.json({questions,knowledge});
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/learning/:questionId/approve", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\\d+$/.test(String(req.params.questionId))) return res.status(400).json({error:"Invalid question ID"});
+  const answer=String(req.body?.answer||"").trim();
+  if(!answer || answer.length>6000) return res.status(400).json({error:"Write an approved answer (up to 6,000 characters)."});
+  try {
+    const knowledge=await store.approveAiEmployeeLearningQuestion(f.id,req.params.nodeId,req.params.questionId,answer);
+    res.json({knowledge});
+  } catch(error) {
+    if(["learning_question_not_found","learning_question_not_open"].includes(error.message))
+      return res.status(error.message==="learning_question_not_found"?404:409).json({error:error.message});
+    throw error;
+  }
+}));
+app.put("/api/flows/:id/ai-employee/:nodeId/learning/knowledge/:knowledgeId", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\\d+$/.test(String(req.params.knowledgeId))) return res.status(400).json({error:"Invalid knowledge ID"});
+  const answer=String(req.body?.answer||"").trim();
+  if(!answer || answer.length>6000) return res.status(400).json({error:"Write an answer (up to 6,000 characters)."});
+  try { res.json({knowledge:await store.updateAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId,req.params.knowledgeId,answer)}); }
+  catch(error) { if(error.message==="verified_knowledge_not_found") return res.status(404).json({error:error.message}); throw error; }
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/learning/knowledge/:knowledgeId/retire", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\\d+$/.test(String(req.params.knowledgeId))) return res.status(400).json({error:"Invalid knowledge ID"});
+  const retired=await store.retireAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId,req.params.knowledgeId);
+  res.json({retired});
+}));
+
 
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
