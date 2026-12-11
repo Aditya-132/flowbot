@@ -381,6 +381,24 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     }
     return [...structured, ...pdfKnowledge].slice(0, 10);
   };
+  hooks.aiEmployeeContact = String(from || key);
+  hooks.aiEmployeePhone = String(from || "");
+  hooks.aiEmployeeChannel = String(channel || "");
+  hooks.getAiEmployeeMemory = async (nodeId) => {
+    const settings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const records=await store.listAiEmployeeRecords(flow.id,nodeId,20);
+    return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at}))};
+  };
+  hooks.saveAiEmployeeMemory = async (nodeId, action) => {
+    const settings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    if(!settings.enabled || !String(settings.captureInstructions||"").trim()) return null;
+    if(!action || !["create","update"].includes(action.action) || !action.data || typeof action.data!=="object" || Array.isArray(action.data)) return null;
+    if(action.action==="update" && !action.recordId) return null;
+    const keys=Object.keys(action.data);
+    if(!keys.length || keys.length>30) return null;
+    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId:action.action==="update"?action.recordId:null,data:action.data});
+  };
+
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -1435,6 +1453,33 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
   res.json({ ...dataPayload(await store.listBotVariables(f.id, rowLimit), f.nodes), shareKey: f.dataShareKey || null,
     dataLimit: plan.id === "free" ? 4 : null });
 }));
+
+// AI Employee dynamic memory: owner-only settings, records and immutable edit history.
+function aiEmployeeNode(flow,nodeId) {
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam"].includes(n.type));
+}
+app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json(await store.getAiEmployeeSettings(f.id,req.params.nodeId));
+}));
+app.put("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{});
+  res.json(saved);
+}));
+app.get("/api/flows/:id/ai-employee/:nodeId/records", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json({records:await store.listAiEmployeeRecords(f.id,req.params.nodeId,200)});
+}));
+app.get("/api/flows/:id/ai-employee/:nodeId/records/:recordId/history", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json({history:await store.getAiEmployeeRecordHistory(f.id,req.params.nodeId,req.params.recordId)});
+}));
+
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
 // (old link stops working), {enabled:false} turns it off.
