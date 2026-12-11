@@ -2040,16 +2040,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      let employeeMemory = null;
-    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
-      employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
-      const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
-      const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
-      const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn JSON with reply and dataAction. dataAction=null for ordinary chat. For new data use {action:create,data:{...}}. For an edit use {action:update,recordId:<existing id>,data:{changed fields}}. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
-      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
-    }
-    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         if (hist.length > 12) hist.splice(0, hist.length - 12);
@@ -2272,6 +2263,15 @@ General-purpose knowledge fallback:
 Retrieved business knowledge (authoritative for clinic-specific facts; use only when relevant):
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
+    }
+    let employeeMemory = null;
+    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+      employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
+      const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
+      const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
+      const capture = settings.enabled && String(settings.captureInstructions || "").trim();
+      const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn JSON with reply and dataAction. dataAction=null for ordinary chat. For new data use {action:create,data:{...}}. For an edit use {action:update,recordId:<existing id>,data:{changed fields}}. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
