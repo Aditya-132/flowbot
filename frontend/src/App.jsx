@@ -124,7 +124,6 @@ function Builder({ user, onAuthed, onLogout }) {
   const [customBlocks, setCustomBlocks] = useState([]);
   const [blockLab, setBlockLab] = useState(null); // null | draft {id?, name, icon, color, descr, steps}
   const [authOpen, setAuthOpen] = useState(false);
-  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const isMobile = useIsMobile();
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
   const [activeBlockCategory, setActiveBlockCategory] = useState("conversation");
@@ -1089,7 +1088,7 @@ function Builder({ user, onAuthed, onLogout }) {
       )}
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
-      {accountSettingsOpen && <AccountSettings onClose={() => setAccountSettingsOpen(false)} onDeleted={() => { setAccountSettingsOpen(false); setToken(null); onAuthed(null); }} />}
+      
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
