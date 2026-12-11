@@ -41,7 +41,7 @@ app.use(cors());
 // AI Employee PDFs: upload to Cloudinary as raw assets, extract text once, and persist
 // tenant/block-scoped chunks in PostgreSQL. This route is deliberately separate from other AI blocks.
 function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
-  const text = String(value || "").replace(/\\r/g, "").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
+  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\\n\\n").trim();
   const chunks = [];
   let start = 0;
   while (start < text.length) {
@@ -102,7 +102,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
       }
-      const extractedText = String(parsed.text || "").replace(/\\u0000/g, "").trim();
+      const extractedText = String(parsed.text || "").replace(/\u0000/g, "").trim();
       if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Please upload a text-based PDF." });
       if (extractedText.length > 500000)
         return res.status(413).json({ error: "This PDF contains too much text. Please keep it under 500,000 extracted characters." });
@@ -111,7 +111,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
 
       let rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
       try { rawName = decodeURIComponent(rawName); } catch { /* use the original safe fallback */ }
-      const fileName = rawName.replace(/[\\r\\n"]/g, "").slice(0, 180) || "business-knowledge.pdf";
+      const fileName = rawName.replace(/[\r\n"]/g, "").slice(0, 180) || "business-knowledge.pdf";
       const timestamp = Math.floor(Date.now() / 1000);
       const folder = `flowbot/ai-employee/${flow.id}`;
       const publicId = `${req.params.nodeId}-${crypto.randomBytes(8).toString("hex")}`;
@@ -150,7 +150,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
            ON CONFLICT (bot_id,node_id) DO UPDATE SET file_name=EXCLUDED.file_name,
              cloudinary_public_id=EXCLUDED.cloudinary_public_id, cloudinary_url=EXCLUDED.cloudinary_url,
              page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count, updated_at=now()`,
-          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\\s+/).filter(Boolean).length]
+          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\s+/).filter(Boolean).length]
         );
         for (let i = 0; i < chunks.length; i++) {
           await client.query(
@@ -185,7 +185,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       }
       res.status(201).json({ document: {
         file_name: fileName, page_count: Number(parsed.numpages) || 0,
-        word_count: extractedText.split(/\\s+/).filter(Boolean).length,
+        word_count: extractedText.split(/\s+/).filter(Boolean).length,
         chunk_count: chunks.length,
       } });
     } catch (error) {
