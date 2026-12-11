@@ -1,4 +1,6 @@
 import { styles } from "../app/styles.js";
+import { CHAT_MODEL_DEFAULTS, ModelSelect, STEP_KINDS, stepDefaults } from "../app/config.jsx";
+import { HeadersEditor } from "./DataTable.jsx";
 
 function StepsEditor({ steps, onChange }) {
   const S = styles;
