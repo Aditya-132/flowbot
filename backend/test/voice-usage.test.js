@@ -50,20 +50,20 @@ test("voice allowance blocks a third distinct free conversation", async () => {
 });
 
 
-test("Starter voice quota is 200 inputs per account-local day", async () => {
+test("Starter paid voice usage is recorded without enforcing a daily cap", async () => {
   const originalQuery = store.pool.query;
   let captured;
   store.pool.query = async (sql, params) => {
     captured = { sql, params };
-    return { rows: [{ plan_id: "starter", usage_limit: 200, used: 200, allowed: false }] };
+    return { rows: [{ plan_id: "starter", usage_limit: 200, used: 201, allowed: true }] };
   };
   try {
     const result = await store.consumeVoiceInput("starter-user", "bot-1|simulator", 2);
-    assert.deepEqual(result, { allowed: false, planId: "starter", used: 200, limit: 200 });
+    assert.deepEqual(result, { allowed: true, planId: "starter", used: 201, limit: 200 });
     assert.deepEqual(captured.params, ["starter-user", "bot-1|simulator", 2, 0]);
     assert.match(captured.sql, /plan_id IN \('starter','test_1rs'\) THEN 200/);
     assert.match(captured.sql, /voice_usage_daily/);
-    assert.match(captured.sql, /request_count\s*<\s*\(SELECT daily_limit FROM plan_limit\)/);
+    assert.doesNotMatch(captured.sql, /request_count\s*<\s*\(SELECT daily_limit FROM plan_limit\)/);
   } finally {
     store.pool.query = originalQuery;
   }
