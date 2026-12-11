@@ -81,6 +81,7 @@ app.post("/api/mini-store/upload", auth.requireAuth,
 app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
 app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false })); // Twilio posts urlencoded
+app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
 
 // async route wrapper → any thrown/rejected error hits the error middleware
