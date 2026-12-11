@@ -330,8 +330,9 @@ const NODE_TYPES = {
     desc: "AI controls navigation across the entire flow, choosing and executing the right blocks for each customer request.",
     defaults: () => ({
       greeting: "🤖 Hi! I'm your AI assistant. Tell me what you need and I'll guide you.",
-      context: "You are a helpful WhatsApp commerce assistant. Guide customers through the available flow blocks. Be concise, friendly and accurate.",
-      // Sarvam credentials/model and safety/limit/error handling are managed internally.
+      context: "You are a helpful WhatsApp customer-support employee. Follow the business instructions and available flow blocks. Be concise, friendly and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or hand over to a human.",
+      provider: "zai",
+      // Provider credentials are managed server-side; never store customer API keys in flow config.
     }),
   },
   ai_shopping_assistant: {
