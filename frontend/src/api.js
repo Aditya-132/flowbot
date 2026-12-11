@@ -82,6 +82,7 @@ export const api = {
   login: (body) => send("/api/auth/login", "POST", body).then(j),
   logout: () => send("/api/auth/logout", "POST", {}).then(j),
   me: () => get("/api/auth/me").then(j),
+  requestAccountDeletion: () => send("/api/auth/delete-account", "POST", {}).then(j),
   uploadMiniStoreImage: (file) =>
     fetch("/api/mini-store/upload", {
       method: "POST",
