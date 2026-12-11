@@ -1133,7 +1133,8 @@ function Builder({ user, onAuthed, onLogout }) {
     flash("↩ Restored the flow from before the last AI edit");
   };
 
-  const flash = (msg, err = false) => { setToast({ msg, err }); setTimeout(() => setToast(null), 2400); };
+  const flash = (msg, err = false) => { setToast({ msg, err }); setTimeout(() => setToast(null), 4200); };
+  useEffect(() => { if (user?.accountRestored) flash("Your account has been restored. The deletion request is cancelled."); }, [user]);
   const refreshList = () => api.listFlows().then(setSavedFlows).catch(() => {});
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
