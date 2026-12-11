@@ -2239,8 +2239,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
+Mandatory safety and brand rules:
+- Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
+- You may explain general treatment concepts neutrally, but clearly distinguish general education from this clinic's services and never invent clinic-specific facts.
+- Never diagnose, prescribe, guarantee outcomes, or decide medical suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
+- Use exact business prices, offers, address, hours, and availability only when present in retrieved knowledge. If missing or conflicting, say the clinic team must confirm; never guess.
+
 Retrieved business knowledge (use only when relevant; never invent missing facts):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\n${part}`).join("\n\n") : "No matching PDF knowledge was found for this question. If the business instructions do not contain the answer, say you are not sure and offer human support."}`,
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\n${part}`).join("\n\n") : "No matching business knowledge was found for this question. If the business instructions do not contain the answer, say you are not sure and offer human support."}`,
       };
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider);
