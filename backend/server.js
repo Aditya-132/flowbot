@@ -500,6 +500,7 @@ app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
+app.post("/api/auth/delete-account", auth.requireAuth, wrap(auth.requestAccountDeletion));
 
 /* ------------------- FlowBot platform billing (Razorpay Standard Checkout) ------------------- */
 app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
@@ -1545,7 +1546,8 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   await processBroadcasts(20000);
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
-  res.json({ ok: true });
+  const accountPurge = await store.purgeExpiredAccounts();
+  res.json({ ok: true, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,
