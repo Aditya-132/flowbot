@@ -95,6 +95,9 @@ function Builder({ user, onAuthed, onLogout }) {
   const [aiEmployeePdf, setAiEmployeePdf] = useState(null);
   const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
   const [aiEmployeeMemoryRows, setAiEmployeeMemoryRows] = useState([]);
+
+  const [botName, setBotName] = useState("FreshMart Grocery Store");
+  const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
   useEffect(() => {
     if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
     let active = true;
@@ -105,8 +108,6 @@ function Builder({ user, onAuthed, onLogout }) {
     })).then(groups => { if(active) setAiEmployeeMemoryRows(groups.flat()); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes]);
-  const [botName, setBotName] = useState("FreshMart Grocery Store");
-  const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
