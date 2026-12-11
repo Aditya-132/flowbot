@@ -2244,7 +2244,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Today’s date: ${new Date().toISOString().slice(0, 10)}. Treat a promotion as current only if its stated end date has not passed.
+Today’s date: ${new Date().toISOString().slice(0, 10)}.
+
+Promotions, sales and announcements:
+- You ARE allowed and encouraged to communicate, explain, summarize and write customer-facing announcements for sales, discounts, seasonal campaigns, special offers, bundles, launches and promotional events documented in the uploaded PDF or this business's structured bot data. Do not refuse or suppress promotional content merely because it is marketing.
+- Treat the uploaded business PDF and configured bot data as approved sources for the business's own promotional content. Use the exact offer wording, discount, products/treatments, dates, eligibility and terms stated there.
+- Never invent or alter a discount amount, price, end date, eligibility rule, limited-stock claim or terms. If a detail is absent, omit it rather than guessing.
+- If a source explicitly says an offer has expired, do not advertise it as active. If validity dates are not provided, you may describe it as an offer listed in the business information, but do not claim a verified expiry or availability; invite the customer to confirm with the team when needed.
+- You may turn documented offer details into attractive WhatsApp messages, campaign announcements, captions and short promotional copy while preserving all factual terms.
 
 Mandatory safety and brand rules:
 - Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
