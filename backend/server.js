@@ -38,6 +38,137 @@ const PORT = process.env.PORT || 3001;
 const app = express();
 app.use(cors());
 
+// AI Employee PDFs: upload to Cloudinary as raw assets, extract text once, and persist
+// tenant/block-scoped chunks in PostgreSQL. This route is deliberately separate from other AI blocks.
+function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
+  const text = String(value || "").replace(/\\r/g, "").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
+  const chunks = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + maxChars);
+    if (end < text.length) {
+      const boundary = text.lastIndexOf(" ", end);
+      if (boundary > start + Math.floor(maxChars * 0.65)) end = boundary;
+    }
+    const part = text.slice(start, end).trim();
+    if (part) chunks.push(part);
+    if (end >= text.length) break;
+    start = Math.max(start + 1, end - overlap);
+  }
+  return chunks;
+}
+
+app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, wrap(async (req, res) => {
+  await store.ready();
+  const flow = await store.get(req.params.flowId);
+  if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
+  const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+  if (!node) return res.status(404).json({ error: "AI Employee block not found." });
+  const { rows } = await store.pool.query(
+    "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+    [flow.id, node.id]
+  );
+  res.json({ document: rows[0] || null });
+}));
+
+app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
+  express.raw({ type: "application/pdf", limit: "10mb" }),
+  async (req, res) => {
+    let uploadedPublicId = "";
+    try {
+      await store.ready();
+      const flow = await store.get(req.params.flowId);
+      if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
+      const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+      if (!node) return res.status(404).json({ error: "AI Employee block not found." });
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        return res.status(400).json({ error: "Choose a PDF to upload." });
+      if (req.body.subarray(0, 5).toString("ascii") !== "%PDF-")
+        return res.status(415).json({ error: "The selected file is not a valid PDF." });
+
+      const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+      const apiKey = String(process.env.CLOUDINARY_API_KEY || "").trim();
+      const apiSecret = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+      if (!cloudName || !apiKey || !apiSecret)
+        return res.status(503).json({ error: "PDF uploads are not configured. Contact the FlowBot team." });
+
+      let parsed;
+      try {
+        const pdfParse = require("pdf-parse");
+        parsed = await pdfParse(req.body);
+      } catch (error) {
+        console.error("AI Employee PDF parsing failed:", error.message);
+        return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
+      }
+      const extractedText = String(parsed.text || "").replace(/\\u0000/g, "").trim();
+      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Please upload a text-based PDF." });
+      if (extractedText.length > 500000)
+        return res.status(413).json({ error: "This PDF contains too much text. Please keep it under 500,000 extracted characters." });
+      const chunks = splitAiEmployeeText(extractedText);
+      if (!chunks.length) return res.status(422).json({ error: "No readable text was found in this PDF." });
+
+      const rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
+      const fileName = rawName.replace(/[\\r\\n"]/g, "").slice(0, 180) || "business-knowledge.pdf";
+      const timestamp = Math.floor(Date.now() / 1000);
+      const folder = `flowbot/ai-employee/${flow.id}`;
+      const publicId = `${req.params.nodeId}-${crypto.randomBytes(8).toString("hex")}`;
+      uploadedPublicId = publicId;
+      const signatureBase = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
+      const signature = crypto.createHash("sha1").update(signatureBase + apiSecret).digest("hex");
+      const form = new FormData();
+      form.append("file", new Blob([req.body], { type: "application/pdf" }), fileName);
+      form.append("api_key", apiKey);
+      form.append("timestamp", String(timestamp));
+      form.append("folder", folder);
+      form.append("public_id", publicId);
+      form.append("signature", signature);
+      const upload = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/upload`, {
+        method: "POST", body: form,
+      });
+      const asset = await upload.json().catch(() => ({}));
+      if (!upload.ok || !asset.secure_url || !asset.public_id) {
+        uploadedPublicId = "";
+        console.error("AI Employee Cloudinary upload failed:", asset.error?.message || upload.status);
+        return res.status(502).json({ error: "PDF upload failed. Please try again." });
+      }
+      uploadedPublicId = asset.public_id;
+
+      const client = await store.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("DELETE FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2", [flow.id, node.id]);
+        await client.query(
+          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+           ON CONFLICT (bot_id,node_id) DO UPDATE SET file_name=EXCLUDED.file_name,
+             cloudinary_public_id=EXCLUDED.cloudinary_public_id, cloudinary_url=EXCLUDED.cloudinary_url,
+             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count, updated_at=now()`,
+          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\\s+/).filter(Boolean).length]
+        );
+        for (let i = 0; i < chunks.length; i++) {
+          await client.query(
+            "INSERT INTO ai_employee_knowledge_chunks (bot_id,node_id,chunk_index,content) VALUES ($1,$2,$3,$4)",
+            [flow.id, node.id, i, chunks[i]]
+          );
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      res.status(201).json({ document: {
+        file_name: fileName, page_count: Number(parsed.numpages) || 0,
+        word_count: extractedText.split(/\\s+/).filter(Boolean).length,
+        chunk_count: chunks.length,
+      } });
+    } catch (error) {
+      console.error("AI Employee PDF upload failed:", error.message);
+      res.status(500).json({ error: "Unable to process this PDF right now." });
+    }
+  });
+
 // Authenticated server-side Cloudinary upload for Mini Store product images.
 // The browser sends raw image bytes; Cloudinary credentials never reach the client.
 app.post("/api/mini-store/upload", auth.requireAuth,
