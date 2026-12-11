@@ -400,7 +400,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if(action.action==="update" && !action.recordId) return null;
     const keys=Object.keys(action.data);
     if(!keys.length || keys.length>30) return null;
-    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId:action.action==="update"?action.recordId:null,data:action.data});
+    const recordId=action.action==="update"?action.recordId:null;
+    const conflict=await store.findAiEmployeeScheduleConflict({botId:flow.id,nodeId,recordId,data:action.data});
+    if(conflict) return {conflict:true};
+    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
   };
 
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
