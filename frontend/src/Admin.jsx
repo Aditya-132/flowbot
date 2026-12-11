@@ -5,6 +5,7 @@ import "./admin.css";
 const NAV = [
   ["overview", "◫", "Overview"],
   ["users", "♙", "Users"],
+  ["deletions", "↶", "Deletion queue"],
   ["bots", "▦", "Bots"],
   ["billing", "₹", "Billing"],
   ["plans", "◇", "Plans & pricing"],
@@ -93,6 +94,7 @@ export default function AdminApp() {
       let result;
       if (target === "overview") result = await request("/overview");
       else if (target === "users") result = await request("/users?q=" + encodeURIComponent(q) + "&limit=25&offset=" + pageOffset);
+      else if (target === "deletions") result = await request("/deletion-queue?q=" + encodeURIComponent(q) + "&limit=25&offset=" + pageOffset);
       else if (target === "bots") result = await request("/bots?q=" + encodeURIComponent(q));
       else if (target === "plans") result = await request("/plans");
       else if (target === "billing") {
@@ -134,6 +136,18 @@ export default function AdminApp() {
       setLoginError("");
     } catch (e) { setToken(null); setAdmin(null); setLoginError(e.message); }
     finally { setLoginBusy(false); setAuthChecked(true); }
+  };
+
+  const cancelDeletion = async (user) => {
+    if (!user || !window.confirm("Cancel scheduled deletion for " + user.email + "? Their account and previously active bots will be restored.")) return;
+    setActionBusy(true);
+    try {
+      await send("/users/" + encodeURIComponent(user.id) + "/cancel-deletion", {});
+      await load("deletions");
+      await load("users");
+      if (selectedUser?.id === user.id) await openUser({ ...user, status: "active" });
+    } catch (e) { setError(e.message); }
+    finally { setActionBusy(false); }
   };
 
   const changeUserStatus = async () => {
@@ -203,7 +217,8 @@ export default function AdminApp() {
         {loading && <div className="adm-loading-inline"><span className="adm-spinner"/>Refreshing data…</div>}
 
         {section === "overview" && <Overview data={data.overview || {}} onNavigate={setSection}/>}
-        {section === "users" && <UsersView data={data.users || {}} search={search} setSearch={(v) => { setSearch(v); setOffset(0); }} onSearch={() => load("users", search, 0)} onOpen={openUser} onPage={(v) => { setOffset(v); load("users", search, v); }}/>}
+        {section === "users" && <UsersView data={data.users || {}} search={search} setSearch={(v) => { setSearch(v); setOffset(0); }} onSearch={() => load("users", search, 0)} onOpen={openUser} onPage={(v) => { setOffset(v); load("users", search, v); }}/>} 
+        {section === "deletions" && <DeletionQueueView data={data.deletions || {}} search={search} setSearch={(v) => { setSearch(v); setOffset(0); }} onSearch={() => load("deletions", search, 0)} onCancel={cancelDeletion} onPage={(v) => { setOffset(v); load("deletions", search, v); }}/>}
         {section === "bots" && <BotsView data={data.bots || {}} search={search} setSearch={setSearch} onSearch={() => load("bots", search, 0)}/>}
         {section === "billing" && <BillingView data={data} onRefresh={() => load("billing")}/>}
         {section === "plans" && <PlansView data={data.plans || {}} onSave={async (plan) => { await send("/plans/" + plan.id, plan, "PUT"); await load("plans"); }}/>}
@@ -262,6 +277,19 @@ function UsersView({ data, search, setSearch, onSearch, onOpen, onPage }) {
     { key: "action", label: "", render: (u) => <button className="adm-table-action" onClick={() => onOpen(u)}>View account →</button> },
   ];
   return <><SectionHead title="Users & accounts" subtitle={number(data.total)} action={<form className="adm-search" onSubmit={(e) => { e.preventDefault(); onSearch(); }}><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search email, name or phone"/><button>Search</button></form>}/><div className="adm-card"><Table columns={columns} rows={data.users || []} empty="No matching accounts yet."/></div><div className="adm-pagination"><span>Showing {data.users?.length || 0} of {number(data.total)} accounts</span><div><button disabled={!data.offset} onClick={() => onPage(Math.max(0, data.offset - data.limit))}>← Previous</button><button disabled={(data.offset || 0) + (data.limit || 25) >= (data.total || 0)} onClick={() => onPage((data.offset || 0) + (data.limit || 25))}>Next →</button></div></div></>;
+}
+
+function DeletionQueueView({ data, search, setSearch, onSearch, onCancel, onPage }) {
+  const columns = [
+    { key: "account", label: "Account", render: (u) => <span className="adm-strong-cell">{u.name || "—"}<small>{u.email}</small></span> },
+    { key: "phone", label: "Phone", render: (u) => (u.country_code || "") + " " + (u.phone || "—") },
+    { key: "bot_count", label: "Bots", render: (u) => number(u.bot_count) },
+    { key: "deletion_requested_at", label: "Requested", render: (u) => date(u.deletion_requested_at) },
+    { key: "scheduled_purge_at", label: "Permanent deletion", render: (u) => date(u.scheduled_purge_at) },
+    { key: "days_remaining", label: "Days left", render: (u) => <Pill tone={Number(u.days_remaining) <= 3 ? "red" : "neutral"}>{number(u.days_remaining)} days</Pill> },
+    { key: "action", label: "", render: (u) => <button className="adm-table-action" onClick={() => onCancel(u)}>Cancel deletion</button> },
+  ];
+  return <><SectionHead title="Scheduled account deletions" subtitle={number(data.total)} action={<form className="adm-search" onSubmit={(e) => { e.preventDefault(); onSearch(); }}><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search email, name or phone"/><button>Search</button></form>}/><div className="adm-info-banner">Only accounts still inside the 30-day recovery window appear here. Cancelling deletion restores the account and its previously active bots; the user can sign in again.</div><div className="adm-card"><Table columns={columns} rows={data.users || []} empty="No accounts are currently scheduled for deletion."/></div><div className="adm-pagination"><span>Showing {data.users?.length || 0} of {number(data.total)} scheduled accounts</span><div><button disabled={!data.offset} onClick={() => onPage(Math.max(0, data.offset - data.limit))}>← Previous</button><button disabled={(data.offset || 0) + (data.limit || 25) >= (data.total || 0)} onClick={() => onPage((data.offset || 0) + (data.limit || 25))}>Next →</button></div></div></>;
 }
 
 function BotsView({ data, search, setSearch, onSearch }) {
