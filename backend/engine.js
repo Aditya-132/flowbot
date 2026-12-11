@@ -2235,7 +2235,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const employeeProvider = cur.type === "ai_employee" ? "zai" : "groq";
     let employeeConfig = c;
     if (cur.type === "ai_employee") {
-      const knowledge = await hooks?.getAiEmployeeKnowledge?.(cur.id, t).catch(() => []) || [];
+      const knowledge = hooks?.getAiEmployeeKnowledge
+        ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
+        : [];
       employeeConfig = {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
