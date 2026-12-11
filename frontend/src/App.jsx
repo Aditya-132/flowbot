@@ -2425,8 +2425,14 @@ function Builder({ user, onAuthed, onLogout }) {
                     AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
                   </div>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                    ✓ FlowBot AI — managed provider. Free uses Groq; Starter and Scale use Sarvam. No API key or model setup required.
+                    ✓ GLM-5.3-Flash is the default low-cost support model. The API key stays on the FlowBot server; configure ZAI_API_KEY in deployment environment variables.
                   </div>
+                  <Field label="AI model">
+                    <select style={S.input} value={selNode.config.provider || "zai"} onChange={(e) => updateConfig(selNode.id, { provider: e.target.value })}>
+                      <option value="zai">GLM-5.3-Flash (recommended)</option>
+                      <option value="sarvam">Sarvam (plan-managed)</option>
+                    </select>
+                  </Field>
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
 
