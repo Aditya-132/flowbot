@@ -655,28 +655,54 @@ module.exports = {
       [String(botId),String(nodeId),String(recordId)]);
     return rows;
   },
+  // Legacy read-only conflict helper. The authoritative check now runs inside saveAiEmployeeRecord's transaction.
   findAiEmployeeScheduleConflict: async ({botId,nodeId,recordId,data}) => {
-    let candidate=data&&typeof data==="object"&&!Array.isArray(data)?{...data}:{};
+    const candidate=data&&typeof data==="object"&&!Array.isArray(data)?{...data}:{};
     if(recordId){
       const own=await pool.query("SELECT data FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3",[String(recordId),String(botId),String(nodeId)]);
-      if(own.rows[0]) candidate={...(own.rows[0].data||{}),...candidate};
+      if(own.rows[0]) Object.assign(candidate,{...(own.rows[0].data||{}),...candidate});
     }
-    const dateKey=Object.keys(candidate).find(k=>/(appointment|booking|visit)?.*date|date/i.test(k));
-    const timeKey=Object.keys(candidate).find(k=>/(appointment|booking|visit)?.*time|time|slot/i.test(k));
-    if(!dateKey||!timeKey||!candidate[dateKey]||!candidate[timeKey]) return false;
-    const {rows}=await pool.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2 ORDER BY updated_at DESC LIMIT 1000",[String(botId),String(nodeId)]);
-    return rows.some(row=>String(row.id)!==String(recordId||"") && String(row.data?.[dateKey]||"")===String(candidate[dateKey]) && String(row.data?.[timeKey]||"")===String(candidate[timeKey]));
+    const pick=(obj,re)=>Object.entries(obj||{}).find(([k,v])=>re.test(k)&&v!=null&&String(v).trim()!=="")?.[1];
+    const date=pick(candidate,/(date|day)/i), time=pick(candidate,/(time|slot)/i);
+    if(!date||!time) return false;
+    const {rows}=await pool.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
+    return rows.some(row=>{
+      if(String(row.id)===String(recordId||"")) return false;
+      const status=String(pick(row.data,/(status|state)/i)||"").toLowerCase();
+      if(["cancelled","canceled","deleted","no-show","no_show"].includes(status)) return false;
+      return String(pick(row.data,/(date|day)/i)||"")===String(date)&&String(pick(row.data,/(time|slot)/i)||"")===String(time);
+    });
   },
   saveAiEmployeeRecord: async ({botId,nodeId,contact,phone,channel,recordId,data}) => {
     const clean=data&&typeof data==="object"&&!Array.isArray(data)?data:{};
     const client=await pool.connect();
     try {
-      await client.query("BEGIN"); let old=null,row=null,action="created";
+      await client.query("BEGIN");
+      let old=null,row=null,action="created";
       if(recordId){
         const found=await client.query("SELECT * FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND contact=$4 FOR UPDATE",[String(recordId),String(botId),String(nodeId),String(contact)]);
         if(!found.rows[0]) throw new Error("record_not_found");
-        old=found.rows[0].data||{}; const merged={...old,...clean};
-        const updated=await client.query(`UPDATE ai_employee_records SET data=$2::jsonb,phone=COALESCE($3,phone),channel=$4,updated_at=now() WHERE id=$1 RETURNING *`,[found.rows[0].id,JSON.stringify(merged),phone||null,String(channel||"")]);
+        old=found.rows[0].data||{};
+      }
+      const candidate={...(old||{}),...clean};
+      const pick=(obj,re)=>Object.entries(obj||{}).find(([k,v])=>re.test(k)&&v!=null&&String(v).trim()!=="")?.[1];
+      const date=pick(candidate,/(date|day)/i), time=pick(candidate,/(time|slot)/i);
+      if(date&&time){
+        // Serialize all writes to the same bot/employee/date/time slot, including concurrent webhook workers.
+        const lockKey=[botId,nodeId,String(date).trim().toLowerCase(),String(time).trim().toLowerCase()].join("|");
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[lockKey]);
+        const existing=await client.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2 AND ($3::bigint IS NULL OR id<>$3::bigint)",[String(botId),String(nodeId),recordId?String(recordId):null]);
+        const conflict=existing.rows.some(existingRow=>{
+          const status=String(pick(existingRow.data,/(status|state)/i)||"").toLowerCase();
+          if(["cancelled","canceled","deleted","no-show","no_show"].includes(status)) return false;
+          return String(pick(existingRow.data,/(date|day)/i)||"").trim().toLowerCase()===String(date).trim().toLowerCase()
+            && String(pick(existingRow.data,/(time|slot)/i)||"").trim().toLowerCase()===String(time).trim().toLowerCase();
+        });
+        if(conflict){await client.query("ROLLBACK");return {conflict:true};}
+      }
+      if(recordId){
+        const merged=candidate;
+        const updated=await client.query(`UPDATE ai_employee_records SET data=$2::jsonb,phone=COALESCE($3,phone),channel=$4,updated_at=now() WHERE id=$1 RETURNING *`,[String(recordId),JSON.stringify(merged),phone||null,String(channel||"")]);
         row=updated.rows[0]; action="updated";
       } else {
         const inserted=await client.query(`INSERT INTO ai_employee_records (bot_id,node_id,contact,phone,channel,data) VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING *`,[String(botId),String(nodeId),String(contact),phone||null,String(channel||""),JSON.stringify(clean)]);
