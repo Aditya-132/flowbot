@@ -74,7 +74,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
 });
 
 app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
-  express.raw({ type: "application/pdf", limit: "10mb" }),
+  express.raw({ type: "application/pdf", limit: "4mb" }),
   async (req, res) => {
     let uploadedPublicId = "";
     try {
@@ -114,7 +114,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       const fileName = rawName.replace(/[\r\n"]/g, "").slice(0, 180) || "business-knowledge.pdf";
       const timestamp = Math.floor(Date.now() / 1000);
       const folder = `flowbot/ai-employee/${flow.id}`;
-      const publicId = `${req.params.nodeId}-${crypto.randomBytes(8).toString("hex")}`;
+      const publicId = `${req.params.nodeId}-${crypto.randomBytes(8).toString("hex")}.pdf`;
       uploadedPublicId = publicId;
       const signatureBase = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
       const signature = crypto.createHash("sha1").update(signatureBase + apiSecret).digest("hex");
