@@ -2481,7 +2481,7 @@ function Builder({ user, onAuthed, onLogout }) {
                             return;
                           }
                           if (file.size > 4 * 1024 * 1024) {
-                            flash("PDF must be 10 MB or smaller.", true);
+                            flash("PDF must be 4 MB or smaller.", true);
                             return;
                           }
                           setAiEmployeePdfBusy(true);
