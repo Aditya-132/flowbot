@@ -59,7 +59,7 @@ function Tile({ icon, title, description, action, label = "Open page" }) {
 }
 
 export default function WorkspaceShell({
-  page, setPage, children, user, botName, botId, savedFlows = [],
+  page, setPage, children, user, botName, botId, savedFlows = [], aiEmployeeMemoryRows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText,
@@ -118,8 +118,13 @@ export default function WorkspaceShell({
         <div className="fbw-feature"><span className="fbw-feature-icon">✦</span><div><h3>Flexible customer records</h3><p>The AI can capture useful fields dynamically instead of being restricted to one fixed form or predefined schema.</p></div></div>
         <div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Bookings & schedule changes</h3><p>Appointment dates, times, status and rescheduling preferences belong here. The AI should check existing records for conflicts before confirming a different time.</p></div></div>
       </div>
-      <div className="fbw-section-head"><div><h3>AI-captured records</h3><p>Customer details collected for follow-up and business actions.</p></div></div>
-      <div className="fbw-empty">No AI-captured records to display yet. Record storage and schedule-conflict handling will be connected in a later implementation step.</div>
+      <div className="fbw-section-head"><div><h3>AI-captured records</h3><p>Customer details collected for follow-up and business actions. Records are grouped by AI Employee block.</p></div></div>
+      {!botId ? <div className="fbw-empty">Select or save a bot to view its AI Employee records.</div> : aiEmployeeMemoryRows.length === 0 ? <div className="fbw-empty">No AI-captured records yet. Add capture instructions in an AI Employee block to enable collection.</div> :
+        <div className="fbw-grid">{aiEmployeeMemoryRows.map(row => <div className="fbw-integration-card" key={row.nodeId + ":" + row.id}>
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">✦</span><div><b>{row.employeeLabel} · Record #{row.id}</b><small>{row.phone || row.contact} · {row.channel || "unknown channel"}</small></div></div>
+          <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,lineHeight:1.6,color:"#405047",background:"#f7faf8",padding:12,borderRadius:9,margin:0}}>{JSON.stringify(row.data || {},null,2)}</pre>
+          <small style={{color:"#87948b"}}>Updated {row.updated_at ? new Date(row.updated_at).toLocaleString() : "recently"}</small>
+        </div>)}</div>}
     </div>;
     if (page === "time-machine") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Test changes before they go live</h3><p>Time Machine replays up to 20 recent real conversations through your saved flow and current draft. It is a dry run: no messages, APIs or emails are sent.</p><button className="fbw-primary" onClick={onRunTimeMachine}>Run Time Machine →</button></div></div></div>;
     if (page === "mini-store" || page === "orders") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▣</span><div><h3>{page === "orders" ? "Order operations" : "WhatsApp Mini Store"}</h3><p>{page === "orders" ? "Order and billing journeys are configured through your flow's commerce blocks." : "Build product discovery, cart and checkout experiences with Store Catalog and Cart blocks."}</p><button className="fbw-primary" onClick={onOpenBuilder}>Open commerce flow in builder →</button></div></div></div>;
