@@ -88,12 +88,23 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
-  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","analytics","heatmap","broadcasts","data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
   const [aiEmployeePdf, setAiEmployeePdf] = useState(null);
   const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
+  const [aiEmployeeMemoryRows, setAiEmployeeMemoryRows] = useState([]);
+  useEffect(() => {
+    if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
+    let active = true;
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
+    Promise.all(employees.map(async n => {
+      try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee"})); }
+      catch { return []; }
+    })).then(groups => { if(active) setAiEmployeeMemoryRows(groups.flat()); });
+    return () => { active = false; };
+  }, [workspacePage,botId,nodes]);
   const [botName, setBotName] = useState("FreshMart Grocery Store");
   const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
@@ -998,6 +1009,7 @@ function Builder({ user, onAuthed, onLogout }) {
       botName={botName}
       botId={botId}
       savedFlows={savedFlows}
+      aiEmployeeMemoryRows={aiEmployeeMemoryRows}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
       onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
