@@ -53,6 +53,6 @@ test("keeps large catalogue retrieval within a compact prompt budget", () => {
     { id: "large-catalog", type: "catalog", config: { title: "Treatments", items: manyItems } },
   ];
   const result = getStructuredAiEmployeeKnowledge(largeNodes, "employee-1", "list all treatments");
-  assert.ok(result.join("\\n").length <= 6500);
-  assert.ok(!result.join("\\n").includes("Long description"));
+  assert.ok(result.join("\n").length <= 6500);
+  assert.ok(!result.join("\n").includes("Long description"));
 });
