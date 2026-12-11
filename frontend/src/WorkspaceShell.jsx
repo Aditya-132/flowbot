@@ -10,6 +10,7 @@ const NAV = [
   ]},
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
+    ["learning", "✦", "Learning Center"],
   ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
@@ -31,6 +32,7 @@ const NAV = [
 const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
+  learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],
@@ -85,6 +87,19 @@ export default function WorkspaceShell({
       <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft flow"}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">Your saved bots will appear here. Create your first flow in the builder.</div>}</div>
     </div>;
     if (page === "inbox") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Customer conversations</h3><p>Read incoming WhatsApp chats, reply as an agent and hand conversations back to the bot whenever needed.</p><button className="fbw-primary" onClick={onOpenInbox}>Open live inbox →</button></div></div></div>;
+    if (page === "learning") return <div className="fbw-page">
+      <div className="fbw-callout"><b>Teach your AI Employee once. Reuse the verified answer.</b><span>Questions the employee cannot confidently answer will appear here. Staff can review each question, write the approved business answer and publish it to this bot's knowledge base. Customer messages are never treated as verified facts.</span></div>
+      <div className="fbw-grid fbw-grid-2">
+        <div className="fbw-feature"><span className="fbw-feature-icon">⌕</span><div><h3>Unanswered questions</h3><p>Review questions that need a trusted business answer. Similar questions can be grouped to avoid teaching the same thing repeatedly.</p><span className="fbw-status">Learning queue · backend connection pending</span></div></div>
+        <div className="fbw-feature"><span className="fbw-feature-icon">✓</span><div><h3>Verified knowledge</h3><p>Answers approved by your staff become reusable knowledge. You can later edit or retire outdated answers.</p><span className="fbw-status">Staff approval required</span></div></div>
+      </div>
+      <div className="fbw-section-head"><div><h3>How staff teaches the employee</h3><p>Only approved corrections are published.</p></div></div>
+      <div className="fbw-list">
+        <div className="fbw-list-row"><span className="fbw-bot-mark">1</span><span className="fbw-list-main"><b>Open a question</b><small>Check what the customer asked and the answer the employee gave.</small></span></div>
+        <div className="fbw-list-row"><span className="fbw-bot-mark">2</span><span className="fbw-list-main"><b>Write the correct answer</b><small>Use clinic/business-approved details; customer claims remain unverified.</small></span></div>
+        <div className="fbw-list-row"><span className="fbw-bot-mark">3</span><span className="fbw-list-main"><b>Approve & Teach</b><small>Publish the answer to this bot's knowledge base for future matching questions.</small></span></div>
+      </div>
+    </div>;
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
       <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
