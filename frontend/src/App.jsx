@@ -2425,18 +2425,32 @@ function Builder({ user, onAuthed, onLogout }) {
                     AI can navigate to any block in this flow, execute it using FlowBot's existing engine, and choose another block after each customer reply. Connect this block from your Welcome or another entry path.
                   </div>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
-                    ✓ GLM-5.3-Flash is the default low-cost support model. The API key stays on the FlowBot server; configure ZAI_API_KEY in deployment environment variables.
+                    ✓ FlowBot AI — managed provider. Free uses Groq; Starter and Scale use Sarvam. No API key or model setup required.
                   </div>
-                  <Field label="AI model">
-                    <select style={S.input} value={selNode.config.provider || "zai"} onChange={(e) => updateConfig(selNode.id, { provider: e.target.value })}>
-                      <option value="zai">GLM-5.3-Flash (recommended)</option>
-                      <option value="sarvam">Sarvam (plan-managed)</option>
-                    </select>
-                  </Field>
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
 
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
+                </>)}
+
+                {selNode.type === "ai_employee" && (<>
+                  <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
+                    ✓ Dedicated AI Employee powered only by GLM-5.3-Flash. No Sarvam/Groq model selector. Configure ZAI_API_KEY on the backend server.
+                  </div>
+                  <Field label="Business instructions">
+                    <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
+                      placeholder="Describe your business, products, services, prices, policies, support rules and when to hand over to a human."
+                      onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} />
+                  </Field>
+                  <Field label="Greeting">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""}
+                      onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
+                  </Field>
+                  <Field label="Error message">
+                    <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""}
+                      onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow. PDF knowledge upload is the next part of this feature.</div>
                 </>)}
 
                 {selNode.type === "ai_reply" && (<>
@@ -2564,7 +2578,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
