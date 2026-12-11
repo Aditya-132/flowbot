@@ -121,6 +121,7 @@ async function login(req, res) {
       [user.id]
     );
     if (!restored.rows[0]) return res.status(403).json({ error: "The 30-day recovery period has expired. This account is no longer available." });
+    await store.pool.query(`UPDATE flows SET active=COALESCE(deletion_was_active,false), deletion_was_active=NULL WHERE user_id=$1`, [user.id]);
     accountRestored = true;
   }
   const token = await createSession(user.id);
@@ -138,6 +139,7 @@ async function requestAccountDeletion(req, res) {
     [req.user.id]
   );
   if (!result.rows[0]) return res.status(409).json({ error: "Account deletion is already pending or this account is unavailable." });
+  await store.pool.query(`UPDATE flows SET deletion_was_active=active, active=false, widget_enabled=false, share_enabled=false WHERE user_id=$1`, [req.user.id]);
   await store.pool.query(`DELETE FROM sessions WHERE user_id=$1`, [req.user.id]);
   const requestedAt = result.rows[0].deletion_requested_at;
   res.json({ ok: true, deletionRequestedAt: requestedAt, scheduledFor: new Date(new Date(requestedAt).getTime() + 30 * 86400000).toISOString() });
