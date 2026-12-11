@@ -34,6 +34,12 @@ test("retrieves configured promotion FAQ without a web search", () => {
   assert.ok(result.some((entry) => entry.includes("seasonal promotion")));
 });
 
+test("retrieves both named treatments for a comparison", () => {
+  const result = getStructuredAiEmployeeKnowledge(nodes, "employee-1", "what is the difference between Microneedling and Carbon Laser");
+  assert.ok(result.some((entry) => entry.includes("Microneedling")));
+  assert.ok(result.some((entry) => entry.includes("Carbon Laser")));
+});
+
 test("does not expose another AI Employee node's knowledge", () => {
   assert.deepEqual(getStructuredAiEmployeeKnowledge(nodes, "not-this-node", "address"), []);
 });
