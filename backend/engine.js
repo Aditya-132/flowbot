@@ -2239,6 +2239,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
+Today’s date: ${new Date().toISOString().slice(0, 10)}. Treat a promotion as current only if its stated end date has not passed.
+
 Mandatory safety and brand rules:
 - Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
 - You may explain general treatment concepts neutrally, but clearly distinguish general education from this clinic's services and never invent clinic-specific facts.
