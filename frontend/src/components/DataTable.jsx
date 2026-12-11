@@ -1,5 +1,6 @@
 import React from "react";
 import { styles } from "../app/styles.js";
+import { fmtTs } from "../app/flowUtils.js";
 
 function HeadersEditor({ value, onChange }) {
   return (
