@@ -81,8 +81,6 @@ app.post("/api/mini-store/upload", auth.requireAuth,
 app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
 app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false })); // Twilio posts urlencoded
-app.use("/api/email-tracking", require("./email-tracking"));
-app.use("/api/email-tracking/google", require("./email-google"));
 
 // async route wrapper → any thrown/rejected error hits the error middleware
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -94,6 +92,9 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 app.use((req, res, next) => {
   store.ready().then(() => next()).catch(next);
 });
+
+app.use("/api/email-tracking", require("./email-tracking"));
+app.use("/api/email-tracking/google", require("./email-google"));
 
 /* ------------------- Collected-data table -------------------
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
