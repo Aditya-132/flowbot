@@ -339,6 +339,9 @@ const NODE_TYPES = {
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "",
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
     }),
   },
@@ -348,6 +351,9 @@ const NODE_TYPES = {
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "",
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
     }),
   },
