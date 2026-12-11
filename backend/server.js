@@ -116,7 +116,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       const folder = `flowbot/ai-employee/${flow.id}`;
       const publicId = `${req.params.nodeId}-${crypto.randomBytes(8).toString("hex")}.pdf`;
       uploadedPublicId = publicId;
-      const signatureBase = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
+      const signatureBase = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}&type=authenticated`;
       const signature = crypto.createHash("sha1").update(signatureBase + apiSecret).digest("hex");
       const form = new FormData();
       form.append("file", new Blob([req.body], { type: "application/pdf" }), fileName);
@@ -124,6 +124,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       form.append("timestamp", String(timestamp));
       form.append("folder", folder);
       form.append("public_id", publicId);
+      form.append("type", "authenticated");
       form.append("signature", signature);
       const upload = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/upload`, {
         method: "POST", body: form,
@@ -170,11 +171,12 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         try {
           const deleteTimestamp = Math.floor(Date.now() / 1000);
           const deleteSignature = crypto.createHash("sha1")
-            .update(`public_id=${oldPublicId}&timestamp=${deleteTimestamp}${apiSecret}`).digest("hex");
+            .update(`public_id=${oldPublicId}&timestamp=${deleteTimestamp}&type=authenticated${apiSecret}`).digest("hex");
           const deleteForm = new FormData();
           deleteForm.append("public_id", oldPublicId);
           deleteForm.append("api_key", apiKey);
           deleteForm.append("timestamp", String(deleteTimestamp));
+          deleteForm.append("type", "authenticated");
           deleteForm.append("signature", deleteSignature);
           await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/destroy`, {
             method: "POST", body: deleteForm,
