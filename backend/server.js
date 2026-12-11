@@ -63,7 +63,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     await store.ready();
     const flow = await store.get(req.params.flowId);
     if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-    const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+    const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && ["ai_employee", "ai_employee_sarvam"].includes(n.type));
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
       "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
@@ -379,8 +379,40 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       );
       pdfKnowledge = rows.map((row) => row.content);
     }
-    return [...structured, ...pdfKnowledge].slice(0, 10);
+    const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
+    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, 10);
+    // No second model call: queue only clear business-specific fact/availability questions
+    // for staff review when neither configured sources nor approved knowledge matched.
+    const businessSpecific = /\\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\\b/i.test(q);
+    if (!combined.length && businessSpecific) {
+      await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
+    }
+    return combined;
   };
+  hooks.aiEmployeeContact = String(from || key);
+  hooks.aiEmployeePhone = String(from || "");
+  hooks.aiEmployeeChannel = String(channel || "");
+  hooks.getAiEmployeeMemory = async (nodeId) => {
+    const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
+    const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
+    const records=await store.listAiEmployeeRecords(flow.id,nodeId,20,key);
+    return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at}))};
+  };
+  hooks.saveAiEmployeeMemory = async (nodeId, action) => {
+    const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
+    const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
+    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
+    if(!settings.enabled || !String(settings.captureInstructions||"").trim()) return null;
+    if(!action || !["create","update"].includes(action.action) || !action.data || typeof action.data!=="object" || Array.isArray(action.data)) return null;
+    if(action.action==="update" && !action.recordId) return null;
+    const keys=Object.keys(action.data);
+    if(!keys.length || keys.length>30) return null;
+    const recordId=action.action==="update"?action.recordId:null;
+    // Conflict detection and persistence share one transaction/advisory slot lock.
+    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
+  };
+
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
@@ -766,10 +798,12 @@ const planFlowError = (nodes, plan) => {
   const features = [
     ["ai_takeover", "AI Takeover"],
     ["ai_shopping_assistant", "AI Shopping Assistant"],
+    ["ai_employee", "AI Employee"],
+    ["ai_employee_sarvam", "AI Employee"],
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
-    if (required && !planHas(plan, required[1])) return required[1] + " requires a paid plan.";
+    if (required && !planHas(plan, required[1])) return required[1] === "AI Employee" ? "AI Employee is a premium feature (₹2,000 per employee/month), currently included in Starter." : required[1] + " requires a paid plan.";
     if (String(node.type || "").startsWith("shopify_") && !planHas(plan, "Shopify integration"))
       return "Shopify integration requires a paid FlowBot plan.";
   }
@@ -1435,6 +1469,75 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
   res.json({ ...dataPayload(await store.listBotVariables(f.id, rowLimit), f.nodes), shareKey: f.dataShareKey || null,
     dataLimit: plan.id === "free" ? 4 : null });
 }));
+
+// AI Employee dynamic memory: owner-only settings, records and immutable edit history.
+function aiEmployeeNode(flow,nodeId) {
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam"].includes(n.type));
+}
+app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json(await store.getAiEmployeeSettings(f.id,req.params.nodeId));
+}));
+app.put("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{});
+  res.json(saved);
+}));
+app.get("/api/flows/:id/ai-employee/:nodeId/records", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json({records:await store.listAiEmployeeRecords(f.id,req.params.nodeId,200)});
+}));
+app.get("/api/flows/:id/ai-employee/:nodeId/records/:recordId/history", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  res.json({history:await store.getAiEmployeeRecordHistory(f.id,req.params.nodeId,req.params.recordId)});
+}));
+
+app.get("/api/flows/:id/ai-employee/:nodeId/learning", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  const [questions,knowledge]=await Promise.all([
+    store.listAiEmployeeLearningQuestions(f.id,req.params.nodeId),
+    store.listAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId),
+  ]);
+  res.json({questions,knowledge});
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/learning/:questionId/approve", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\d+$/.test(String(req.params.questionId))) return res.status(400).json({error:"Invalid question ID"});
+  const answer=String(req.body?.answer||"").trim();
+  if(!answer || answer.length>6000) return res.status(400).json({error:"Write an approved answer (up to 6,000 characters)."});
+  try {
+    const knowledge=await store.approveAiEmployeeLearningQuestion(f.id,req.params.nodeId,req.params.questionId,answer);
+    res.json({knowledge});
+  } catch(error) {
+    if(["learning_question_not_found","learning_question_not_open"].includes(error.message))
+      return res.status(error.message==="learning_question_not_found"?404:409).json({error:error.message});
+    throw error;
+  }
+}));
+app.put("/api/flows/:id/ai-employee/:nodeId/learning/knowledge/:knowledgeId", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\d+$/.test(String(req.params.knowledgeId))) return res.status(400).json({error:"Invalid knowledge ID"});
+  const answer=String(req.body?.answer||"").trim();
+  if(!answer || answer.length>6000) return res.status(400).json({error:"Write an answer (up to 6,000 characters)."});
+  try { res.json({knowledge:await store.updateAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId,req.params.knowledgeId,answer)}); }
+  catch(error) { if(error.message==="verified_knowledge_not_found") return res.status(404).json({error:error.message}); throw error; }
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/learning/knowledge/:knowledgeId/retire", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
+  if(!/^\d+$/.test(String(req.params.knowledgeId))) return res.status(400).json({error:"Invalid knowledge ID"});
+  const retired=await store.retireAiEmployeeVerifiedKnowledge(f.id,req.params.nodeId,req.params.knowledgeId);
+  res.json({retired});
+}));
+
+
 
 // {enabled:true} turns the link on (keeps the key), {enabled:true, regenerate:true} rotates it
 // (old link stops working), {enabled:false} turns it off.

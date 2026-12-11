@@ -10,12 +10,14 @@ const NAV = [
   ]},
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
+    ["learning", "✦", "Learning Center"],
   ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
     ["heatmap", "▥", "Heatmap"],
     ["broadcasts", "↗", "Broadcast"],
     ["data", "▤", "Data"],
+    ["ai-data", "✦", "Data taken by AI"],
     ["time-machine", "◷", "Time Machine"],
   ]},
   { group: "INTEGRATIONS", items: [
@@ -31,11 +33,13 @@ const NAV = [
 const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
+  learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],
   broadcasts: ["Broadcast campaigns", "Reach customers who have already chatted with your bot."],
   data: ["Customer data", "Explore the variables collected by your WhatsApp flows."],
+  "ai-data": ["Data taken by AI", "Review useful customer information and booking details captured by your AI Employee."],
   "time-machine": ["Time Machine", "Safely compare your draft with real past conversations."],
   "mini-store": ["WhatsApp Mini Store", "Manage the commerce experience connected to your bot."],
   orders: ["Orders", "Your commerce operations at a glance."],
@@ -55,11 +59,18 @@ function Tile({ icon, title, description, action, label = "Open page" }) {
 }
 
 export default function WorkspaceShell({
-  page, setPage, children, user, botName, botId, savedFlows = [],
+  page, setPage, children, user, botName, botId, savedFlows = [], aiEmployeeMemoryRows = [], aiEmployeeLearningRows = [],
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
-  onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText,
+  onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
+  onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge,
 }) {
+  const [historyByRecord, setHistoryByRecord] = React.useState({});
+  const [historyBusy, setHistoryBusy] = React.useState({});
+  const [learningAnswers, setLearningAnswers] = React.useState({});
+  const [learningDrafts, setLearningDrafts] = React.useState({});
+  const [learningBusy, setLearningBusy] = React.useState({});
+  const [learningError, setLearningError] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -85,6 +96,39 @@ export default function WorkspaceShell({
       <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft flow"}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">Your saved bots will appear here. Create your first flow in the builder.</div>}</div>
     </div>;
     if (page === "inbox") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Customer conversations</h3><p>Read incoming WhatsApp chats, reply as an agent and hand conversations back to the bot whenever needed.</p><button className="fbw-primary" onClick={onOpenInbox}>Open live inbox →</button></div></div></div>;
+    if (page === "learning") return <div className="fbw-page">
+      <div className="fbw-callout"><b>Teach your AI Employee once. Reuse only verified answers.</b><span>Business-specific questions with no matching business source are queued automatically without another AI call. Customer messages never become trusted knowledge unless your staff approves an answer.</span></div>
+      {!botId && <div className="fbw-empty">Select or open a saved bot to view its Learning Center.</div>}
+      {botId && !aiEmployeeLearningRows.length && <div className="fbw-empty">No AI Employee blocks found in this bot. Add an AI Employee block to start learning.</div>}
+      {aiEmployeeLearningRows.map(employee => <section key={employee.nodeId} style={{marginBottom:24}}>
+        <div className="fbw-section-head"><div><h3>{employee.employeeLabel}</h3><p>Questions waiting for staff review and approved business knowledge.</p></div></div>
+        {employee.error && <div className="fbw-empty">Could not load this employee's Learning Center. Refresh the page and try again.</div>}
+        <div className="fbw-section-head"><div><h3>Unanswered questions</h3><p>{employee.questions.length} waiting for approval</p></div></div>
+        {!employee.questions.length && <div className="fbw-empty">No unanswered business questions right now.</div>}
+        <div className="fbw-list">{employee.questions.map(question => {
+          const key = employee.nodeId + ":" + question.id;
+          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
+            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}><span className="fbw-bot-mark">?</span><div className="fbw-list-main"><b>{question.question}</b><small>Asked {question.occurrences} time{question.occurrences===1?"":"s"} · Last seen {new Date(question.last_seen).toLocaleString()}</small></div></div>
+            <textarea aria-label="Approved business answer" placeholder="Write the correct, business-approved answer…" value={learningAnswers[key]||""} onChange={e=>setLearningAnswers(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:12,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
+            <div className="fbw-actions" style={{marginTop:9}}><button className="fbw-primary" disabled={!!learningBusy[key]||!String(learningAnswers[key]||"").trim()} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onApproveLearning?.(employee.nodeId,question.id,learningAnswers[key]);setLearningAnswers(old=>({...old,[key]:""}));}catch(error){setLearningError(error.message||"Could not approve this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>{learningBusy[key]?"Saving…":"Approve & Teach"}</button></div>
+          </div>;
+        })}</div>
+        <div className="fbw-section-head"><div><h3>Verified knowledge</h3><p>{employee.knowledge.length} approved answer{employee.knowledge.length===1?"":"s"} · only these are used as learned facts</p></div></div>
+        {!employee.knowledge.length && <div className="fbw-empty">Approved answers will appear here.</div>}
+        <div className="fbw-list">{employee.knowledge.map(item=>{
+          const key=employee.nodeId+":"+item.id;
+          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
+            <b style={{fontSize:12}}>{item.question}</b>
+            <textarea aria-label="Edit verified answer" value={learningDrafts[key]??item.answer} onChange={e=>setLearningDrafts(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:9,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
+            <div className="fbw-actions" style={{marginTop:9}}>
+              <button className="fbw-secondary" disabled={!!learningBusy[key]||!(learningDrafts[key]??item.answer).trim()||(learningDrafts[key]??item.answer)===item.answer} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onUpdateLearningKnowledge?.(employee.nodeId,item.id,learningDrafts[key]??item.answer);setLearningDrafts(old=>({...old,[key]:undefined}));}catch(error){setLearningError(error.message||"Could not update the answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Save edit</button>
+              <button className="fbw-secondary" disabled={!!learningBusy[key]} onClick={async()=>{if(!window.confirm("Retire this answer? The AI Employee will stop using it."))return;setLearningBusy(old=>({...old,[key]:true}));try{await onRetireLearningKnowledge?.(employee.nodeId,item.id);}catch(error){setLearningError(error.message||"Could not retire this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Retire</button>
+            </div>
+          </div>;
+        })}</div>
+      </section>)}
+      {learningError && <div role="alert" style={{color:"#b42318",fontSize:12,marginTop:12}}>{learningError}</div>}
+    </div>;
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
       <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
@@ -95,6 +139,33 @@ export default function WorkspaceShell({
     if (page === "heatmap") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▥</span><div><h3>Flow traffic heatmap</h3><p>Visualise which blocks customers reach most often. The heatmap is rendered directly on the flow canvas so you can inspect each node in context.</p><button className="fbw-primary" onClick={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}>View heatmap on canvas →</button></div></div></div>;
     if (page === "broadcasts") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">↗</span><div><h3>Broadcast campaigns</h3><p>Create a WhatsApp broadcast for contacts who have messaged this bot. Review delivery progress and past campaigns.</p><button className="fbw-primary" onClick={onOpenBroadcast}>Open campaign manager →</button></div></div></div>;
     if (page === "data") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Collected customer data</h3><p>Browse records captured by your flow, share a read-only view with teammates and export the table as CSV.</p><button className="fbw-primary" onClick={onOpenData}>Open customer data →</button></div></div></div>;
+    if (page === "ai-data") return <div className="fbw-page">
+      <div className="fbw-callout"><b>Useful information captured by your AI Employee.</b><span>This space is for details the AI collects to complete a business task or serve the customer later — such as appointment requests, booking details, preferred timings, rescheduling instructions, contact details and other relevant requirements. Casual questions, general doubts and one-off queries (for example, asking for an address) are not saved as customer records.</span></div>
+      <div className="fbw-grid fbw-grid-2">
+        <div className="fbw-feature"><span className="fbw-feature-icon">✦</span><div><h3>Flexible customer records</h3><p>The AI can capture useful fields dynamically instead of being restricted to one fixed form or predefined schema.</p></div></div>
+        <div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Bookings & schedule changes</h3><p>Appointment dates, times, status and rescheduling preferences belong here. The AI should check existing records for conflicts before confirming a different time.</p></div></div>
+      </div>
+      <div className="fbw-section-head"><div><h3>AI-captured records</h3><p>Customer details collected for follow-up and business actions. Records are grouped by AI Employee block.</p></div></div>
+      {!botId ? <div className="fbw-empty">Select or save a bot to view its AI Employee records.</div> : aiEmployeeMemoryRows.length === 0 ? <div className="fbw-empty">No AI-captured records yet. Add capture instructions in an AI Employee block to enable collection.</div> :
+        <div className="fbw-grid">{aiEmployeeMemoryRows.map(row => <div className="fbw-integration-card" key={row.nodeId + ":" + row.id}>
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">✦</span><div><b>{row.employeeLabel} · Record #{row.id}</b><small>{row.phone || row.contact} · {row.channel || "unknown channel"}</small></div></div>
+          <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,lineHeight:1.6,color:"#405047",background:"#f7faf8",padding:12,borderRadius:9,margin:0}}>{JSON.stringify(row.data || {},null,2)}</pre>
+          <small style={{color:"#87948b"}}>Updated {row.updated_at ? new Date(row.updated_at).toLocaleString() : "recently"}</small>
+          <button className="fbw-secondary" style={{marginTop:8}} disabled={!!historyBusy[row.id]} onClick={async () => {
+            if (historyByRecord[row.id]) { setHistoryByRecord(current => ({...current,[row.id]:null})); return; }
+            setHistoryBusy(current => ({...current,[row.id]:true}));
+            try { const result = await onLoadAIEmployeeHistory?.(row.nodeId,row.id); setHistoryByRecord(current => ({...current,[row.id]:result?.history || []})); }
+            catch { setHistoryByRecord(current => ({...current,[row.id]:[]})); }
+            finally { setHistoryBusy(current => ({...current,[row.id]:false})); }
+          }}>{historyBusy[row.id] ? "Loading history…" : historyByRecord[row.id] ? "Hide history" : "View edit history"}</button>
+          {Array.isArray(historyByRecord[row.id]) && <div style={{marginTop:8,borderTop:"1px solid #e2e8f0",paddingTop:8}}>
+            {!historyByRecord[row.id].length ? <small>No changes recorded yet.</small> : historyByRecord[row.id].map(change => <div key={change.id} style={{fontSize:11,marginBottom:8}}>
+              <b>{change.action === "created" ? "Created" : "Updated"}</b> · {new Date(change.changed_at).toLocaleString()}
+              <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:10,margin:"4px 0",background:"#f8fafc",padding:8,borderRadius:6}}>{JSON.stringify(change.new_data || {},null,2)}</pre>
+            </div>)}
+          </div>}
+        </div>)}</div>}
+    </div>;
     if (page === "time-machine") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">◷</span><div><h3>Test changes before they go live</h3><p>Time Machine replays up to 20 recent real conversations through your saved flow and current draft. It is a dry run: no messages, APIs or emails are sent.</p><button className="fbw-primary" onClick={onRunTimeMachine}>Run Time Machine →</button></div></div></div>;
     if (page === "mini-store" || page === "orders") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▣</span><div><h3>{page === "orders" ? "Order operations" : "WhatsApp Mini Store"}</h3><p>{page === "orders" ? "Order and billing journeys are configured through your flow's commerce blocks." : "Build product discovery, cart and checkout experiences with Store Catalog and Cart blocks."}</p><button className="fbw-primary" onClick={onOpenBuilder}>Open commerce flow in builder →</button></div></div></div>;
     if (page === "integrations") return <div className="fbw-page">
@@ -133,7 +204,7 @@ export default function WorkspaceShell({
     `}</style>
     <aside className="fbw-sidebar">
       <div className="fbw-brand"><span className="fbw-brand-mark">F</span><div><b>FlowBot</b><small>WORKSPACE</small></div></div>
-      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
+      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","ai-data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
     </aside>
     <main className="fbw-main">

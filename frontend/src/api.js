@@ -93,6 +93,14 @@ export const api = {
       body: file,
     }).then(j),
   getAiEmployeePdf: (flowId, nodeId) => get(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`).then(j),
+  aiEmployeeSettings: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`).then(j),
+  saveAiEmployeeSettings: (flowId,nodeId,body) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`, "PUT", body).then(j),
+  aiEmployeeRecords: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records`).then(j),
+  aiEmployeeRecordHistory: (flowId,nodeId,recordId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records/${encodeURIComponent(recordId)}/history`).then(j),
+  aiEmployeeLearning: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning`).then(j),
+  approveAiEmployeeLearning: (flowId,nodeId,questionId,answer) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning/${encodeURIComponent(questionId)}/approve`, "POST", {answer}).then(j),
+  updateAiEmployeeKnowledge: (flowId,nodeId,knowledgeId,answer) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning/knowledge/${encodeURIComponent(knowledgeId)}`, "PUT", {answer}).then(j),
+  retireAiEmployeeKnowledge: (flowId,nodeId,knowledgeId) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning/knowledge/${encodeURIComponent(knowledgeId)}/retire`, "POST", {}).then(j),
   uploadAiEmployeePdf: (flowId, nodeId, file) =>
     fetch(`/api/ai-employee/${encodeURIComponent(flowId)}/${encodeURIComponent(nodeId)}/pdf`, {
       method: "POST",

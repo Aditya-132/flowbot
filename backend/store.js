@@ -193,6 +193,14 @@ async function init() {
     -- Existing Free plan rows also receive the limited Data Tab entitlement.
     UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
       WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
+    -- AI Employee is a premium block. Its standard add-on value is ₹2,000 per employee/month;
+    -- temporarily include it in Starter (and Scale, which includes Starter-level features).
+    UPDATE plans
+       SET features = features || '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb,
+           updated_at = now()
+     WHERE id IN ('starter','scale')
+       AND NOT features @> '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb;
+
     -- Keep the Scale feature label accurate after removing the member cap.
     UPDATE plans SET features = (
       SELECT COALESCE(jsonb_agg(CASE WHEN item = '"Team access (3 members)"'::jsonb
@@ -471,6 +479,26 @@ async function init() {
     );
   `);
 
+  // Dynamic AI Employee customer memory, scoped to bot + employee block + contact.
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_records (
+    id BIGSERIAL PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL, contact TEXT NOT NULL, phone TEXT, channel TEXT NOT NULL DEFAULT '',
+    data JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_records_lookup ON ai_employee_records (bot_id,node_id,contact,updated_at DESC);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_record_history (
+    id BIGSERIAL PRIMARY KEY, record_id BIGINT NOT NULL REFERENCES ai_employee_records(id) ON DELETE CASCADE,
+    bot_id TEXT NOT NULL, node_id TEXT NOT NULL, contact TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('created','updated')), old_data JSONB,
+    new_data JSONB NOT NULL, changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_settings (
+    bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE, node_id TEXT NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (bot_id,node_id)
+  );`);
+
   // AI Employee knowledge is isolated by bot and block. The PDF itself lives in Cloudinary;
   // PostgreSQL stores its metadata and searchable text chunks only.
   await pool.query(`
@@ -497,6 +525,40 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_knowledge_search ON ai_employee_knowledge_chunks USING GIN (search_vector);`);
+
+  // Learning Center: customer questions remain untrusted until an owner approves an answer.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_learning_questions (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      question TEXT NOT NULL,
+      question_hash TEXT NOT NULL,
+      occurrences INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','approved','dismissed')),
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (bot_id,node_id,id)
+    );
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_learning_open_dedupe
+    ON ai_employee_learning_questions (bot_id,node_id,question_hash) WHERE status='open';`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_verified_knowledge (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      source_question_id BIGINT REFERENCES ai_employee_learning_questions(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_verified_knowledge_scope
+    ON ai_employee_verified_knowledge (bot_id,node_id,status,updated_at DESC);`);
+
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -612,6 +674,166 @@ async function getFlow(id) {
 }
 
 module.exports = {
+  recordAiEmployeeLearningQuestion: async (botId,nodeId,question) => {
+    const text=String(question||"").replace(/\s+/g," ").trim().slice(0,1200);
+    if(!text) return null;
+    const hash=require("crypto").createHash("sha256").update(text.toLowerCase()).digest("hex");
+    const {rows}=await pool.query(`
+      INSERT INTO ai_employee_learning_questions (bot_id,node_id,question,question_hash)
+      VALUES ($1,$2,$3,$4)
+      ON CONFLICT (bot_id,node_id,question_hash) WHERE status='open'
+      DO UPDATE SET occurrences=ai_employee_learning_questions.occurrences+1,last_seen=now()
+      RETURNING id,question,occurrences,status,first_seen,last_seen
+    `,[String(botId),String(nodeId),text,hash]);
+    return rows[0]||null;
+  },
+  listAiEmployeeLearningQuestions: async (botId,nodeId) => {
+    const {rows}=await pool.query(`SELECT id,question,occurrences,first_seen,last_seen
+      FROM ai_employee_learning_questions WHERE bot_id=$1 AND node_id=$2 AND status='open'
+      ORDER BY last_seen DESC,id DESC LIMIT 200`,[String(botId),String(nodeId)]);
+    return rows;
+  },
+  listAiEmployeeVerifiedKnowledge: async (botId,nodeId) => {
+    const {rows}=await pool.query(`SELECT id,question,answer,created_at,updated_at
+      FROM ai_employee_verified_knowledge WHERE bot_id=$1 AND node_id=$2 AND status='active'
+      ORDER BY updated_at DESC,id DESC LIMIT 300`,[String(botId),String(nodeId)]);
+    return rows;
+  },
+  approveAiEmployeeLearningQuestion: async (botId,nodeId,questionId,answer) => {
+    const clean=String(answer||"").trim().slice(0,6000);
+    if(!clean) throw new Error("answer_required");
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found=await client.query(`SELECT id,question,status FROM ai_employee_learning_questions
+        WHERE id=$1 AND bot_id=$2 AND node_id=$3 FOR UPDATE`,[String(questionId),String(botId),String(nodeId)]);
+      if(!found.rows[0]) throw new Error("learning_question_not_found");
+      if(found.rows[0].status!=="open") throw new Error("learning_question_not_open");
+      const saved=await client.query(`INSERT INTO ai_employee_verified_knowledge
+        (bot_id,node_id,question,answer,source_question_id,status)
+        VALUES ($1,$2,$3,$4,$5,'active')
+        ON CONFLICT DO NOTHING RETURNING id,question,answer,created_at,updated_at`,
+        [String(botId),String(nodeId),found.rows[0].question,clean,String(questionId)]);
+      await client.query("UPDATE ai_employee_learning_questions SET status='approved' WHERE id=$1",[String(questionId)]);
+      let knowledge=saved.rows[0];
+      if(!knowledge){
+        const existing=await client.query("SELECT id,question,answer,created_at,updated_at FROM ai_employee_verified_knowledge WHERE source_question_id=$1",[String(questionId)]);
+        knowledge=existing.rows[0];
+      }
+      await client.query("COMMIT");
+      return knowledge;
+    } catch(error){await client.query("ROLLBACK");throw error;} finally{client.release();}
+  },
+  updateAiEmployeeVerifiedKnowledge: async (botId,nodeId,knowledgeId,answer) => {
+    const clean=String(answer||"").trim().slice(0,6000);
+    if(!clean) throw new Error("answer_required");
+    const {rows}=await pool.query(`UPDATE ai_employee_verified_knowledge SET answer=$4,updated_at=now()
+      WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND status='active'
+      RETURNING id,question,answer,created_at,updated_at`,
+      [String(knowledgeId),String(botId),String(nodeId),clean]);
+    if(!rows[0]) throw new Error("verified_knowledge_not_found");
+    return rows[0];
+  },
+  retireAiEmployeeVerifiedKnowledge: async (botId,nodeId,knowledgeId) => {
+    const {rowCount}=await pool.query(`UPDATE ai_employee_verified_knowledge SET status='retired',updated_at=now()
+      WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND status='active'`,
+      [String(knowledgeId),String(botId),String(nodeId)]);
+    return rowCount>0;
+  },
+  searchAiEmployeeVerifiedKnowledge: async (botId,nodeId,question) => {
+    const q=String(question||"").trim().slice(0,500);
+    if(!q) return [];
+    const {rows}=await pool.query(`SELECT question,answer FROM ai_employee_verified_knowledge
+      WHERE bot_id=$1 AND node_id=$2 AND status='active'
+        AND (to_tsvector('simple',question||' '||answer) @@ plainto_tsquery('simple',$3)
+          OR question ILIKE '%'||$3||'%')
+      ORDER BY ts_rank(to_tsvector('simple',question||' '||answer),plainto_tsquery('simple',$3)) DESC,updated_at DESC
+      LIMIT 3`,[String(botId),String(nodeId),q]);
+    return rows.map(row=>`Verified business answer to "${row.question}": ${row.answer}`);
+  },
+  getAiEmployeeSettings: async (botId,nodeId) => {
+    const {rows}=await pool.query("SELECT settings FROM ai_employee_settings WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
+    return rows[0]?.settings || {};
+  },
+  setAiEmployeeSettings: async (botId,nodeId,settings) => {
+    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false};
+    const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
+      ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
+      [String(botId),String(nodeId),JSON.stringify(safe)]);
+    return rows[0].settings;
+  },
+  listAiEmployeeRecords: async (botId,nodeId,limit=200,contact=null) => {
+    const {rows}=await pool.query(`SELECT id,contact,phone,channel,data,created_at,updated_at FROM ai_employee_records
+      WHERE bot_id=$1 AND node_id=$2 AND ($4::text IS NULL OR contact=$4) ORDER BY updated_at DESC,id DESC LIMIT $3`,
+      [String(botId),String(nodeId),Math.max(1,Math.min(500,Number(limit)||200)),contact==null?null:String(contact)]);
+    return rows;
+  },
+  getAiEmployeeRecordHistory: async (botId,nodeId,recordId) => {
+    const {rows}=await pool.query(`SELECT id,action,old_data,new_data,changed_at FROM ai_employee_record_history
+      WHERE bot_id=$1 AND node_id=$2 AND record_id=$3 ORDER BY id DESC LIMIT 100`,
+      [String(botId),String(nodeId),String(recordId)]);
+    return rows;
+  },
+  // Legacy read-only conflict helper. The authoritative check now runs inside saveAiEmployeeRecord's transaction.
+  findAiEmployeeScheduleConflict: async ({botId,nodeId,recordId,data}) => {
+    const candidate=data&&typeof data==="object"&&!Array.isArray(data)?{...data}:{};
+    if(recordId){
+      const own=await pool.query("SELECT data FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3",[String(recordId),String(botId),String(nodeId)]);
+      if(own.rows[0]) Object.assign(candidate,{...(own.rows[0].data||{}),...candidate});
+    }
+    const pick=(obj,re)=>Object.entries(obj||{}).find(([k,v])=>re.test(k)&&v!=null&&String(v).trim()!=="")?.[1];
+    const date=pick(candidate,/(date|day)/i), time=pick(candidate,/(time|slot)/i);
+    if(!date||!time) return false;
+    const {rows}=await pool.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
+    return rows.some(row=>{
+      if(String(row.id)===String(recordId||"")) return false;
+      const status=String(pick(row.data,/(status|state)/i)||"").toLowerCase();
+      if(["cancelled","canceled","deleted","no-show","no_show"].includes(status)) return false;
+      return String(pick(row.data,/(date|day)/i)||"")===String(date)&&String(pick(row.data,/(time|slot)/i)||"")===String(time);
+    });
+  },
+  saveAiEmployeeRecord: async ({botId,nodeId,contact,phone,channel,recordId,data}) => {
+    const clean=data&&typeof data==="object"&&!Array.isArray(data)?data:{};
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      let old=null,row=null,action="created";
+      if(recordId){
+        const found=await client.query("SELECT * FROM ai_employee_records WHERE id=$1 AND bot_id=$2 AND node_id=$3 AND contact=$4 FOR UPDATE",[String(recordId),String(botId),String(nodeId),String(contact)]);
+        if(!found.rows[0]) throw new Error("record_not_found");
+        old=found.rows[0].data||{};
+      }
+      const candidate={...(old||{}),...clean};
+      const pick=(obj,re)=>Object.entries(obj||{}).find(([k,v])=>re.test(k)&&v!=null&&String(v).trim()!=="")?.[1];
+      const date=pick(candidate,/(date|day)/i), time=pick(candidate,/(time|slot)/i);
+      const candidateStatus=String(pick(candidate,/(status|state)/i)||"").toLowerCase();
+      const candidateCancelled=["cancelled","canceled","deleted","no-show","no_show"].includes(candidateStatus);
+      if(date&&time&&!candidateCancelled){
+        // Serialize all writes to the same bot/employee/date/time slot, including concurrent webhook workers.
+        const lockKey=[botId,nodeId,String(date).trim().toLowerCase(),String(time).trim().toLowerCase()].join("|");
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[lockKey]);
+        const existing=await client.query("SELECT id,data FROM ai_employee_records WHERE bot_id=$1 AND node_id=$2 AND ($3::bigint IS NULL OR id<>$3::bigint)",[String(botId),String(nodeId),recordId?String(recordId):null]);
+        const conflict=existing.rows.some(existingRow=>{
+          const status=String(pick(existingRow.data,/(status|state)/i)||"").toLowerCase();
+          if(["cancelled","canceled","deleted","no-show","no_show"].includes(status)) return false;
+          return String(pick(existingRow.data,/(date|day)/i)||"").trim().toLowerCase()===String(date).trim().toLowerCase()
+            && String(pick(existingRow.data,/(time|slot)/i)||"").trim().toLowerCase()===String(time).trim().toLowerCase();
+        });
+        if(conflict){await client.query("ROLLBACK");return {conflict:true};}
+      }
+      if(recordId){
+        const merged=candidate;
+        const updated=await client.query(`UPDATE ai_employee_records SET data=$2::jsonb,phone=COALESCE($3,phone),channel=$4,updated_at=now() WHERE id=$1 RETURNING *`,[String(recordId),JSON.stringify(merged),phone||null,String(channel||"")]);
+        row=updated.rows[0]; action="updated";
+      } else {
+        const inserted=await client.query(`INSERT INTO ai_employee_records (bot_id,node_id,contact,phone,channel,data) VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING *`,[String(botId),String(nodeId),String(contact),phone||null,String(channel||""),JSON.stringify(clean)]);
+        row=inserted.rows[0];
+      }
+      await client.query(`INSERT INTO ai_employee_record_history (record_id,bot_id,node_id,contact,action,old_data,new_data) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)`,[row.id,String(botId),String(nodeId),String(contact),action,old?JSON.stringify(old):null,JSON.stringify(row.data)]);
+      await client.query("COMMIT"); return row;
+    } catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
+  },
+
   init,
   ready,
   pool,

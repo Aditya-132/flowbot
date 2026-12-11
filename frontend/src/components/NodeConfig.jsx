@@ -22,6 +22,14 @@ function GenericConfig({ node, updateConfig }) {
           ) : longField(key, value) ? (
             <textarea style={styles.textarea} rows={3} value={value}
               onChange={(e) => patch(key, e.target.value)} />
+          ) : key === "tone" ? (
+            <select style={styles.input} value={value || "friendly"} onChange={(e) => patch(key, e.target.value)}>
+              <option value="professional">Professional</option>
+              <option value="friendly">Friendly</option>
+              <option value="casual">Casual</option>
+              <option value="empathetic">Empathetic</option>
+              <option value="custom">Custom</option>
+            </select>
           ) : (
             <input style={styles.input} value={value}
               onChange={(e) => patch(key, e.target.value)} />
@@ -32,7 +40,7 @@ function GenericConfig({ node, updateConfig }) {
   );
 }
 function longField(key, value) {
-  return /message|question|description|caption|note|policy|ack|notFound|thanks/i.test(key) || String(value || "").length > 54;
+  return /message|question|description|caption|note|policy|ack|notFound|thanks|context|instructions|customTone/i.test(key) || String(value || "").length > 54;
 }
 
 export { Field, GenericConfig };

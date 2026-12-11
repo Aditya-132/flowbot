@@ -177,14 +177,13 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  // Sarvam chooses its output length from the available context; do not impose
-  // FlowBot's old 350-token response cap. Keep the cap for Groq AI Reply.
+  // General Sarvam features retain their existing 4K response allowance.
+  // AI Employee opts into its explicit 350/650-token cap to control cost.
+  const sarvamOutputLimit = requestOptions.enforceOutputLimit ? maxOutputTokens : (provider === "sarvam_glm" ? maxOutputTokens : 4000);
   const body = {
     model,
     messages: [{ role: "system", content: system }, ...msgs],
-    // V2 can otherwise generate up to the full context window. Set a bounded
-    // visible-answer budget; conversations is reasoning-off by design.
-    max_tokens: isSarvam ? (provider === "sarvam_glm" ? maxOutputTokens : 4000) : 350,
+    max_tokens: isSarvam ? sarvamOutputLimit : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
@@ -194,7 +193,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, provider === "sarvam_glm" ? maxOutputTokens : 4000);
+      const budget = await consumeQuota(estimatedInputTokens, sarvamOutputLimit);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -2226,7 +2225,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply" || cur.type === "ai_employee") {
+  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       delete (session.aiHist || {})[cur.id];
       await continueOrEnd(cur, 0);
@@ -2234,9 +2233,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const employeeProvider = cur.type === "ai_employee" ? "sarvam_glm" : "groq";
+    const employeeProvider = cur.type === "ai_employee_sarvam" ? "sarvam" : (cur.type === "ai_employee" ? "sarvam_glm" : "groq");
     let employeeConfig = c;
-    if (cur.type === "ai_employee") {
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const knowledge = hooks?.getAiEmployeeKnowledge
         ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
         : [];
@@ -2244,7 +2243,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         ...c,
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Today’s date: ${new Date().toISOString().slice(0, 10)}. Treat a promotion as current only if its stated end date has not passed.
+Today’s date: ${new Date().toISOString().slice(0, 10)}.
+
+Promotions, sales and announcements:
+- You ARE allowed and encouraged to communicate, explain, summarize and write customer-facing announcements for sales, discounts, seasonal campaigns, special offers, bundles, launches and promotional events documented in the uploaded PDF or this business's structured bot data. Do not refuse or suppress promotional content merely because it is marketing.
+- Treat the uploaded business PDF and configured bot data as approved sources for the business's own promotional content. Use the exact offer wording, discount, products/treatments, dates, eligibility and terms stated there.
+- Never invent or alter a discount amount, price, end date, eligibility rule, limited-stock claim or terms. If a detail is absent, omit it rather than guessing.
+- If a source explicitly says an offer has expired, do not advertise it as active. If validity dates are not provided, you may describe it as an offer listed in the business information, but do not claim a verified expiry or availability; invite the customer to confirm with the team when needed.
+- You may turn documented offer details into attractive WhatsApp messages, campaign announcements, captions and short promotional copy while preserving all factual terms.
 
 Mandatory safety and brand rules:
 - Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
@@ -2264,16 +2270,44 @@ Retrieved business knowledge (authoritative for clinic-specific facts; use only 
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
     }
+    let employeeMemory = null;
+    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+      employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
+      const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
+      const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
+      const capture = settings.enabled && String(settings.captureInstructions || "").trim();
+      const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn one valid JSON object with two top-level fields: reply (customer-facing text) and dataAction (null or an object). For a new record set dataAction to an object with action=create and data containing the fields. For an edit set action=update, recordId to the existing numeric record ID, and data to only changed fields. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
+    }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      cur.type === "ai_employee"
-        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000 }
+      ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
-      hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
+      let customerReply = r.text;
+      if (employeeMemory?.settings?.enabled && String(employeeMemory.settings.captureInstructions || "").trim()) {
+        try {
+          const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
+          if (envelope && typeof envelope.reply === "string") {
+            customerReply = envelope.reply.slice(0,1800);
+            if (!dryRun && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
+              try { const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction); if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking."; else if (!saved) customerReply = "I could not save that change yet. Let me get a team member to help."; }
+              catch (error) { customerReply = "I could not save that change yet. Let me get a team member to help."; logAiDiagnostic("AI_EMPLOYEE_MEMORY_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" }); }
+            }
+          }
+        } catch {
+          // Never leak a malformed JSON envelope or claim a record was saved.
+          if (/^\s*\{/.test(String(r.text || "")) || /"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
+            customerReply = "I couldn't safely process that update. Could you confirm the details once more, or let me connect you with the team?";
+            logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
+          }
+        }
+      }
+      hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
       if (hist.length > 12) hist.splice(0, hist.length - 12);
-      out.push(r.text);
+      out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
     } else {
