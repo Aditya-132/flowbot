@@ -2503,20 +2503,6 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
                     ✓ {selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
-                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
-                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Connect the built-in scheduler to this AI Employee.</div>
-                      </div>
-                      <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} style={{ border: 0, borderRadius: 8, padding: "9px 13px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#4f46e5", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
-                        {selNode.config.schedulerEnabled === true ? "✓ Scheduler ON" : "＋ Enable Scheduler"}
-                      </button>
-                    </div>
-                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
-                      Scheduler status: <b>{selNode.config.schedulerEnabled === true ? "Enabled" : "Disabled"}</b>. It is used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
-                    </div>
-                  </div>
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
                       placeholder="Describe your business, products, services, prices, policies, support rules and when to hand over to a human."
@@ -2552,7 +2538,7 @@ function Builder({ user, onAuthed, onLogout }) {
                           }
                           setAiEmployeePdfBusy(true);
                           try {
-                            const flowId = botId || await ensureSaved();
+                            const flowId = await ensureSaved();
                             if (!flowId) throw new Error("Save this bot before uploading its PDF.");
                             const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
                             setAiEmployeePdf(result.document || null);
@@ -2572,6 +2558,20 @@ function Builder({ user, onAuthed, onLogout }) {
                     ) : (
                       <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
                     )}
+                  </div>
+                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Connect the built-in scheduler to this AI Employee.</div>
+                      </div>
+                      <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} style={{ border: 0, borderRadius: 8, padding: "9px 13px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#4f46e5", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                        {selNode.config.schedulerEnabled === true ? "✓ Scheduler ON" : "＋ Enable Scheduler"}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                      Scheduler status: <b>{selNode.config.schedulerEnabled === true ? "Enabled" : "Disabled"}</b>. It is used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
+                    </div>
                   </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
                 </>)}
