@@ -2319,7 +2319,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
-    const employeeProvider = cur.type === "ai_employee_sarvam" ? "sarvam" : (cur.type === "ai_employee" ? "sarvam_glm" : "groq");
+    // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
+    const employeeProvider = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const knowledge = hooks?.getAiEmployeeKnowledge
