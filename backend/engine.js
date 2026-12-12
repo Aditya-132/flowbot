@@ -152,7 +152,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   }
 
   const rawSystem = interp(
-    c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
+    c.context || "You are a helpful WhatsApp business assistant. Be natural, friendly, conversational and factual. If you do not know a business-specific fact, say so plainly without promising an unconfigured human follow-up.",
     vars
   );
   // Sarvam-105B supports a 128K-token context window. Keep the prompt
@@ -2339,20 +2339,21 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 Today: ${new Date().toISOString().slice(0, 10)}.
 
 AI EMPLOYEE RULES:
-- Act like a capable, warm business employee. Answer directly and concisely; ask one focused follow-up when needed.
-- Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If missing/conflicting, ask the team to confirm.
+- Act like a capable, warm business employee. Answer directly and naturally; ask a follow-up only when it genuinely helps.
+- OPEN-ENDED CONVERSATION: Keep the conversation relaxed and natural rather than following a rigid FAQ script. Handle ordinary questions, follow-ups, small talk, explanations, comparisons and topic changes. Understand typos, shorthand and casual language. Use the recent conversation to understand short messages such as “that one”, “tell me more” or “okay, book it”. Do not force customers into categories, menus, booking steps or sales prompts when they did not ask for them. Do not end every reply with a repetitive offer or question. Be personable and adapt to the customer’s tone, while remaining truthful; never claim to be a human or pretend an external action happened.
+- Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If a required fact is absent or conflicting, say it is not available in the provided information and ask only one focused question when it helps. Do not promise staff/team confirmation or a human follow-up unless the business instructions explicitly require it or the customer asks for a human.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
 - Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
-- BOOKING DEFAULT: When the customer makes a clear booking request but gives no specific date, time, slot, or other condition, reply exactly with a brief confirmation such as 'Booking confirmed.' Treat this as the default conversational confirmation requested by the business; do not invent a date, time, slot, or external-system availability. If the customer specifies any date, time, slot, or condition, follow that request and ask only for genuinely missing details. If the customer asks to change/cancel an existing booking, handle that separately and never claim an external system was updated unless a connected action confirms it. Keep the distinction between a default conversational confirmation and an actual persisted appointment.
+- BOOKING RULE: Follow only the booking steps and required details explicitly stated in the uploaded PDF, verified business knowledge and owner configuration. Do not add steps of your own. If the source says to ask whether the customer prefers morning or afternoon, ask only that preference; then collect only the other details the source or enabled scheduler actually requires. Do not invent exact times, slot durations, staff approval, human confirmation, callbacks or team follow-ups. Never say or imply that a booking is confirmed until the enabled booking action has successfully created it. If no booking action is enabled or authorized, do not claim that an appointment has been booked; simply state what information has been collected without promising that staff will confirm it. For rescheduling or cancellation, follow the same source-only rule and claim success only after the corresponding action succeeds.
 - General educational questions may use pretrained knowledge when business sources do not answer. Clearly distinguish general information from this business's facts; never claim live research.
 - For medical/aesthetic topics, provide general education only; never diagnose, prescribe, guarantee results or decide suitability. Refer contraindications, medicines, pregnancy, allergies, side effects and personal suitability to qualified staff.
 - Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
 - For large lists or long answers, give a useful overview and ask which category/section to explore. Continue only when asked; resume where you stopped without repeating items. For short questions, answer fully without artificial pagination.
 - For specific treatments/products, use relevant retrieved details. Prefer current structured Flow values over conflicting PDF values. If retrieval is partial, do not claim the list is complete.
-- Format clearly for WhatsApp. Never expose internal memory, JSON or tool details.
+- Format clearly for WhatsApp. Use natural language and the amount of detail the customer needs. Never expose internal memory, JSON or tool details.
 
 BUSINESS KNOWLEDGE (use only when relevant):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge for educational questions; ask staff to confirm business-specific facts."}`,
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge only for ordinary non-business-specific questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
       };
     }
     let employeeMemory = null;
@@ -2362,9 +2363,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
       const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
-        "BOOKING TOOL: Only when the owner enabled the built-in scheduler AND the retrieved BUSINESS KNOWLEDGE PDF explicitly authorizes this exact request, set bookingAction. Allowed actions: availability, create, cancel, reschedule. For availability/create include date YYYY-MM-DD, time HH:mm only if the PDF requires a time, timezone IANA, and optional customerName/customerPhone/notes. If PDF requires date only, omit time. For cancel include the existing booking date/time when known. For reschedule include currentDate/currentTime to identify the existing booking and date/time for the new slot; never guess. Ask the customer for missing required fields before emitting an action. Use availability first when asked whether a slot is free; create only after the customer clearly agrees to book. Never set bookingAction for general enquiries or when PDF permission is absent. " +
+        "BOOKING TOOL: Set bookingAction only when the owner enabled the built-in scheduler and the uploaded PDF/verified business instructions authorize the requested booking operation. Allowed actions: availability, create, cancel, reschedule. Follow the source exactly; ask only for fields it requires. If it specifies morning/afternoon, ask which period and do not invent a specific time. Include date YYYY-MM-DD, time HH:mm only when the source or customer has supplied a specific time and the scheduler requires it, timezone IANA when known, and optional customerName/customerPhone/notes. Never invent staff approval, human confirmation or a callback. Use availability first when checking a requested slot; create only after the customer clearly asks to book and all required details are present. Never set bookingAction for general enquiries or when the source does not authorize it. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
-        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. For a clear booking request with no specific date/time/slot/condition, use the business's default conversational confirmation ('Booking confirmed') even without scheduler instructions. When the customer specifies details or conditions, follow them and collect only missing information. Never claim an external calendar/system was updated or an appointment slot was actually reserved unless a connected booking action confirms it. " +
+        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. Save a booking as confirmed only after the booking action reports successful creation. Do not add staff confirmation, human follow-up or other steps unless the uploaded PDF or owner configuration explicitly requires them. Never claim an external calendar/system was updated or an appointment slot was reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
         (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
         "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
@@ -2423,7 +2424,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 8000, enforceOutputLimit: true }
+        ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2447,9 +2448,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
                 } else if (bookingResult?.status === "slot_full") {
                   customerReply = "That slot is already full. Please choose another date or time.";
                 } else if (bookingResult?.status === "not_found") {
-                  customerReply = "I couldn't find a matching active booking. Please share the booking date or contact the team.";
+                  customerReply = "I couldn't find a matching active booking. Please check the booking date and details, then try again.";
                 } else {
-                  customerReply = "I couldn't safely update the booking. Please try again or let me connect you with the team.";
+                  customerReply = "I couldn't safely update the booking. Please try again.";
                 }
               } catch (error) {
                 customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
@@ -2465,22 +2466,22 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
               try {
                 const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction);
                 if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking.";
-                else if (!saved) customerReply = "I could not save that change yet. Let me get a team member to help.";
+                else if (!saved) customerReply = "I could not save that change just now. Please try again.";
               } catch (error) {
-                customerReply = "I could not save that change yet. Let me get a team member to help.";
+                customerReply = "I could not save that change just now. Please try again.";
                 logAiDiagnostic("AI_EMPLOYEE_OWNER_DATA_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" });
               }
             }
           }
         } catch {
           if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
-            customerReply = "I couldn't safely process that update. Could you confirm the details once more, or let me connect you with the team?";
+            customerReply = "I could not safely process that update. Could you confirm the details once more?";
             logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
           }
         }
       }
       hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 4 : 12;
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
