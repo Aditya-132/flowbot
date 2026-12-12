@@ -235,6 +235,49 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     let data = await res.json();
     let choice = data.choices?.[0];
     let message = choice?.message || {};
+
+    // AI Employee only: if Sarvam exhausts its first completion budget,
+    // reserve only the incremental tokens and retry once with a larger cap.
+    // This avoids paying the larger allowance on ordinary short replies.
+    if (isSarvam && requestOptions.autoExpandOnLength && choice?.finish_reason === "length") {
+      const retryMaxTokens = Math.min(
+        Math.max(sarvamOutputLimit + 250, Number(requestOptions.retryMaxTokens) || 900),
+        1200
+      );
+      const additionalTokens = retryMaxTokens - sarvamOutputLimit;
+      let retryAllowed = true;
+      if (typeof consumeQuota === "function" && additionalTokens > 0) {
+        try {
+          const extraBudget = await consumeQuota(0, additionalTokens);
+          retryAllowed = Boolean(extraBudget?.allowed);
+        } catch (e) {
+          retryAllowed = false;
+          logAiDiagnostic("SARVAM_OUTPUT_RETRY_BUDGET_FAILED", {
+            errorCode: String(e?.code || "UNKNOWN").slice(0, 40),
+          });
+        }
+      }
+      if (retryAllowed && additionalTokens > 0) {
+        logAiDiagnostic("SARVAM_OUTPUT_LENGTH_RETRY", {
+          initialLimit: sarvamOutputLimit,
+          retryLimit: retryMaxTokens,
+        });
+        const retryPayload = JSON.stringify({ ...body, max_tokens: retryMaxTokens });
+        const retryRes = await fetch(url, { method: "POST", headers, body: retryPayload, signal: ctrl.signal });
+        if (retryRes.ok) {
+          data = await retryRes.json();
+          choice = data.choices?.[0];
+          message = choice?.message || {};
+        } else {
+          logAiDiagnostic("SARVAM_OUTPUT_LENGTH_RETRY_FAILED", { httpStatus: retryRes.status });
+        }
+      } else {
+        logAiDiagnostic("SARVAM_OUTPUT_LENGTH_RETRY_SKIPPED", {
+          reason: "incremental token budget unavailable",
+          initialLimit: sarvamOutputLimit,
+        });
+      }
+    }
     // Sarvam occasionally acknowledges a completed generation (HTTP 200,
     // finish_reason=stop and billed completion tokens) but returns null/empty
     // message.content. Retry that provider-side empty completion once before
@@ -2290,7 +2333,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services)/i.test(t) ? 650 : 350, maxSystemChars: 10000, enforceOutputLimit: true }
+        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
