@@ -6,6 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
+    "worker": "node global-lead-worker.js",
     "dev": "node --watch server.js",
     "stop": "fuser -k 3001/tcp 2>/dev/null || true",
     "restart": "npm run stop && npm start",

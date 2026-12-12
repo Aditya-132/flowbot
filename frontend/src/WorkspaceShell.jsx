@@ -1,12 +1,16 @@
 import React from "react";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
+import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
 
 const NAV = [
   { group: "WORKSPACE", items: [
     ["overview", "⌂", "Overview"],
     ["bots", "▦", "My Bots"],
     ["builder", "⌘", "Builder"],
+  ]},
+  { group: "SALES INTELLIGENCE", items: [
+    ["lead-finder", "◎", "Global Lead Finder"],
   ]},
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
@@ -34,6 +38,7 @@ const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
+  "lead-finder": ["Global Business Intelligence", "Give the agent countries and an SOP. It researches relevant registries, discovers businesses and gathers evidence."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],
@@ -83,6 +88,7 @@ export default function WorkspaceShell({
   const openTool = (key) => actionFor[key]?.();
 
   const pageBody = () => {
+    if (page === "lead-finder") return <GlobalLeadFinder />;
     if (page === "builder") return children;
     if (page === "overview") return <div className="fbw-page">
       <div className="fbw-welcome"><div><div className="fbw-eyebrow">YOUR WORKSPACE</div><h2>Build conversations that convert.</h2><p>Design your WhatsApp bot, manage customer conversations and understand what is working.</p><div className="fbw-actions"><button className="fbw-primary" onClick={onOpenBuilder}>Open builder <span>→</span></button><button className="fbw-secondary" onClick={onOpenAI}>✨ Create with AI</button></div></div><div className="fbw-orbit"><div className="fbw-orbit-core">F</div><span className="fbw-orbit-node n1">✦</span><span className="fbw-orbit-node n2">↗</span><span className="fbw-orbit-node n3">▤</span></div></div>
