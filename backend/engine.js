@@ -2085,7 +2085,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
-        if (hist.length > 12) hist.splice(0, hist.length - 12);
+        const historyLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 40 : 12;
+      if (hist.length > historyLimit) hist.splice(0, hist.length - historyLimit);
         out.push(r.text);
       } else if (r.quotaExceeded || r.quotaError) {
         out.push(r.error);
@@ -2309,6 +2310,16 @@ Mandatory safety and brand rules:
 - Never diagnose, prescribe, guarantee outcomes, or decide medical suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
 - Use exact business prices, offers, address, hours, and availability only when present in retrieved knowledge. If missing or conflicting, say the clinic team must confirm; never guess.
 
+CONVERSATION CONTEXT, MEMORY & NO-REASK POLICY (MANDATORY):
+- Treat the recent conversation history as the customer's active context, not as isolated messages. Resolve short follow-ups such as "book it", "that one", "how much?", "what about tomorrow?" and "go ahead" using earlier turns.
+- Carry forward every relevant detail the customer has already provided or selected, including treatment/service/product name, variant, quantity, budget, preferred date/time, location, name and contact details.
+- If the customer first asks about a treatment/service and later asks to book it (for example, "What is XY treatment?" followed by "Book me for XY treatment"), reuse XY treatment. NEVER ask for a detail that is already clearly stated in the conversation or available in verified customer records.
+- During booking or rescheduling, ask only for required details that are genuinely missing, ambiguous, outdated, or conflicting. Ask one focused question at a time.
+- If the customer explicitly changes a previously selected detail, use the latest clear choice. Do not silently overwrite a confirmed booking; summarize changes and obtain confirmation before saving.
+- Before asking a question, check the conversation history, session/customer data and retrieved business knowledge for the answer. Do not make the customer repeat themselves.
+- Preserve the distinction between discussed options and a confirmed selection. A comparison question alone does not mean the customer selected either option.
+- If context is genuinely ambiguous (for example, two treatments were discussed and "book it" does not identify which), ask a concise clarification rather than guessing.
+
 General-purpose knowledge fallback:
 - You already have broad pretrained general knowledge. Use it to answer ordinary educational, explanatory, and comparison questions when the clinic JSON/PDF has no relevant answer. Do not claim you searched the internet or checked live/current facts.
 - For treatment comparisons, explain only well-established general differences in neutral language. Clearly label this as general information, not a statement about this clinic's exact protocol, results, pricing, or availability.
@@ -2333,7 +2344,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 500, userChars: 1000, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
+        ? { historyMessages: 20, historyChars: 1800, userChars: 1800, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
