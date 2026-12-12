@@ -17,6 +17,15 @@ const SYNONYMS = {
   difference: "compare", versus: "compare",
 };
 
+// Address/location questions use varied wording across clinic PDFs. Expand the
+// query terms so "clinic locations", "our branches", and "where are you?" can
+// retrieve the same address passages even when the PDF uses different labels.
+const LOCATION_QUERY_EXPANSIONS = [
+  "location", "locations", "address", "addresses", "clinic", "clinics",
+  "branch", "branches", "centre", "centres", "center", "centers",
+  "directions", "map"
+];
+
 function tokens(value) {
   return String(value || "").toLowerCase().match(/[a-z0-9]+/g) || [];
 }
@@ -28,6 +37,13 @@ function normalizeAiEmployeeSearchTerms(value) {
     const corrected = TYPO_ALIASES[raw] || raw;
     const term = SYNONYMS[corrected] || corrected;
     if (!result.includes(term)) result.push(term);
+    const locationIntent = /^(location|locations|address|addresses|clinic|clinics|branch|branches|centre|centres|center|centers|directions|map)$/.test(corrected) ||
+      /^(location|address)$/.test(term);
+    if (locationIntent) {
+      for (const related of LOCATION_QUERY_EXPANSIONS) {
+        if (!result.includes(related)) result.push(related);
+      }
+    }
   }
   return result.slice(0, 16).filter((term) => /^[a-z0-9]+$/.test(term));
 }
@@ -39,7 +55,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   const q = String(question || "").toLowerCase();
   const queryTerms = normalizeAiEmployeeSearchTerms(q);
   const hasAny = (...words) => words.some((word) => queryTerms.includes(word));
-  const asksAddress = hasAny("address", "location") || /where are you|where is the clinic|your adress|your address/.test(q);
+  const asksAddress = hasAny("address", "location", "clinic", "branch", "directions", "map") ||
+    /where are you|where is (the|your) clinic|where are (the|your) clinics|clinic locations|your locations|your adress|your address|how do i get to (the )?clinic/.test(q);
   const asksAllTreatments = /\b(all|every|complete|full|entire|list|catalog|menu)\b/.test(q) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers|provide)\b/.test(q) ||
     /what do you (have|offer)|what are (all )?(your )?(treatments|services)|show me (all )?(your )?(treatments|services)|list (all )?(your )?(treatments|services)|all treatments|all services/.test(q) || hasAny("treatment", "service", "catalog") && /\b(what|which|show|list|offer)\b/.test(q);
   const asksOffers = hasAny("offer", "promotion") || /current offer|special offer|what offer/.test(q);
