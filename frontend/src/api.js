@@ -111,6 +111,13 @@ export const api = {
       body: file,
     }).then(j),
 
+  globalLeadCountries: () => get("/api/global-leads/countries").then(j),
+  globalLeadCampaigns: () => get("/api/global-leads/campaigns").then(j),
+  createGlobalLeadCampaign: (body) => send("/api/global-leads/campaigns", "POST", body).then(j),
+  planGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/plan`, "POST", {}).then(j),
+  runGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/run`, "POST", {}).then(j),
+  globalLeadCampaign: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}`).then(j),
+
   assistant: (body) => send("/api/assistant", "POST", body).then(j),
 
   listBlocks: () => get("/api/blocks").then(j),
