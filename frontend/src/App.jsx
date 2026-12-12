@@ -2476,6 +2476,16 @@ function Builder({ user, onAuthed, onLogout }) {
                       Enable AI data capture and record updates
                     </label>
                     <div style={{ fontSize: 11, color: "#64748b", marginTop: 7, lineHeight: 1.5 }}>Changes are saved with the bot. The employee stores task-related details only when this capture rule is filled in.</div>
+                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a", marginBottom: 8 }}>Connect with Calendar and Clock</div>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
+                      <input type="checkbox" checked={selNode.config.schedulerEnabled === true} onChange={(e) => updateConfig(selNode.id, { schedulerEnabled: e.target.checked })} />
+                      Enable built-in Calendar & Clock
+                    </label>
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, lineHeight: 1.5 }}>
+                      Write in the PDF specifically which requests should use the scheduler. It will only be used for requests explicitly covered by those PDF instructions. Default: OFF.
+                    </div>
+                  </div>
                   </div>
                   <Field label="Greeting">
                     <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />

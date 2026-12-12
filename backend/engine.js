@@ -2116,7 +2116,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         const historyLimit = 12;
@@ -2323,8 +2323,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const employeeProvider = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+      const schedulerEnabled = c.schedulerEnabled === true;
+      const knowledgeQuery = schedulerEnabled
+        ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
+        : t;
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery).catch(() => [])
         : [];
       employeeConfig = {
         ...c,
@@ -2339,7 +2343,7 @@ AI EMPLOYEE RULES:
 - Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If missing/conflicting, ask the team to confirm.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
 - Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
-- For booking/rescheduling, ask only for genuinely missing details, one at a time. Distinguish discussed, selected, requested and confirmed. Never mark a booking confirmed or claim an action succeeded without system/customer confirmation. Clarify ambiguous references; never silently overwrite a confirmed booking.
+- BOOKING DEFAULT: When the customer makes a clear booking request but gives no specific date, time, slot, or other condition, reply exactly with a brief confirmation such as 'Booking confirmed.' Treat this as the default conversational confirmation requested by the business; do not invent a date, time, slot, or external-system availability. If the customer specifies any date, time, slot, or condition, follow that request and ask only for genuinely missing details. If the customer asks to change/cancel an existing booking, handle that separately and never claim an external system was updated unless a connected action confirms it. Keep the distinction between a default conversational confirmation and an actual persisted appointment.
 - General educational questions may use pretrained knowledge when business sources do not answer. Clearly distinguish general information from this business's facts; never claim live research.
 - For medical/aesthetic topics, provide general education only; never diagnose, prescribe, guarantee results or decide suitability. Refer contraindications, medicines, pregnancy, allergies, side effects and personal suitability to qualified staff.
 - Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
@@ -2357,9 +2361,10 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object}. " +
+      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
+        "BOOKING TOOL: Only when the owner enabled the built-in scheduler AND the retrieved BUSINESS KNOWLEDGE PDF explicitly authorizes this exact request, set bookingAction. Allowed actions: availability, create, cancel, reschedule. For availability/create include date YYYY-MM-DD, time HH:mm only if the PDF requires a time, timezone IANA, and optional customerName/customerPhone/notes. If PDF requires date only, omit time. For cancel include the existing booking date/time when known. For reschedule include currentDate/currentTime to identify the existing booking and date/time for the new slot; never guess. Ask the customer for missing required fields before emitting an action. Use availability first when asked whether a slot is free; create only after the customer clearly agrees to book. Never set bookingAction for general enquiries or when PDF permission is absent. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
-        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. A booking is confirmed only after customer and booking system confirmation. Never infer confirmation from intent. " +
+        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. For a clear booking request with no specific date/time/slot/condition, use the business's default conversational confirmation ('Booking confirmed') even without scheduler instructions. When the customer specifies details or conditions, follow them and collect only missing information. Never claim an external calendar/system was updated or an appointment slot was actually reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
         (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
         "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
@@ -2369,6 +2374,31 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     if (employeeMemory?.conversationMemory) {
       const memoryContext = formatMemoryContext(employeeMemory.conversationMemory);
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
+    }
+
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type) && c.schedulerEnabled === true) {
+      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
+        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
+        .slice(-1)[0]?.value;
+      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
+      let timezone = "";
+      if (savedTimezone) {
+        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
+        catch { /* ask the customer to clarify an invalid timezone */ }
+      }
+      const instant = new Date();
+      const localNow = timezone
+        ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant)
+        : "Customer timezone not known yet";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
+        "\\n\\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\\n" +
+        "Current real instant (UTC): " + instant.toISOString() + ".\\n" +
+        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\\n" +
+        "Customer local date and time: " + localNow + ".\\n" +
+        "Use this built-in clock for date arithmetic and timezone conversion. Never guess the customer timezone.\\n" +
+        "STRICT PDF GATE: use booking actions only when retrieved Business Knowledge PDF passages explicitly authorize this exact request. Otherwise handle it normally without scheduler functionality.\\n" +
+        "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
+      };
     }
 
     // Supplemental context from existing flow variables and owner-approved records.
@@ -2403,6 +2433,29 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,3500);
+            if (!dryRun && envelope.bookingAction && hooks?.executeAiEmployeeBookingAction) {
+              try {
+                const bookingResult = await hooks.executeAiEmployeeBookingAction(cur.id, envelope.bookingAction);
+                if (bookingResult?.status === "available") {
+                  customerReply = bookingResult.message || "That slot is available. Would you like me to confirm the booking?";
+                } else if (bookingResult?.status === "created") {
+                  customerReply = bookingResult.message || "Your booking is confirmed.";
+                } else if (bookingResult?.status === "cancelled") {
+                  customerReply = bookingResult.message || "Your booking has been cancelled.";
+                } else if (bookingResult?.status === "rescheduled") {
+                  customerReply = bookingResult.message || "Your booking has been rescheduled.";
+                } else if (bookingResult?.status === "slot_full") {
+                  customerReply = "That slot is already full. Please choose another date or time.";
+                } else if (bookingResult?.status === "not_found") {
+                  customerReply = "I couldn't find a matching active booking. Please share the booking date or contact the team.";
+                } else {
+                  customerReply = "I couldn't safely update the booking. Please try again or let me connect you with the team.";
+                }
+              } catch (error) {
+                customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
+                logAiDiagnostic("AI_EMPLOYEE_BOOKING_ACTION_FAILED", { errorCode: String(error?.code || "BOOKING_ACTION_FAILED").slice(0,40) });
+              }
+            }
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
