@@ -280,10 +280,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
         });
       }
     }
-    // Sarvam occasionally acknowledges a completed generation (HTTP 200,
-    // finish_reason=stop and billed completion tokens) but returns null/empty
-    // message.content. Retry that provider-side empty completion once before
-    // surfacing an error to the customer.
+    // Sarvam can return HTTP 200 with empty message.content. The previous
+    // retry reused the original (possibly exhausted) token cap, so broad
+    // requests could fail twice without getting any additional output room.
     const hasVisibleContent = (m) => {
       const value = m?.content;
       if (typeof value === "string") return Boolean(value.trim());
@@ -293,17 +292,45 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       return Boolean(typeof m?.refusal === "string" && m.refusal.trim());
     };
     if (isSarvam && !hasVisibleContent(message)) {
+      const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
+      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
+      const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
+      let emptyRetryAllowed = true;
+      if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
+        try {
+          const extra = await consumeQuota(0, emptyRetryExtra);
+          emptyRetryAllowed = Boolean(extra?.allowed);
+        } catch (e) {
+          emptyRetryAllowed = false;
+          logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_BUDGET_FAILED", {
+            errorCode: String(e?.code || "UNKNOWN").slice(0, 40),
+          });
+        }
+      }
       logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY", {
         finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
         completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+        retryLimit: emptyRetryLimit,
+        retryAllowed: emptyRetryAllowed,
       });
-      res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
-      if (!res.ok) {
-        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+      if (emptyRetryAllowed && emptyRetryExtra > 0) {
+        const retryPayload = JSON.stringify({ ...body, max_tokens: emptyRetryLimit });
+        try {
+          res = await fetch(url, { method: "POST", headers, body: retryPayload, signal: ctrl.signal });
+          if (!res.ok) {
+            logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+          } else {
+            data = await res.json();
+            choice = data.choices?.[0];
+            message = choice?.message || {};
+          }
+        } catch (e) {
+          logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", {
+            errorCode: String(e?.code || e?.name || "UNKNOWN").slice(0, 40),
+          });
+        }
       } else {
-        data = await res.json();
-        choice = data.choices?.[0];
-        message = choice?.message || {};
+        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_SKIPPED", { reason: "incremental token budget unavailable" });
       }
     }
     // OpenAI-compatible providers may return content as a string or an array
@@ -2376,7 +2403,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 700, userChars: 1800, maxTokens: /(specials?|offers?|promotions?|what do you (offer|have)|what are your|show me|list|all (treatments|services|procedures|options)|treatments?|services?|procedures?|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
+        ? { historyMessages: 4, historyChars: 700, userChars: 1800, maxTokens: /(specials?|offers?|promotions?|what do you (offer|have)|what are your|show me|list|all (treatments|services|procedures|options)|treatments?|services?|procedures?|details|explain|compare|booking|book( me)?|appointm?ent|apointment|reschedul|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
