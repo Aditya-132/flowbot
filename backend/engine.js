@@ -2116,29 +2116,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      if (schedulerEnabled) {
-      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
-        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
-        .slice(-1)[0]?.value;
-      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
-      let timezone = "";
-      if (savedTimezone) {
-        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
-        catch { /* ask the customer to clarify an invalid timezone */ }
-      }
-      const instant = new Date();
-      const utcNow = instant.toISOString();
-      const localNow = timezone ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant) : "Customer timezone not known yet";
-      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
-        "\n\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\n" +
-        "Current real instant (UTC): " + utcNow + ".\n" +
-        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\n" +
-        "Customer local date and time: " + localNow + ".\n" +
-        "Use this built-in calendar and clock for date arithmetic, weekdays, relative dates and time-zone conversion. Never guess the customer timezone; once they state their city/timezone, use that IANA timezone for subsequent scheduling.\n" +
-        "STRICT PDF GATE: Retrieved Business Knowledge PDF passages must explicitly identify the current request/task as one that should use the scheduler. Use calendar/clock scheduling only for that explicitly named request. If the PDF does not explicitly authorize the current request, do not use the scheduler for it, even if the owner enabled this feature. If no applicable PDF instruction is retrieved, handle the request normally without scheduler functionality. Do not infer permission from a generic mention of dates, appointments or calendars.\n" +
-        "This is FlowBot built-in date/time utility, not Google Calendar. It can calculate dates and times but must not claim to check external availability, create, reserve, cancel or reschedule an appointment in an external calendar. Treat a booking as a request until an actual booking system confirms it."
-      };
-    }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
@@ -2397,6 +2374,31 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     if (employeeMemory?.conversationMemory) {
       const memoryContext = formatMemoryContext(employeeMemory.conversationMemory);
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
+    }
+
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type) && c.schedulerEnabled === true) {
+      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
+        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
+        .slice(-1)[0]?.value;
+      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
+      let timezone = "";
+      if (savedTimezone) {
+        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
+        catch { /* ask the customer to clarify an invalid timezone */ }
+      }
+      const instant = new Date();
+      const localNow = timezone
+        ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant)
+        : "Customer timezone not known yet";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
+        "\\n\\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\\n" +
+        "Current real instant (UTC): " + instant.toISOString() + ".\\n" +
+        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\\n" +
+        "Customer local date and time: " + localNow + ".\\n" +
+        "Use this built-in clock for date arithmetic and timezone conversion. Never guess the customer timezone.\\n" +
+        "STRICT PDF GATE: use booking actions only when retrieved Business Knowledge PDF passages explicitly authorize this exact request. Otherwise handle it normally without scheduler functionality.\\n" +
+        "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
+      };
     }
 
     // Supplemental context from existing flow variables and owner-approved records.
