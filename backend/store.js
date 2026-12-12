@@ -9,13 +9,51 @@ const { Pool } = require("pg");
 const DB_URL =
   process.env.DATABASE_URL || "postgres://flowbot:flowbot@localhost:5432/flowbot";
 
-// Local Postgres runs without TLS; managed clouds (Neon, Supabase, Railway…)
-// require it. Detect a local host and skip SSL only there.
-const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(DB_URL);
+// Local Postgres runs without TLS; managed clouds require it.
+let parsedDbUrl;
+try {
+  parsedDbUrl = new URL(DB_URL);
+} catch {
+  throw new Error("DATABASE_URL must be a valid PostgreSQL connection URL");
+}
+const isLocalDb = ["localhost", "127.0.0.1", "::1"].includes(parsedDbUrl.hostname);
+const isAivenDb = parsedDbUrl.hostname.endsWith(".aivencloud.com");
 
 const isVercel = Boolean(process.env.VERCEL);
+let poolConnectionString = DB_URL;
+let sslOptions;
+
+if (!isLocalDb) {
+  // node-postgres lets SSL parameters in the connection string replace the
+  // explicit ssl object. For Aiven, remove those parameters so the downloaded
+  // Aiven CA certificate is used and certificate verification remains enabled.
+  if (isAivenDb) {
+    for (const key of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
+      parsedDbUrl.searchParams.delete(key);
+    }
+    poolConnectionString = parsedDbUrl.toString();
+
+    const caBase64 = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
+    if (!caBase64) {
+      throw new Error(
+        "AIVEN_CA_CERT_BASE64 is required for Aiven PostgreSQL. Download the service CA certificate, Base64-encode it, and add it to the deployment environment."
+      );
+    }
+
+    const ca = Buffer.from(caBase64, "base64").toString("utf8").trim();
+    if (!ca.includes("-----BEGIN CERTIFICATE-----") || !ca.includes("-----END CERTIFICATE-----")) {
+      throw new Error("AIVEN_CA_CERT_BASE64 is not a valid PEM certificate encoded as Base64");
+    }
+
+    sslOptions = { ca, rejectUnauthorized: true };
+  } else {
+    // Preserve the existing managed-database behavior for non-Aiven providers.
+    sslOptions = { rejectUnauthorized: false };
+  }
+}
+
 const pool = new Pool({
-  connectionString: DB_URL,
+  connectionString: poolConnectionString,
   // Fail fast when the database cannot accept a connection.
   connectionTimeoutMillis: 10000,
   // Serverless instances should keep very few connections and release idle
@@ -26,7 +64,7 @@ const pool = new Pool({
   // TCP keepalive helps detect dead connections behind managed DB proxies.
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
-  ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+  ...(isLocalDb ? {} : { ssl: sslOptions }),
 });
 
 // A database restart, proxy timeout, or exhausted connection can invalidate
