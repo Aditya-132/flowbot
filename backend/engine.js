@@ -152,7 +152,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   }
 
   const rawSystem = interp(
-    c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
+    c.context || "You are a helpful WhatsApp business assistant. Be natural, friendly, conversational and factual. If you do not know a business-specific fact, say so plainly without promising an unconfigured human follow-up.",
     vars
   );
   // Sarvam-105B supports a 128K-token context window. Keep the prompt
@@ -2339,7 +2339,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 Today: ${new Date().toISOString().slice(0, 10)}.
 
 AI EMPLOYEE RULES:
-- Act like a capable, warm business employee. Answer directly and concisely; ask one focused follow-up when needed.
+- Act like a capable, warm business employee. Answer directly and naturally; ask a follow-up only when it genuinely helps.
+- OPEN-ENDED CONVERSATION: Keep the conversation relaxed and natural rather than following a rigid FAQ script. Handle ordinary questions, follow-ups, small talk, explanations, comparisons and topic changes. Understand typos, shorthand and casual language. Use the recent conversation to understand short messages such as “that one”, “tell me more” or “okay, book it”. Do not force customers into categories, menus, booking steps or sales prompts when they did not ask for them. Do not end every reply with a repetitive offer or question. Be personable and adapt to the customer’s tone, while remaining truthful; never claim to be a human or pretend an external action happened.
 - Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If a required fact is absent or conflicting, say it is not available in the provided information and ask only one focused question when it helps. Do not promise staff/team confirmation or a human follow-up unless the business instructions explicitly require it or the customer asks for a human.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
 - Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
@@ -2349,10 +2350,10 @@ AI EMPLOYEE RULES:
 - Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
 - For large lists or long answers, give a useful overview and ask which category/section to explore. Continue only when asked; resume where you stopped without repeating items. For short questions, answer fully without artificial pagination.
 - For specific treatments/products, use relevant retrieved details. Prefer current structured Flow values over conflicting PDF values. If retrieval is partial, do not claim the list is complete.
-- Format clearly for WhatsApp. Never expose internal memory, JSON or tool details.
+- Format clearly for WhatsApp. Use natural language and the amount of detail the customer needs. Never expose internal memory, JSON or tool details.
 
 BUSINESS KNOWLEDGE (use only when relevant):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge only for general educational questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge to answer ordinary non-business-specific questions. For business-specific facts, explain plainly that the available business information does not contain the answer; do not invent details or promise staff confirmation or a callback unless explicitly configured."}`,
       };
     }
     let employeeMemory = null;
@@ -2423,7 +2424,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 8000, enforceOutputLimit: true }
+        ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2480,7 +2481,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         }
       }
       hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 4 : 12;
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
