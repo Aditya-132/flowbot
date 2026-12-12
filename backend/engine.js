@@ -1,3 +1,5 @@
+const { formatMemoryContext } = require("./ai-employee-memory");
+
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
 // NO AI anywhere. Used by live webhooks, simulator, and codegen.
@@ -2085,8 +2087,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
-        const historyLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 40 : 12;
-      if (hist.length > historyLimit) hist.splice(0, hist.length - historyLimit);
+        const historyLimit = 12;
+        if (hist.length > historyLimit) hist.splice(0, hist.length - historyLimit);
         out.push(r.text);
       } else if (r.quotaExceeded || r.quotaError) {
         out.push(r.error);
@@ -2338,11 +2340,21 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn one valid JSON object with two top-level fields: reply (customer-facing text) and dataAction (null or an object). For a new record set dataAction to an object with action=create and data containing the fields. For an edit set action=update, recordId to the existing numeric record ID, and data to only changed fields. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
+      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object}. " +
+        "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
+        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. A booking is confirmed only after customer and booking system confirmation. Never infer confirmation from intent. " +
+        "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
+        (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
+        "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
     }
-    // Build compact structured context from data already persisted in this chat session
-    // and the existing customer-record store. This avoids a second LLM extraction call.
+    // Durable append-only conversation memory is independent of owner-controlled data capture.
+    if (employeeMemory?.conversationMemory) {
+      const memoryContext = formatMemoryContext(employeeMemory.conversationMemory);
+      if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
+    }
+
+    // Supplemental context from existing flow variables and owner-approved records.
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;
       const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
@@ -2369,19 +2381,29 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     );
     if (r.ok) {
       let customerReply = r.text;
-      if (employeeMemory?.settings?.enabled && String(employeeMemory.settings.captureInstructions || "").trim()) {
+      if (employeeMemory) {
         try {
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,1800);
-            if (!dryRun && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
-              try { const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction); if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking."; else if (!saved) customerReply = "I could not save that change yet. Let me get a team member to help."; }
-              catch (error) { customerReply = "I could not save that change yet. Let me get a team member to help."; logAiDiagnostic("AI_EMPLOYEE_MEMORY_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" }); }
+            if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
+              try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
+              catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
+            }
+            const captureEnabled = employeeMemory.settings?.enabled && String(employeeMemory.settings?.captureInstructions || "").trim();
+            if (!dryRun && captureEnabled && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
+              try {
+                const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction);
+                if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking.";
+                else if (!saved) customerReply = "I could not save that change yet. Let me get a team member to help.";
+              } catch (error) {
+                customerReply = "I could not save that change yet. Let me get a team member to help.";
+                logAiDiagnostic("AI_EMPLOYEE_OWNER_DATA_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" });
+              }
             }
           }
         } catch {
-          // Never leak a malformed JSON envelope or claim a record was saved.
-          if (/^\s*\{/.test(String(r.text || "")) || /"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
+          if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
             customerReply = "I couldn't safely process that update. Could you confirm the details once more, or let me connect you with the team?";
             logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
           }

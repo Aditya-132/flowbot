@@ -418,7 +418,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
     const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
     const records=await store.listAiEmployeeRecords(flow.id,nodeId,20,key);
-    return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at}))};
+    const conversationMemory=await store.getAiEmployeeConversationMemory(flow.id,nodeId,key);
+    return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at})),conversationMemory};
+  };
+  hooks.saveAiEmployeeConversationMemory = async (nodeId, events) => {
+    const { normalizeMemoryDelta } = require("./ai-employee-memory");
+    return store.appendAiEmployeeMemoryEvents(flow.id,nodeId,key,normalizeMemoryDelta(events));
   };
   hooks.saveAiEmployeeMemory = async (nodeId, action) => {
     const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};

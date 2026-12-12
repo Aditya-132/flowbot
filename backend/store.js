@@ -361,6 +361,13 @@ async function init() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS chat_sessions_seen ON chat_sessions (last_seen);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_memory_events (
+    id BIGSERIAL PRIMARY KEY, bot_id TEXT NOT NULL, node_id TEXT NOT NULL, contact TEXT NOT NULL,
+    event_key TEXT NOT NULL, value TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'discussed',
+    kind TEXT NOT NULL DEFAULT 'fact', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_memory_contact_idx ON ai_employee_memory_events (bot_id,node_id,contact,id DESC);`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_memory_key_idx ON ai_employee_memory_events (bot_id,node_id,contact,event_key,id DESC);`);
 
   // one row per handled incoming message — powers per-bot analytics
   await pool.query(`
@@ -589,7 +596,7 @@ async function purgeExpiredAccounts() {
       const flowResult = await client.query('SELECT id FROM flows WHERE user_id=$1 FOR UPDATE', [id]);
       const botIds = flowResult.rows.map((r) => r.id);
       if (botIds.length) {
-        for (const table of ['human_handoff_tickets','chat_sessions','bot_events','node_events','chat_messages','broadcasts','bot_variables','payments','payment_events']) {
+        for (const table of ['human_handoff_tickets','chat_sessions','ai_employee_memory_events','bot_events','node_events','chat_messages','broadcasts','bot_variables','payments','payment_events']) {
           await client.query(`DELETE FROM ${table} WHERE bot_id = ANY($1::text[])`, [botIds]);
         }
         await client.query('DELETE FROM flows WHERE user_id=$1', [id]);
@@ -1203,6 +1210,7 @@ module.exports = {
     await pool.query(`DELETE FROM flows WHERE id = $1`, [id]);
     dropFlow(id);
     await pool.query(`DELETE FROM chat_sessions WHERE bot_id = $1`, [id]);
+    await pool.query(`DELETE FROM ai_employee_memory_events WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM bot_events WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM bot_variables WHERE bot_id = $1`, [id]);
     await pool.query(`DELETE FROM payments WHERE bot_id = $1`, [id]);
@@ -1229,6 +1237,31 @@ module.exports = {
     );
     dropFlow(id);
     return rowToFlow(rows[0]);
+  },
+
+  /* ---------- AI Employee conversation memory ---------- */
+  appendAiEmployeeMemoryEvents: async (botId,nodeId,contact,events) => {
+    const allowed=new Set(["discussed","selected","requested","confirmed","completed","cancelled","rejected"]);
+    const list=Array.isArray(events)?events.slice(0,12):[]; if(!botId||!nodeId||!contact||!list.length)return 0;
+    const client=await pool.connect();let inserted=0;
+    try{await client.query("BEGIN");for(const event of list){
+      const key=String(event?.key||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,64);
+      const value=String(event?.value==null?"":event.value).trim().slice(0,240);
+      const status=allowed.has(String(event?.status||"").toLowerCase())?String(event.status).toLowerCase():"discussed";
+      const kind=String(event?.kind||"fact").slice(0,32);
+      if(!key||!value||/(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account|medical.?record)/i.test(key))continue;
+      await client.query(`INSERT INTO ai_employee_memory_events (bot_id,node_id,contact,event_key,value,status,kind) VALUES ($1,$2,$3,$4,$5,$6,$7)`,[String(botId),String(nodeId),String(contact),key,value,status,kind]);inserted++;
+    }await client.query("COMMIT");return inserted;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  },
+  getAiEmployeeConversationMemory: async (botId,nodeId,contact) => {
+    const params=[String(botId),String(nodeId),String(contact)];
+    const [current,recent]=await Promise.all([
+      pool.query(`SELECT event_key,value,status,kind,created_at FROM (SELECT DISTINCT ON (event_key) id,event_key,value,status,kind,created_at FROM ai_employee_memory_events WHERE bot_id=$1 AND node_id=$2 AND contact=$3 ORDER BY event_key,id DESC) state ORDER BY id DESC LIMIT 14`,params),
+      pool.query(`SELECT event_key,value,status,kind,created_at FROM ai_employee_memory_events WHERE bot_id=$1 AND node_id=$2 AND contact=$3 ORDER BY id DESC LIMIT 8`,params)
+    ]);return{current:current.rows,recent:recent.rows.reverse()};
+  },
+  deleteAiEmployeeConversationMemory: async (botId,nodeId,contact) => {
+    const {rowCount}=await pool.query(`DELETE FROM ai_employee_memory_events WHERE bot_id=$1 AND node_id=$2 AND contact=$3`,[String(botId),String(nodeId),String(contact)]);return rowCount;
   },
 
   /* ---------- chat sessions (persist across restarts) ---------- */
