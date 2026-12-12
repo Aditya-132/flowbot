@@ -267,29 +267,33 @@ async function runWorkerOnce() {
   UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '2 minutes',
     attempts=attempts+1,updated_at=now()
   FROM candidate WHERE j.id=candidate.id RETURNING j.*`);
-  const job=claimed.rows[0];if(!job)return {worked:false};
+  const job=claimed.rows[0];
+  if(!job){
+    const queue=await store.pool.query("SELECT status,count(*)::int AS count FROM global_lead_jobs GROUP BY status");
+    return {worked:false,reason:"no_due_job",queue:queue.rows};
+  }
   const campaignResult=await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1",[job.campaign_id]);
   const campaign=campaignResult.rows[0];
-  if(!campaign){await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL WHERE id=$1",[job.id]);return {worked:true,cancelled:true};}
+  if(!campaign){await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL WHERE id=$1",[job.id]);return {worked:true,jobId:job.id,campaignId:job.campaign_id,cancelled:true};}
   const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
   if(index>=tasks.length){
     await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
     await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);
     await event(campaign.id,"agent_completed","Background research completed. Review the discovered leads and evidence.",{tasks:tasks.length});
-    return {worked:true,completed:true,campaignId:campaign.id};
+    return {worked:true,jobId:job.id,completed:true,campaignId:campaign.id,totalTasks:tasks.length};
   }
   const task=tasks[index];
   try{
     const outcome=await processLeadTask(campaign,task);
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
-    if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
+    if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
     const next=index+1,done=next>=tasks.length;
     await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?"completed":"queued"]);
     await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
       [campaign.id,done?"completed":"running",JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString()})]);
     await event(campaign.id,"task_completed",`Researched ${task.countryName}: ${outcome.found} business candidates saved.`,{taskIndex:index,query:task.query,...outcome});
     if(done)await event(campaign.id,"agent_completed","All background research tasks completed.",{tasks:tasks.length});
-    return {worked:true,campaignId:campaign.id,taskIndex:index,...outcome,completed:done};
+    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:done};
   }catch(error){
     const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
     if(skip){
@@ -302,7 +306,7 @@ async function runWorkerOnce() {
       await store.pool.query("UPDATE global_lead_jobs SET status='queued',task_attempts=$2,lease_until=NULL,next_attempt_at=now()+($3 * interval '1 second'),last_error=$4,updated_at=now() WHERE id=$1",[job.id,attempts,delay,String(error.message||error).slice(0,500)]);
       await event(campaign.id,"task_retry",`Temporary research failure in ${task.countryName}; retry scheduled.`,{attempt:attempts,retryInSeconds:delay,error:String(error.message||error).slice(0,240)});
     }
-    return {worked:true,campaignId:campaign.id,retry:!skip,error:String(error.message||error).slice(0,240)};
+    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,retry:!skip,skipped:skip,error:String(error.message||error).slice(0,240)};
   }
 }
 async function getCampaign(campaignId, userId) {
