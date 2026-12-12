@@ -41,7 +41,7 @@ app.use(cors());
 // AI Employee PDFs: upload to Cloudinary as raw assets, extract text once, and persist
 // tenant/block-scoped chunks in PostgreSQL. This route is deliberately separate from other AI blocks.
 function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
-  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const chunks = [];
   let start = 0;
   while (start < text.length) {
@@ -97,7 +97,23 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       let parsed;
       try {
         const pdfParse = require("pdf-parse");
-        parsed = await pdfParse(req.body);
+        parsed = await pdfParse(req.body, {
+          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
+            const lines = [];
+            for (const item of (content.items || [])) {
+              const value = String(item.str || "").trim();
+              if (!value) continue;
+              const x = Number(item.transform?.[4]) || 0;
+              const y = Number(item.transform?.[5]) || 0;
+              let line = lines.find((entry) => Math.abs(entry.y - y) < 2.5);
+              if (!line) { line = { y, items: [] }; lines.push(line); }
+              line.items.push({ x, value });
+            }
+            return lines.sort((a, b) => b.y - a.y)
+              .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
+              .join("\n");
+          }),
+        });
       } catch (error) {
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
