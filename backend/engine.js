@@ -2227,6 +2227,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
   if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
+      // In autonomous AI Employee mode the flow is a knowledge/action manual,
+      // not a customer-facing navigation graph. Never exit into a menu or
+      // deterministic flow block just because the customer types "0/menu/back".
+      if (session.aiEmployeeAutonomousNodeId === cur.id) {
+        out.push("I'm here to help. What would you like me to take care of?");
+        session.state = cur.id;
+        return out;
+      }
       delete (session.aiHist || {})[cur.id];
       await continueOrEnd(cur, 0);
       return out;

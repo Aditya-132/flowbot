@@ -434,6 +434,20 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
   };
 
+  // AI Employee is the conversation owner when a bot has exactly one employee
+  // block. The canvas remains its business manual: knowledge and configured
+  // actions are available to the employee, while Welcome/Menu/Collector blocks
+  // are not executed as a customer-facing state machine.
+  const employeeNodes = (flow.nodes || []).filter((node) =>
+    ["ai_employee", "ai_employee_sarvam"].includes(node.type));
+  if (employeeNodes.length === 1) {
+    const employee = employeeNodes[0];
+    session.aiEmployeeAutonomousNodeId = employee.id;
+    session.state = employee.id;
+  } else {
+    delete session.aiEmployeeAutonomousNodeId;
+  }
+
   const replies = await handleMessage(flow, text, session, trace, false, hooks);
   const finalVars = takeFinalVars(session); // includes values a Goodbye cleared this turn
   await store.saveChatSession(key, flow.id, session);
