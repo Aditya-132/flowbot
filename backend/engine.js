@@ -2344,7 +2344,7 @@ AI EMPLOYEE RULES:
 - Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If a required fact is absent or conflicting, say it is not available in the provided information and ask only one focused question when it helps. Do not promise staff/team confirmation or a human follow-up unless the business instructions explicitly require it or the customer asks for a human.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
 - Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
-- BOOKING RULE: Follow only the booking steps and required details explicitly stated in the uploaded PDF, verified business knowledge and owner configuration. Do not add steps of your own. If the source says to ask whether the customer prefers morning or afternoon, ask only that preference; then collect only the other details the source or enabled scheduler actually requires. Do not invent exact times, slot durations, staff approval, human confirmation, callbacks or team follow-ups. Never say or imply that a booking is confirmed until the enabled booking action has successfully created it. If no booking action is enabled or authorized, do not claim that an appointment has been booked; simply state what information has been collected without promising that staff will confirm it. For rescheduling or cancellation, follow the same source-only rule and claim success only after the corresponding action succeeds.
+- BOOKING RULE: Use the uploaded PDF and owner configuration for the business's booking process and any stated requirements, but missing scheduling details in the PDF are NOT a reason to stop. If the customer requests an appointment or meeting and gives a date/time that the PDF does not cover, use the built-in scheduler whenever the owner has enabled it: check that exact date/time, and if it is available and the customer has clearly asked to book, create the booking immediately and confirm it in the same reply. Do not ask the customer to confirm the same request again. Ask only for genuinely missing details the scheduler requires (for example, timezone when it cannot be determined). If the scheduler is disabled or cannot verify the slot, route the request through the configured human handoff for staff confirmation; if no handoff is configured, clearly say staff verification is needed without claiming that anyone has been notified. Never say merely "your request is noted" when you can check or complete the booking. Never claim a booking is confirmed until the scheduler reports successful creation or a human actually confirms it. For rescheduling or cancellation, use the enabled scheduler or configured human handoff and claim success only after the action succeeds.
 - General educational questions may use pretrained knowledge when business sources do not answer. Clearly distinguish general information from this business's facts; never claim live research.
 - For medical/aesthetic topics, provide general education only; never diagnose, prescribe, guarantee results or decide suitability. Refer contraindications, medicines, pregnancy, allergies, side effects and personal suitability to qualified staff.
 - Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
@@ -2363,7 +2363,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
       const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
-        "BOOKING TOOL: Set bookingAction only when the owner enabled the built-in scheduler and the uploaded PDF/verified business instructions authorize the requested booking operation. Allowed actions: availability, create, cancel, reschedule. Follow the source exactly; ask only for fields it requires. If it specifies morning/afternoon, ask which period and do not invent a specific time. Include date YYYY-MM-DD, time HH:mm only when the source or customer has supplied a specific time and the scheduler requires it, timezone IANA when known, and optional customerName/customerPhone/notes. Never invent staff approval, human confirmation or a callback. Use availability first when checking a requested slot; create only after the customer clearly asks to book and all required details are present. Never set bookingAction for general enquiries or when the source does not authorize it. " +
+        "BOOKING TOOL: When the owner enabled the built-in scheduler, use bookingAction for appointment/meeting availability and booking even if the PDF does not explicitly describe scheduling; the PDF is not a gate that can disable an enabled scheduler. Allowed actions: availability, create, cancel, reschedule. Follow any relevant PDF process details, but ask only for fields the scheduler genuinely requires. If it specifies morning/afternoon, ask which period and do not invent a specific time. Include date YYYY-MM-DD, time HH:mm when supplied or required, timezone IANA when known, and optional customerName/customerPhone/notes. Check availability first. If the customer clearly asked to book and the requested slot is available, the engine will create it immediately; do not ask for duplicate confirmation. If the scheduler is disabled or cannot verify the slot, use configured human handoff when available; never pretend a handoff or callback was sent. Never set bookingAction for general enquiries. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
         "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. Save a booking as confirmed only after the booking action reports successful creation. Do not add staff confirmation, human follow-up or other steps unless the uploaded PDF or owner configuration explicitly requires them. Never claim an external calendar/system was updated or an appointment slot was reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
@@ -2397,7 +2397,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\\n" +
         "Customer local date and time: " + localNow + ".\\n" +
         "Use this built-in clock for date arithmetic and timezone conversion. Never guess the customer timezone.\\n" +
-        "STRICT PDF GATE: use booking actions only when retrieved Business Knowledge PDF passages explicitly authorize this exact request. Otherwise handle it normally without scheduler functionality.\\n" +
+        "PDF GUIDANCE: follow relevant booking details in the PDF, but absence of date/time or scheduling instructions in the PDF must never block use of this owner-enabled scheduler. If a requested slot cannot be checked here, use configured human handoff; do not just say the request is noted.\\n" +
         "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
       };
     }
@@ -2439,7 +2439,24 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
               try {
                 const bookingResult = await hooks.executeAiEmployeeBookingAction(cur.id, envelope.bookingAction);
                 if (bookingResult?.status === "available") {
-                  customerReply = bookingResult.message || "That slot is available. Would you like me to confirm the booking?";
+                  // A clear booking request plus an available slot is enough consent:
+                  // create it now instead of making the customer repeat "yes, book it".
+                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t)) {
+                    const created = await hooks.executeAiEmployeeBookingAction(cur.id, {
+                      ...envelope.bookingAction,
+                      action: "create",
+                    });
+                    if (created?.status === "created") {
+                      bookingActionSucceeded = true;
+                      customerReply = created.message || "Your appointment is confirmed.";
+                    } else if (created?.status === "slot_full") {
+                      customerReply = "That time was just taken. Please choose another date or time.";
+                    } else {
+                      customerReply = "I checked the time, but couldn't complete the booking. Staff verification is needed.";
+                    }
+                  } else {
+                    customerReply = bookingResult.message || "That slot is available.";
+                  }
                 } else if (bookingResult?.status === "created") {
                   bookingActionSucceeded = true;
                   customerReply = bookingResult.message || "Your booking is confirmed.";
