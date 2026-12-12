@@ -298,7 +298,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
       // Empty replies may occur when reasoning consumes the initial budget.
       // Retry with a genuinely larger allowance, even when the first cap >1200.
-      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
+      const emptyRetryLimit = Math.max(previousLimit + 250, 900);
       const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
       let emptyRetryAllowed = true;
       if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
@@ -2361,6 +2361,15 @@ General-purpose knowledge fallback:
 - For current offers, prices, address, opening hours, appointment availability, clinic-specific procedures, or stock, never use pretrained knowledge to fill gaps. Ask clinic staff to confirm.
 - For medical or aesthetic-treatment questions, provide general educational information only. Do not diagnose, prescribe, guarantee outcomes, or determine personal suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
 - If a general question is genuinely outside your reliable knowledge, say so briefly and offer human support.
+
+LONG-ANSWER PAGINATION RULE (MANDATORY):
+- Respect the response token budget. If the complete answer would be too long for one WhatsApp message, NEVER try to squeeze or dump the entire answer into one reply. Split it into small, self-contained parts and send ONLY the first useful part now.
+- Make the first part useful on its own: give a brief overview, then cover one logical section or a manageable group of items. Prefer roughly 180–300 words maximum (about 250–450 tokens) and fewer when the question is simple.
+- End a multi-part answer with a specific continuation prompt, such as "Would you like the next part on [next section]?" Name the next section where possible.
+- Do not send all remaining sections, append a huge list, or continue automatically in the same response. Wait for the customer to ask "continue", "next", "more", or choose the next section.
+- When the customer asks to continue/next/more, use conversation history to continue from exactly where the previous part stopped. Send ONLY the next part; do not repeat the introduction, previous sections, or already-shared items. If more remains, offer the following part at the end.
+- If the customer asks a short factual question, answer it normally in one concise reply. Do not artificially split short answers. If the answer fits comfortably within one response, provide it completely.
+- For numbered procedures, comparisons, guides, and large catalogues, split at natural section/category boundaries. Never cut a sentence, item, warning, or important qualification merely to fit the limit.
 
 KNOWLEDGE DISCOVERY & LARGE-LIST RESPONSE RULES (MANDATORY):
 - For requests like "all treatments", "show me your services", "what do you offer", search and use BOTH the retrieved PDF knowledge and the configured Flow blocks. Treat them as complementary sources; do not answer from only the first matching snippet.
