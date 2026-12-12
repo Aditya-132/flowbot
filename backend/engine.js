@@ -2352,7 +2352,7 @@ AI EMPLOYEE RULES:
 - Format clearly for WhatsApp. Never expose internal memory, JSON or tool details.
 
 BUSINESS KNOWLEDGE (use only when relevant):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge for educational questions; ask staff to confirm business-specific facts."}`,
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge only for general educational questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
       };
     }
     let employeeMemory = null;
@@ -2447,9 +2447,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
                 } else if (bookingResult?.status === "slot_full") {
                   customerReply = "That slot is already full. Please choose another date or time.";
                 } else if (bookingResult?.status === "not_found") {
-                  customerReply = "I couldn't find a matching active booking. Please share the booking date or contact the team.";
+                  customerReply = "I couldn't find a matching active booking. Please check the booking date and details, then try again.";
                 } else {
-                  customerReply = "I couldn't safely update the booking. Please try again or let me connect you with the team.";
+                  customerReply = "I couldn't safely update the booking. Please try again.";
                 }
               } catch (error) {
                 customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
