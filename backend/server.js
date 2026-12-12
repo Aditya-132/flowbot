@@ -132,7 +132,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       const asset = await upload.json().catch(() => ({}));
       if (!upload.ok || !asset.secure_url || !asset.public_id) {
         uploadedPublicId = "";
-        const providerMessage = String(asset.error?.message || `Cloudinary HTTP ${upload.status}`).replace(/[\\r\\n]+/g, " ").slice(0, 180);
+        const providerMessage = String(asset.error?.message || `Cloudinary HTTP ${upload.status}`).replace(/[\r\n]+/g, " ").slice(0, 180);
         console.error("AI Employee Cloudinary upload failed:", providerMessage);
         return res.status(502).json({ error: `PDF upload failed: ${providerMessage}` });
       }
