@@ -2521,7 +2521,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
 }
 
 function isNewBookingRequest(text) {
-  return /\bbook\s+(?:me|my|an?\s+appointment|appointment|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+appointment\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?appointment\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+  return /\bbook\s+(?:me|my|an?\s+)?(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
 }
 
 function claimsBookingConfirmation(reply) {
