@@ -486,7 +486,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     const date = String(action.date || "").trim();
     const time = action.time == null || action.time === "" ? null : String(action.time).trim();
-    const timezone = String(action.timezone || "UTC").slice(0,80);
+    const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+    const timezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim().slice(0,80);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
         (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return { status: "rejected" };
