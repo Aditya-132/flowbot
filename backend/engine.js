@@ -2433,12 +2433,14 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,3500);
+            let bookingActionSucceeded = false;
             if (!dryRun && envelope.bookingAction && hooks?.executeAiEmployeeBookingAction) {
               try {
                 const bookingResult = await hooks.executeAiEmployeeBookingAction(cur.id, envelope.bookingAction);
                 if (bookingResult?.status === "available") {
                   customerReply = bookingResult.message || "That slot is available. Would you like me to confirm the booking?";
                 } else if (bookingResult?.status === "created") {
+                  bookingActionSucceeded = true;
                   customerReply = bookingResult.message || "Your booking is confirmed.";
                 } else if (bookingResult?.status === "cancelled") {
                   customerReply = bookingResult.message || "Your booking has been cancelled.";
@@ -2455,6 +2457,11 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
                 customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
                 logAiDiagnostic("AI_EMPLOYEE_BOOKING_ACTION_FAILED", { errorCode: String(error?.code || "BOOKING_ACTION_FAILED").slice(0,40) });
               }
+            }
+            // A language model must never turn a request into a fake confirmation.
+            // Only the server-side booking action can establish that a new booking exists.
+            if (!dryRun && isNewBookingRequest(t) && !bookingActionSucceeded && claimsBookingConfirmation(customerReply)) {
+              customerReply = "I haven't booked or reserved the appointment yet. I don't have a confirmed slot from the booking system, so I can't say it's booked. I can collect your preferred details for the clinic team.";
             }
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
@@ -2496,4 +2503,12 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
   return handleMessage(flow, text, session, trace, dryRun, hooks);
 }
 
-module.exports = { handleMessage, interp, menuTypes };
+function isNewBookingRequest(text) {
+  return /\\bbook\\s+(?:me|my|an?|appointment|it|from)\\b|\\bmake\\s+(?:me\\s+)?an?\\s+appointment\\b|\\bschedule\\s+(?:me\\s+)?an?\\s+appointment\\b|\\breserve\\s+(?:me\\s+)?(?:an?\\s+)?(?:slot|appointment)\\b|\\bi(?:'d| would| want to) like to book\\b/i.test(String(text || ""));
+}
+
+function claimsBookingConfirmation(reply) {
+  return /\\b(?:booking|appointment|reservation|slot)\\b[^.!?\\n]{0,80}\\b(?:confirmed|booked|reserved)\\b|\\b(?:confirmed|booked|reserved)\\b[^.!?\\n]{0,80}\\b(?:booking|appointment|reservation|slot)\\b|\\byou(?:'re| are)\\s+(?:booked|confirmed)\\b/i.test(String(reply || ""));
+}
+
+module.exports = { handleMessage, interp, menuTypes  , isNewBookingRequest, claimsBookingConfirmation };
