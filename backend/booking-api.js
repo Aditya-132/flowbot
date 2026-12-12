@@ -15,7 +15,10 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
         contact TEXT NOT NULL DEFAULT '',
         customer_name TEXT NOT NULL DEFAULT '',
         customer_phone TEXT NOT NULL DEFAULT '',
-        starts_at TIMESTAMPTZ NOT NULL,
+        booking_date DATE NOT NULL,
+        booking_time TEXT,
+        slot_key TEXT NOT NULL,
+        starts_at TIMESTAMPTZ,
         timezone TEXT NOT NULL DEFAULT 'UTC',
         status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
         notes TEXT NOT NULL DEFAULT '',
@@ -23,8 +26,13 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS booking_date DATE`);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS booking_time TEXT`);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS slot_key TEXT`);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ALTER COLUMN starts_at DROP NOT NULL`);
+    await store.pool.query(`DROP INDEX IF EXISTS ai_employee_bookings_active_slot`);
     await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
-      ON ai_employee_bookings (bot_id,node_id,starts_at) WHERE status='confirmed'`);
+      ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     await store.pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_bookings_list
       ON ai_employee_bookings (bot_id,node_id,starts_at DESC)`);
   };
@@ -67,7 +75,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       if (from) { params.push(from); where += ` AND starts_at >= $${params.length}`; }
       if (to) { params.push(to); where += ` AND starts_at < $${params.length}`; }
       const { rows } = await store.pool.query(
-        `SELECT * FROM ai_employee_bookings WHERE ${where} ORDER BY starts_at ASC LIMIT 500`, params);
+        `SELECT * FROM ai_employee_bookings WHERE ${where} ORDER BY booking_date ASC, booking_time ASC NULLS FIRST LIMIT 500`, params);
       res.json({ bookings: rows });
     } catch (error) { next(error); }
   });
@@ -75,19 +83,28 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
   router.post("/:flowId/:nodeId/bookings", async (req, res, next) => {
     try {
       const scoped = await scope(req, res); if (!scoped) return;
-      const startsAt = parseStart(req.body?.startsAt);
-      if (!startsAt) return res.status(400).json({ error: "startsAt must be a valid ISO date-time." });
+      const timezone = String(req.body?.timezone || "UTC").slice(0, 80);
+      let bookingDate = String(req.body?.date || "").trim();
+      let bookingTime = req.body?.time == null || req.body.time === "" ? null : String(req.body.time).trim();
+      let startsAt = req.body?.startsAt ? parseStart(req.body.startsAt) : null;
+      if (!bookingDate && startsAt) bookingDate = startsAt.toISOString().slice(0, 10);
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bookingDate) || Number.isNaN(Date.parse(bookingDate + "T00:00:00Z")))
+        return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
+      if (bookingTime && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(bookingTime))
+        return res.status(400).json({ error: "time must use HH:mm format." });
+      if (req.body?.startsAt && !startsAt) return res.status(400).json({ error: "startsAt must be a valid ISO date-time." });
+      if (startsAt && !bookingTime) bookingTime = startsAt.toISOString().slice(11, 16);
+      const slotKey = bookingTime ? `time:${bookingDate}T${bookingTime}` : `date:${bookingDate}`;
       const id = crypto.randomUUID();
       const contact = String(req.body?.contact || "").slice(0, 180);
       const customerName = String(req.body?.customerName || "").trim().slice(0, 120);
       const customerPhone = String(req.body?.customerPhone || "").trim().slice(0, 40);
-      const timezone = String(req.body?.timezone || "UTC").slice(0, 80);
       const notes = String(req.body?.notes || "").trim().slice(0, 1000);
       const { rows } = await store.pool.query(
         `INSERT INTO ai_employee_bookings
-          (id,bot_id,node_id,contact,customer_name,customer_phone,starts_at,timezone,notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-        [id, scoped.flow.id, scoped.node.id, contact, customerName, customerPhone, startsAt, timezone, notes]);
+          (id,bot_id,node_id,contact,customer_name,customer_phone,booking_date,booking_time,slot_key,starts_at,timezone,notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+        [id, scoped.flow.id, scoped.node.id, contact, customerName, customerPhone, bookingDate, bookingTime, slotKey, startsAt, timezone, notes]);
       res.status(201).json({ booking: rows[0] });
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "That time is already full. Please choose another time.", code: "SLOT_FULL" });
@@ -113,6 +130,12 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       const startsAt = req.body?.startsAt === undefined ? undefined : parseStart(req.body.startsAt);
       if (req.body?.startsAt !== undefined && !startsAt)
         return res.status(400).json({ error: "startsAt must be a valid ISO date-time." });
+      const bookingDate = req.body?.date === undefined ? undefined : String(req.body.date);
+      const bookingTime = req.body?.time === undefined ? undefined : (req.body.time === null || req.body.time === "" ? null : String(req.body.time));
+      if (bookingDate !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(bookingDate))
+        return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
+      if (bookingTime && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(bookingTime))
+        return res.status(400).json({ error: "time must use HH:mm format." });
       const status = req.body?.status;
       if (status !== undefined && !["confirmed","cancelled"].includes(status))
         return res.status(400).json({ error: "status must be confirmed or cancelled." });
@@ -123,14 +146,17 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
         "SELECT * FROM ai_employee_bookings WHERE id=$1 AND bot_id=$2 AND node_id=$3 FOR UPDATE",
         [req.params.bookingId, scoped.flow.id, scoped.node.id]);
       if (!current.rows[0]) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found." }); }
-      const nextStart = startsAt || current.rows[0].starts_at;
+      const nextDate = bookingDate === undefined ? String(current.rows[0].booking_date).slice(0,10) : bookingDate;
+      const nextTime = bookingTime === undefined ? current.rows[0].booking_time : bookingTime;
+      const nextStart = startsAt === undefined ? current.rows[0].starts_at : startsAt;
+      const nextKey = `${nextTime ? "time:" + nextDate + "T" + nextTime : "date:" + nextDate}`;
       const nextStatus = status || current.rows[0].status;
       const result = await client.query(
-        `UPDATE ai_employee_bookings SET starts_at=$1,status=$2,
-           customer_name=COALESCE($3,customer_name),customer_phone=COALESCE($4,customer_phone),
-           timezone=COALESCE($5,timezone),notes=COALESCE($6,notes),updated_at=now()
-         WHERE id=$7 AND bot_id=$8 AND node_id=$9 RETURNING *`,
-        [nextStart,nextStatus,
+        `UPDATE ai_employee_bookings SET booking_date=$1,booking_time=$2,slot_key=$3,starts_at=$4,status=$5,
+           customer_name=COALESCE($6,customer_name),customer_phone=COALESCE($7,customer_phone),
+           timezone=COALESCE($8,timezone),notes=COALESCE($9,notes),updated_at=now()
+         WHERE id=$10 AND bot_id=$11 AND node_id=$12 RETURNING *`,
+        [nextDate,nextTime,nextKey,nextStart,nextStatus,
           req.body?.customerName === undefined ? null : String(req.body.customerName).slice(0,120),
           req.body?.customerPhone === undefined ? null : String(req.body.customerPhone).slice(0,40),
           req.body?.timezone === undefined ? null : String(req.body.timezone).slice(0,80),
