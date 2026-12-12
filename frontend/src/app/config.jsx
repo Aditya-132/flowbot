@@ -346,8 +346,8 @@ const NODE_TYPES = {
     }),
   },
   ai_employee_sarvam: {
-    label: "Sarvam AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "Premium AI Employee powered by Sarvam AI. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
+    label: "AI Employee", icon: "👩‍💼", color: "#7C3AED",
+    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam API. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
@@ -443,7 +443,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee", "ai_shopping_assistant"] },
+  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_shopping_assistant"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },

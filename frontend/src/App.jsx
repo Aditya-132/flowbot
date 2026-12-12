@@ -105,7 +105,7 @@ function Builder({ user, onAuthed, onLogout }) {
     let active = true;
     const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
     Promise.all(employees.map(async n => {
-      try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee"})); }
+      try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:"AI Employee"})); }
       catch { return []; }
     })).then(groups => { if(active) setAiEmployeeMemoryRows(groups.flat()); });
     return () => { active = false; };
