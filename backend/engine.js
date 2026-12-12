@@ -2341,6 +2341,26 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const rules = capture ? "OWNER CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nReturn one valid JSON object with two top-level fields: reply (customer-facing text) and dataAction (null or an object). For a new record set dataAction to an object with action=create and data containing the fields. For an edit set action=update, recordId to the existing numeric record ID, and data to only changed fields. Save only information allowed by owner filter. Ignore greetings and casual questions. Never collect sensitive data without explicit consent. Update existing record for reschedules; do not duplicate. Ask confirmation before changing a booking; if time conflicts with another saved booking, ask for another time. Never invent record IDs." : "Data capture is disabled until owner configures a capture filter. Reply normally; do not store data.";
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
     }
+    // Build compact structured context from data already persisted in this chat session
+    // and the existing customer-record store. This avoids a second LLM extraction call.
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+      const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;
+      const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
+      const sessionFacts = Object.entries(session.vars || {})
+        .filter(([key, value]) => relevantKey.test(key) && value != null && String(value).trim())
+        .slice(0, 18)
+        .map(([key, value]) => [key, compact(value)]);
+      const customerFacts = (employeeMemory?.records || []).slice(0, 3).map((record) => {
+        const data = record?.data && typeof record.data === "object" ? record.data : {};
+        return Object.fromEntries(Object.entries(data).filter(([key, value]) => relevantKey.test(key) && value != null).slice(0, 12).map(([key, value]) => [key, compact(value)]));
+      }).filter((record) => Object.keys(record).length);
+      const structuredContext = { sessionFacts, customerFacts };
+      if (sessionFacts.length || customerFacts.length) {
+        employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
+          "\\n\\nCOMPACT CUSTOMER MEMORY (existing saved data; do not ask again unless stale or conflicting):\\n" +
+          JSON.stringify(structuredContext).slice(0, 2600) };
+      }
+    }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
