@@ -2344,7 +2344,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 20, historyChars: 1800, userChars: 1800, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
+        ? { historyMessages: 4, historyChars: 700, userChars: 1800, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2368,7 +2368,8 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         }
       }
       hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
-      if (hist.length > 12) hist.splice(0, hist.length - 12);
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 4 : 12;
+      if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
