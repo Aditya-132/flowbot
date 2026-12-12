@@ -34,7 +34,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
     await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     await store.pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_bookings_list
-      ON ai_employee_bookings (bot_id,node_id,starts_at DESC)`);
+      ON ai_employee_bookings (bot_id,node_id,booking_date,booking_time)`);
   };
 
   router.use(auth.requireAuth);
@@ -72,8 +72,8 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       const params = [scoped.flow.id, scoped.node.id];
       let where = "bot_id=$1 AND node_id=$2";
       if (["confirmed","cancelled"].includes(status)) { params.push(status); where += ` AND status=$${params.length}`; }
-      if (from) { params.push(from); where += ` AND starts_at >= $${params.length}`; }
-      if (to) { params.push(to); where += ` AND starts_at < $${params.length}`; }
+      if (from) { params.push(from.toISOString().slice(0,10)); where += ` AND booking_date >= ${params.length}::date`; }
+      if (to) { params.push(to.toISOString().slice(0,10)); where += ` AND booking_date < ${params.length}::date`; }
       const { rows } = await store.pool.query(
         `SELECT * FROM ai_employee_bookings WHERE ${where} ORDER BY booking_date ASC, booking_time ASC NULLS FIRST LIMIT 500`, params);
       res.json({ bookings: rows });
