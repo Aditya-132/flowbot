@@ -505,7 +505,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       }
     }
     const lookupDate = String(action.currentDate || date || "").trim() || null;
-    const lookupTime = action.currentTime === undefined ? time : (action.currentTime == null || action.currentTime === "" ? null : String(action.currentTime).trim());
+    const lookupTime = action.currentTime === undefined
+      ? (action.action === "reschedule" ? null : time)
+      : (action.currentTime == null || action.currentTime === "" ? null : String(action.currentTime).trim());
     const current = await store.pool.query(
       `SELECT id FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND contact=$3
         AND status='confirmed' AND ($4::date IS NULL OR booking_date=$4::date)
