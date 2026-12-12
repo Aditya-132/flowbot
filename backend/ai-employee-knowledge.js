@@ -130,8 +130,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   }
 
   // Bound retrieved context so large clinic JSON/FAQ data cannot inflate every call.
-  const selected = out.slice(0, asksAllTreatments ? 16 : 10);
-  let remainingChars = asksAllTreatments ? 12000 : 7000;
+  const selected = out.slice(0, asksAllTreatments ? 80 : 10);
+  let remainingChars = asksAllTreatments ? 150000 : 7000;
   const bounded = [];
   for (const entry of selected) {
     if (remainingChars <= 0) break;
