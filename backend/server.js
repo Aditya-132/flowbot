@@ -476,8 +476,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const date = String(action.date || "").trim();
     const time = action.time == null || action.time === "" ? null : String(action.time).trim();
     const timezone = String(action.timezone || "UTC").slice(0,80);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
-        (time && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)))
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
+        (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return { status: "rejected" };
     try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date()); }
     catch { return { status: "rejected" }; }
@@ -504,12 +504,14 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
         throw error;
       }
     }
+    const lookupDate = String(action.currentDate || date || "").trim() || null;
+    const lookupTime = action.currentTime === undefined ? time : (action.currentTime == null || action.currentTime === "" ? null : String(action.currentTime).trim());
     const current = await store.pool.query(
       `SELECT id FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND contact=$3
         AND status='confirmed' AND ($4::date IS NULL OR booking_date=$4::date)
         AND ($5::text IS NULL OR booking_time IS NOT DISTINCT FROM $5::text)
        ORDER BY created_at DESC LIMIT 1`,
-      [flow.id,nodeId,contact,date || null,time]);
+      [flow.id,nodeId,contact,lookupDate,lookupTime]);
     if (!current.rows[0]) return { status: "not_found" };
     if (action.action === "cancel") {
       await store.pool.query(
