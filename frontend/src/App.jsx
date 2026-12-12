@@ -2559,18 +2559,26 @@ function Builder({ user, onAuthed, onLogout }) {
                       <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
                     )}
                   </div>
-                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
-                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Connect the built-in scheduler to this AI Employee.</div>
+                  <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(145deg, #ffffff 0%, #f8faff 100%)", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)", minWidth: 0, boxSizing: "border-box" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
+                      <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 11, background: "#eef2ff", color: "#4f46e5", fontSize: 18 }}>◷</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#f1f5f9", color: selNode.config.schedulerEnabled === true ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.schedulerEnabled === true ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.schedulerEnabled === true ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>Connect the built-in scheduler to this AI Employee.</div>
                       </div>
-                      <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} style={{ border: 0, borderRadius: 8, padding: "9px 13px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#4f46e5", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
-                        {selNode.config.schedulerEnabled === true ? "✓ Scheduler ON" : "＋ Enable Scheduler"}
-                      </button>
                     </div>
-                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
-                      Scheduler status: <b>{selNode.config.schedulerEnabled === true ? "Enabled" : "Disabled"}</b>. It is used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
+                    <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} aria-pressed={selNode.config.schedulerEnabled === true} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.schedulerEnabled === true ? "1px solid #bbf7d0" : "1px solid #4338ca", borderRadius: 10, padding: "10px 14px", background: selNode.config.schedulerEnabled === true ? "#ecfdf5" : "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: selNode.config.schedulerEnabled === true ? "none" : "0 3px 8px rgba(79, 70, 229, 0.2)" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.schedulerEnabled === true ? "✓" : "+"}</span>
+                      {selNode.config.schedulerEnabled === true ? "Scheduler enabled · Turn off" : "Enable Scheduler"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
+                      Used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
                     </div>
                   </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
