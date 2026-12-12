@@ -414,10 +414,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
           `SELECT content
              FROM ai_employee_knowledge_chunks
             WHERE bot_id=$1 AND node_id=$2
-              AND search_vector @@ to_tsquery('simple', $3)
             ORDER BY chunk_index ASC
-            LIMIT 14`,
-          [flow.id, String(nodeId), tsQuery]
+            LIMIT 16`,
+          [flow.id, String(nodeId)]
         );
         pdfKnowledge = rows.map((row) => row.content);
       } else {
