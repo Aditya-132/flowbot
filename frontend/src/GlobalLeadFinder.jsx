@@ -1,0 +1,67 @@
+import React from "react";
+import { api } from "./api.js";
+
+const card={background:"#fff",border:"1px solid #e5ebe6",borderRadius:14,padding:18};
+const field={width:"100%",boxSizing:"border-box",border:"1px solid #dce5df",borderRadius:9,padding:"11px 12px",font:"12px/1.5 inherit",color:"#24382b",background:"#fff"};
+export default function GlobalLeadFinder(){
+  const [countries,setCountries]=React.useState("India, United States, United Kingdom, Germany");
+  const [sop,setSop]=React.useState("");
+  const [targetCount,setTargetCount]=React.useState(100);
+  const [campaigns,setCampaigns]=React.useState([]);
+  const [active,setActive]=React.useState(null);
+  const [detail,setDetail]=React.useState(null);
+  const [busy,setBusy]=React.useState("");
+  const [error,setError]=React.useState("");
+  const [notice,setNotice]=React.useState("");
+  const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);};
+  React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const create=async()=>{setBusy("create");setError("");setNotice("");try{
+    const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount});
+    await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
+  }catch(e){setError(e.message);}finally{setBusy("");}};
+  const plan=async()=>{setBusy("plan");setError("");try{await api.planGlobalLeadCampaign(active);await open(active);setNotice("The agent has selected an initial source strategy for each country.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const run=async()=>{setBusy("run");setError("");setNotice("");try{const r=await api.runGlobalLeadCampaign(active);await open(active);await refresh();setNotice(`Research queued in the background (${r.job?.totalTasks||0} tasks). You can close this page; the worker will continue and save checkpoints.`);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research cancelled; saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  return <div className="fbw-page" style={{maxWidth:1320}}>
+    <div className="fbw-callout"><b>Autonomous, country-first business research</b><span>You provide countries and an SOP. The agent builds a country-by-country research plan, selects relevant official sources, runs permitted public discovery and records evidence. It never fabricates leads or sends outreach without approval.</span></div>
+    <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(260px,.9fr)",gap:14,alignItems:"start"}}>
+      <section style={card}>
+        <div style={{fontSize:15,fontWeight:800,marginBottom:5}}>Create a research mission</div>
+        <p style={{fontSize:11,color:"#859188",lineHeight:1.6,margin:"0 0 14px"}}>Start with countries. The agent decides which registries, MSME portals, procurement sources and public business sources are relevant.</p>
+        <label style={{display:"block",fontSize:11,fontWeight:750,marginBottom:6}}>Target countries</label>
+        <textarea value={countries} onChange={e=>setCountries(e.target.value)} rows={2} placeholder="India, USA, Germany, France…" style={field}/>
+        <label style={{display:"block",fontSize:11,fontWeight:750,margin:"13px 0 6px"}}>SOP / ideal lead description</label>
+        <textarea value={sop} onChange={e=>setSop(e.target.value)} rows={5} placeholder="Find independent small and medium manufacturing businesses that may need workflow automation. Prioritise companies with an active website and public business contact email. Exclude large multinational corporations…" style={field}/>
+        <div style={{display:"flex",gap:12,alignItems:"center",marginTop:13,flexWrap:"wrap"}}>
+          <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max="10000" value={targetCount} onChange={e=>setTargetCount(e.target.value)} style={{...field,width:110}}/>
+          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()} onClick={create}>{busy==="create"?"Creating…":"Create mission →"}</button>
+        </div>
+      </section>
+      <section style={card}>
+        <div style={{fontSize:14,fontWeight:800,marginBottom:10}}>How the agent works</div>
+        {["Research each selected country independently","Discover and classify government portals","Choose sources based on your SOP","Check access method and source restrictions","Find businesses and public business contacts","Deduplicate, score and attach evidence","Report coverage, missing data and next steps"].map((x,i)=><div key={x} style={{display:"flex",gap:9,alignItems:"flex-start",padding:"8px 0",borderBottom:"1px solid #f0f3f0"}}><span style={{width:21,height:21,borderRadius:7,background:"#edf5ef",color:"#176b46",display:"grid",placeItems:"center",fontSize:10,fontWeight:800,flexShrink:0}}>{i+1}</span><span style={{fontSize:11,color:"#58675d",lineHeight:1.5}}>{x}</span></div>)}
+        <p style={{fontSize:10,color:"#89958d",lineHeight:1.6,margin:"12px 0 0"}}>Paid providers and outbound email require explicit configuration. Portal terms and access restrictions are respected; a portal appearing in a plan does not mean its records are already accessible.</p>
+      </section>
+    </div>
+    {error&&<div role="alert" style={{marginTop:12,padding:12,borderRadius:9,background:"#fff1f0",color:"#a12c24",fontSize:11}}>{error}</div>}
+    {notice&&<div style={{marginTop:12,padding:12,borderRadius:9,background:"#eef6f0",color:"#285b3c",fontSize:11}}>{notice}</div>}
+    <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Saved country plans, discovery status and lead evidence.</p></div><button className="fbw-secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Refresh</button></div>
+    <div className="fbw-list">{campaigns.map(c=><button key={c.id} className="fbw-list-row" onClick={()=>open(c.id)}><span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span><span className="fbw-status">{c.status.toUpperCase()}</span><span>→</span></button>)}{!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}</div>
+    {detail&&<section style={{...card,marginTop:16}}>
+      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>Status: {detail.campaign.status} · Countries: {detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Planning…":"Build / refresh plan"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Run discovery →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Cancel</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Cancel</button></>:null}</div></div>
+      <div style={{marginTop:12,padding:12,borderRadius:10,background:"#f7faf8",fontSize:11,color:"#58675d"}}><b>Background worker:</b> {detail.campaign.status} {detail.campaign.progress?.totalTasks?`· ${detail.campaign.progress.completedTasks||0}/${detail.campaign.progress.totalTasks} tasks completed`:""}<div style={{color:"#87938a",marginTop:4}}>Progress and checkpoints are stored in PostgreSQL. Research continues independently of this page when a worker/cron runner is configured.</div></div>
+      <div className="fbw-grid fbw-grid-2" style={{marginTop:16}}>
+        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Businesses discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.length||0}</div></div>
+        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails found</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
+      </div>
+      <div className="fbw-section-head"><div><h3>Country research plan</h3><p>Initial candidate sources selected by the agent.</p></div></div>
+      <div style={{background:"#f7faf8",borderRadius:10,padding:12,fontSize:11,color:"#53645a",lineHeight:1.6,marginBottom:12}}><b>Agent reasoning:</b> {detail.campaign.plan?.reasoningSummary||"The agent has not generated a plan yet."}<div style={{marginTop:5,color:"#849087"}}>Planning mode: {detail.campaign.plan?.agentBrain?.mode||"not run"} · Portal entries are candidates until access and terms are verified.</div></div>
+      <div className="fbw-grid fbw-grid-2">{(detail.campaign.plan?.countries||[]).map(country=><div key={country.code} style={{border:"1px solid #e7ece8",borderRadius:10,padding:12}}><b style={{fontSize:12}}>{country.name}</b><div style={{fontSize:10,color:"#849087",margin:"4px 0 9px"}}>{country.code} · {country.selectedSources?.length||0} official source candidates</div>{(country.selectedSources||[]).map(s=><div key={s.url} style={{fontSize:10,padding:"5px 0",borderTop:"1px solid #f0f3f0"}}><a href={s.url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{s.name} ↗</a><div style={{color:"#8a958d"}}>{s.type}</div></div>)}</div>)}</div>
+      <div className="fbw-section-head"><div><h3>Discovered leads</h3><p>Each result retains its source URL and search evidence.</p></div></div>
+      <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:10,minWidth:650}}><thead><tr style={{textAlign:"left",color:"#87938a"}}>{["Business","Country","Website","Public email","Source"].map(x=><th key={x} style={{padding:9,borderBottom:"1px solid #e8eee9"}}>{x}</th>)}</tr></thead><tbody>{(detail.leads||[]).map(l=><tr key={l.id}>{[l.business_name,l.country_code,l.website,l.email||"Not found",l.source_name].map((x,i)=><td key={i} style={{padding:9,borderBottom:"1px solid #f0f3f0",maxWidth:220,overflowWrap:"anywhere"}}>{i===2&&l.website?<a href={l.website} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{l.website}</a>:x}</td>)}</tr>)}{!detail.leads?.length&&<tr><td colSpan="5" style={{padding:20,textAlign:"center",color:"#89958d"}}>No leads yet. Build a plan and run discovery.</td></tr>}</tbody></table></div>
+      <div className="fbw-section-head"><div><h3>Agent activity</h3><p>What the agent did and why.</p></div></div>
+      <div className="fbw-list">{(detail.events||[]).map((e,i)=><div key={i} className="fbw-list-row" style={{cursor:"default"}}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{e.message}</b><small>{e.event_type} · {new Date(e.created_at).toLocaleString()}</small></span></div>)}{!detail.events?.length&&<div className="fbw-empty">Agent events will appear here.</div>}</div>
+    </section>}
+  </div>;
+}
