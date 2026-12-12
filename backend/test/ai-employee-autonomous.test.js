@@ -34,6 +34,9 @@ test("detects new appointment requests that need a real booking action", () => {
     "make me an appointment",
     "schedule my appointment",
     "I'd like to book",
+    "book a meeting",
+    "schedule a meeting",
+    "book me a meeting",
   ]) {
     assert.equal(isNewBookingRequest(message), true, message);
   }
