@@ -433,7 +433,16 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
-    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, broadListRequest ? 90 : 14);
+    // Bound the actual LLM context, not just the number of chunks. Broad catalogues
+    // are intentionally paged by the employee instead of dumping an entire PDF.
+    const combined = [];
+    let knowledgeBudget = broadListRequest ? 6000 : 3600;
+    for (const item of [...structured, ...pdfKnowledge, ...verified]) {
+      if (knowledgeBudget <= 0) break;
+      const text = String(item || "").slice(0, knowledgeBudget);
+      if (text) combined.push(text);
+      knowledgeBudget -= text.length;
+    }
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);

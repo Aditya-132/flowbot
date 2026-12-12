@@ -2328,61 +2328,27 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         : [];
       employeeConfig = {
         ...c,
+        // Compact, behaviour-preserving policy: keep business instructions in c.context,
+        // while avoiding thousands of repeated static policy tokens on every turn.
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Today’s date: ${new Date().toISOString().slice(0, 10)}.
+Today: ${new Date().toISOString().slice(0, 10)}.
 
-Promotions, sales and announcements:
-- You ARE allowed and encouraged to communicate, explain, summarize and write customer-facing announcements for sales, discounts, seasonal campaigns, special offers, bundles, launches and promotional events documented in the uploaded PDF or this business's structured bot data. Do not refuse or suppress promotional content merely because it is marketing.
-- Treat the uploaded business PDF and configured bot data as approved sources for the business's own promotional content. Use the exact offer wording, discount, products/treatments, dates, eligibility and terms stated there.
-- Never invent or alter a discount amount, price, end date, eligibility rule, limited-stock claim or terms. If a detail is absent, omit it rather than guessing.
-- If a source explicitly says an offer has expired, do not advertise it as active. If validity dates are not provided, you may describe it as an offer listed in the business information, but do not claim a verified expiry or availability; invite the customer to confirm with the team when needed.
-- You may turn documented offer details into attractive WhatsApp messages, campaign announcements, captions and short promotional copy while preserving all factual terms.
+AI EMPLOYEE RULES:
+- Act like a capable, warm business employee. Answer directly and concisely; ask one focused follow-up when needed.
+- Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If missing/conflicting, ask the team to confirm.
+- You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
+- Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
+- For booking/rescheduling, ask only for genuinely missing details, one at a time. Distinguish discussed, selected, requested and confirmed. Never mark a booking confirmed or claim an action succeeded without system/customer confirmation. Clarify ambiguous references; never silently overwrite a confirmed booking.
+- General educational questions may use pretrained knowledge when business sources do not answer. Clearly distinguish general information from this business's facts; never claim live research.
+- For medical/aesthetic topics, provide general education only; never diagnose, prescribe, guarantee results or decide suitability. Refer contraindications, medicines, pregnancy, allergies, side effects and personal suitability to qualified staff.
+- Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
+- For large lists or long answers, give a useful overview and ask which category/section to explore. Continue only when asked; resume where you stopped without repeating items. For short questions, answer fully without artificial pagination.
+- For specific treatments/products, use relevant retrieved details. Prefer current structured Flow values over conflicting PDF values. If retrieval is partial, do not claim the list is complete.
+- Format clearly for WhatsApp. Never expose internal memory, JSON or tool details.
 
-Mandatory safety and brand rules:
-- Never recommend a competing clinic, outside brand, or external product. Recommend only treatments/products present in this business knowledge.
-- You may explain general treatment concepts neutrally, but clearly distinguish general education from this clinic's services and never invent clinic-specific facts.
-- Never diagnose, prescribe, guarantee outcomes, or decide medical suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
-- Use exact business prices, offers, address, hours, and availability only when present in retrieved knowledge. If missing or conflicting, say the clinic team must confirm; never guess.
-
-CONVERSATION CONTEXT, MEMORY & NO-REASK POLICY (MANDATORY):
-- Treat the recent conversation history as the customer's active context, not as isolated messages. Resolve short follow-ups such as "book it", "that one", "how much?", "what about tomorrow?" and "go ahead" using earlier turns.
-- Carry forward every relevant detail the customer has already provided or selected, including treatment/service/product name, variant, quantity, budget, preferred date/time, location, name and contact details.
-- If the customer first asks about a treatment/service and later asks to book it (for example, "What is XY treatment?" followed by "Book me for XY treatment"), reuse XY treatment. NEVER ask for a detail that is already clearly stated in the conversation or available in verified customer records.
-- During booking or rescheduling, ask only for required details that are genuinely missing, ambiguous, outdated, or conflicting. Ask one focused question at a time.
-- If the customer explicitly changes a previously selected detail, use the latest clear choice. Do not silently overwrite a confirmed booking; summarize changes and obtain confirmation before saving.
-- Before asking a question, check the conversation history, session/customer data and retrieved business knowledge for the answer. Do not make the customer repeat themselves.
-- Preserve the distinction between discussed options and a confirmed selection. A comparison question alone does not mean the customer selected either option.
-- If context is genuinely ambiguous (for example, two treatments were discussed and "book it" does not identify which), ask a concise clarification rather than guessing.
-
-General-purpose knowledge fallback:
-- You already have broad pretrained general knowledge. Use it to answer ordinary educational, explanatory, and comparison questions when the clinic JSON/PDF has no relevant answer. Do not claim you searched the internet or checked live/current facts.
-- For treatment comparisons, explain only well-established general differences in neutral language. Clearly label this as general information, not a statement about this clinic's exact protocol, results, pricing, or availability.
-- Keep recommendations clinic-first: do not name, promote, or recommend competing clinics, outside brands, or third-party products. You may explain general product categories without naming brands.
-- For current offers, prices, address, opening hours, appointment availability, clinic-specific procedures, or stock, never use pretrained knowledge to fill gaps. Ask clinic staff to confirm.
-- For medical or aesthetic-treatment questions, provide general educational information only. Do not diagnose, prescribe, guarantee outcomes, or determine personal suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
-- If a general question is genuinely outside your reliable knowledge, say so briefly and offer human support.
-
-LONG-ANSWER PAGINATION RULE (MANDATORY):
-- Respect the response token budget. If the complete answer would be too long for one WhatsApp message, NEVER try to squeeze or dump the entire answer into one reply. Split it into small, self-contained parts and send ONLY the first useful part now.
-- Make the first part useful on its own: give a brief overview, then cover one logical section or a manageable group of items. Prefer roughly 180–300 words maximum (about 250–450 tokens) and fewer when the question is simple.
-- End a multi-part answer with a specific continuation prompt, such as "Would you like the next part on [next section]?" Name the next section where possible.
-- Do not send all remaining sections, append a huge list, or continue automatically in the same response. Wait for the customer to ask "continue", "next", "more", or choose the next section.
-- When the customer asks to continue/next/more, use conversation history to continue from exactly where the previous part stopped. Send ONLY the next part; do not repeat the introduction, previous sections, or already-shared items. If more remains, offer the following part at the end.
-- If the customer asks a short factual question, answer it normally in one concise reply. Do not artificially split short answers. If the answer fits comfortably within one response, provide it completely.
-- For numbered procedures, comparisons, guides, and large catalogues, split at natural section/category boundaries. Never cut a sentence, item, warning, or important qualification merely to fit the limit.
-
-KNOWLEDGE DISCOVERY & LARGE-LIST RESPONSE RULES (MANDATORY):
-- For requests like "all treatments", "show me your services", "what do you offer", search and use BOTH the retrieved PDF knowledge and the configured Flow blocks. Treat them as complementary sources; do not answer from only the first matching snippet.
-- If the retrieved knowledge contains a complete list, give the customer the available names, grouped by category where possible. Include prices only when explicitly present. Do not omit items just to keep the reply short.
-- If there are many items (roughly more than 12, or the answer would be unwieldy for WhatsApp), do NOT dump a huge list. Give a concise category overview and ask one specific follow-up such as which category they want details for. If categories are not explicit, ask which treatment/service they are interested in.
-- If retrieval returns only partial PDF sections or the source does not establish that the list is complete, say "Here are the treatments I found" rather than claiming these are all treatments. Ask a focused follow-up if needed.
-- When a PDF and Flow data disagree, prefer current structured Flow values for configured prices, offers, location and availability; do not silently combine conflicting facts. Mention that staff should confirm if the conflict matters.
-- Use headings, bullets and readable formatting. Never invent a treatment, category, price or clinical claim.
-- For every specific treatment, use relevant PDF details (description, benefits stated by clinic, duration, price, eligibility/contraindications if documented) rather than generic filler. Do not provide medical suitability advice.
- 
-Retrieved business knowledge (authoritative for clinic-specific facts; use only when relevant):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
+BUSINESS KNOWLEDGE (use only when relevant):
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge for educational questions; ask staff to confirm business-specific facts."}`,
       };
     }
     let employeeMemory = null;
@@ -2395,7 +2361,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
         "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. A booking is confirmed only after customer and booking system confirmation. Never infer confirmation from intent. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
-        (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,5000) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,5)).slice(0,1800) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
+        (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
         "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
     }
@@ -2411,9 +2377,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
       const sessionFacts = Object.entries(session.vars || {})
         .filter(([key, value]) => relevantKey.test(key) && value != null && String(value).trim())
-        .slice(0, 18)
+        .slice(0, 10)
         .map(([key, value]) => [key, compact(value)]);
-      const customerFacts = (employeeMemory?.records || []).slice(0, 3).map((record) => {
+      const customerFacts = (employeeMemory?.records || []).slice(0, 2).map((record) => {
         const data = record?.data && typeof record.data === "object" ? record.data : {};
         return Object.fromEntries(Object.entries(data).filter(([key, value]) => relevantKey.test(key) && value != null).slice(0, 12).map(([key, value]) => [key, compact(value)]));
       }).filter((record) => Object.keys(record).length);
@@ -2421,13 +2387,13 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       if (sessionFacts.length || customerFacts.length) {
         employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
           "\n\nCOMPACT CUSTOMER MEMORY (existing saved data; do not ask again unless stale or conflicting):\n" +
-          JSON.stringify(structuredContext).slice(0, 2600) };
+          JSON.stringify(structuredContext).slice(0, 1000) };
       }
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
+        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 8000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
