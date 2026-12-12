@@ -2349,7 +2349,7 @@ AI EMPLOYEE RULES:
 
 BUSINESS KNOWLEDGE (use only when relevant):
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge for educational questions; ask staff to confirm business-specific facts."}`,
-      };;
+      };
     }
     let employeeMemory = null;
     if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
@@ -2379,7 +2379,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         .filter(([key, value]) => relevantKey.test(key) && value != null && String(value).trim())
         .slice(0, 10)
         .map(([key, value]) => [key, compact(value)]);
-      const customerFacts = (employeeMemory?.records || []).slice(0, 3).map((record) => {
+      const customerFacts = (employeeMemory?.records || []).slice(0, 2).map((record) => {
         const data = record?.data && typeof record.data === "object" ? record.data : {};
         return Object.fromEntries(Object.entries(data).filter(([key, value]) => relevantKey.test(key) && value != null).slice(0, 12).map(([key, value]) => [key, compact(value)]));
       }).filter((record) => Object.keys(record).length);
@@ -2393,7 +2393,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
+        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 8000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
