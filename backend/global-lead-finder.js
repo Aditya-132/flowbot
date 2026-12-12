@@ -272,6 +272,7 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
             const host=u.hostname.replace(/^www\./,"");
             if(privateHost(host)||!/^https?:$/.test(u.protocol))continue;
             const isGov=/\.gov\.|\.gov$|\.gov\.[a-z]{2,}$|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$/i.test(host);
+            if(isGov) continue; // registry and department pages are sources, not business entities
             const businessName=title.replace(/\s*[|–-].*$/,"").slice(0,180);
             const emails=await extractEmails(link);
             const sourceName=isGov?"Government portal / public register":"Public web search";
