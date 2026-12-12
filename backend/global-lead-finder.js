@@ -161,7 +161,7 @@ async function thinkIndependently(sop, countries, basePlan) {
   if(!match)throw new Error("Agent reasoning model returned invalid JSON.");
   return {mode:"llm-autonomous",...JSON.parse(match[0])};
 }
-function countrySearchLocale(code){return ({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||"us";}
+function countrySearchLocale(code){return ({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||String(code||"us").toLowerCase();}
 function looksOfficialPortal(item){
   try{const u=new URL(item.link),host=u.hostname.toLowerCase().replace(/^www\\./,""),t=(String(item.title||"")+" "+String(item.snippet||"")).toLowerCase();
     return /(^|\\.)gov(\\.|$)|\\.gouv\\.|\\.govt\\.|\\.go\\.[a-z]{2,}$|(^|\\.)europa\\.eu$/i.test(host)&&/registr|company|business|enterprise|supplier|procurement|government|official|license|licen[cs]e|small business|msme/i.test(t);
