@@ -42,7 +42,7 @@ npm run worker --prefix backend
 
 The worker polls PostgreSQL, processes queued work, retries temporary provider failures with backoff, and exits cleanly on SIGINT/SIGTERM. Run one or more worker instances; PostgreSQL row locking prevents two workers from claiming the same available job.
 
-A Vercel Cron endpoint is also configured at `/api/cron/global-leads`. Set `CRON_SECRET` in the Vercel project environment; Vercel sends it as a Bearer token. The cron invocation processes one task per tick. The dedicated persistent worker is preferred for faster throughput; actual cron frequency depends on the Vercel plan's cron limits.
+A Vercel Cron endpoint is also configured at `/api/cron/global-leads` as a once-daily fallback (compatible with Vercel Hobby limits). Set `CRON_SECRET` in the Vercel project environment; Vercel sends it as a Bearer token. Each invocation processes one task. The dedicated persistent worker is required for continuous multi-task progress; deploy it on a long-running Node host with the same PostgreSQL database and environment variables.
 
 ### Job controls
 
