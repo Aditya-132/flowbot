@@ -161,19 +161,19 @@ function buildPlan(countries, sop, config) {
 async function thinkIndependently(sop, countries, basePlan) {
   const key=String(process.env.GLOBAL_AGENT_LLM_API_KEY||"").trim();
   if(!key) return {mode:"rules-based-autonomy",reasoning:"No GLOBAL_AGENT_LLM_API_KEY configured; deterministic country/SOP planning is active.",businessTypes:[],keywords:[],exclusions:[],countryQueries:{}};
-  const base=String(process.env.GLOBAL_AGENT_LLM_BASE_URL||"https://api.z.ai/api/paas/v4").replace(/\\/+$/,"");
+  const base=String(process.env.GLOBAL_AGENT_LLM_BASE_URL||"https://api.z.ai/api/paas/v4").replace(/\/+$/,"");
   const model=String(process.env.GLOBAL_AGENT_LLM_MODEL||"glm-4.7-flash");
   const input={sop,countries:countries.map(code=>({code,name:COUNTRY_NAMES[code]||code,knownOfficialSourceCandidates:(basePlan.countries.find(x=>x.code===code)?.selectedSources||[]).map(x=>({name:x.name,url:x.url,type:x.type}))})),output:{reasoningSummary:"short",businessTypes:["..."],keywords:["..."],exclusions:["..."],prioritySourceTypes:["company_registry","msme_registry","procurement","license_registry","industry_registry","trade_registry"],countryQueries:{"ISO2":["country-specific search query"]},qualificationRules:["..."]},constraints:["Never invent source URLs or claim access.","Prioritize SMEs/local businesses when the SOP asks for them.","Prefer official registries, procurement, licensing and open data before web directories.","Focus on public business contact details, not personal data.","Respect local law, source terms, access controls and rate limits."]};
   const response=await fetch(base+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,temperature:0.2,max_tokens:1800,messages:[{role:"system",content:"You are FlowBot's autonomous global research planner. Analyze the SOP and independently design country-specific source and search strategies. Return strict JSON only."},{role:"user",content:JSON.stringify(input)}]}),signal:AbortSignal.timeout(45000)});
   if(!response.ok)throw new Error("Agent reasoning provider returned HTTP "+response.status);
-  const data=await response.json(),raw=String(data.choices?.[0]?.message?.content||""),match=raw.match(/\\{[\\s\\S]*\\}/);
+  const data=await response.json(),raw=String(data.choices?.[0]?.message?.content||""),match=raw.match(/\{[\s\S]*\}/);
   if(!match)throw new Error("Agent reasoning model returned invalid JSON.");
   return {mode:"llm-autonomous",...JSON.parse(match[0])};
 }
 function countrySearchLocale(code){return ({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||String(code||"us").toLowerCase();}
 function looksOfficialPortal(item){
-  try{const u=new URL(item.link),host=u.hostname.toLowerCase().replace(/^www\\./,""),t=(String(item.title||"")+" "+String(item.snippet||"")).toLowerCase();
-    return /(^|\\.)gov(\\.|$)|\\.gouv\\.|\\.govt\\.|\\.go\\.[a-z]{2,}$|(^|\\.)europa\\.eu$/i.test(host)&&/registr|company|business|enterprise|supplier|procurement|government|official|license|licen[cs]e|small business|msme/i.test(t);
+  try{const u=new URL(item.link),host=u.hostname.toLowerCase().replace(/^www\./,""),t=(String(item.title||"")+" "+String(item.snippet||"")).toLowerCase();
+    return /(^|\.)gov(\.|$)|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$|(^|\.)europa\.eu$/i.test(host)&&/registr|company|business|enterprise|supplier|procurement|government|official|license|licen[cs]e|small business|msme/i.test(t);
   }catch{return false;}
 }
 async function buildAgentPlan(countries,sop,config){
@@ -235,16 +235,16 @@ async function processLeadTask(campaign, task) {
   for(const item of results.slice(0,8)){
     const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
     let u;try{u=new URL(link);}catch{continue;}
-    const host=u.hostname.toLowerCase().replace(/^www\\./,"");
+    const host=u.hostname.toLowerCase().replace(/^www\./,"");
     if(privateHost(host)||!/^https?:$/.test(u.protocol))continue;
-    const isGov=/\\.gov\\.|\\.gov$|\\.gov\\.[a-z]{2,}$|\\.gouv\\.|\\.govt\\.|\\.go\\.[a-z]{2,}$/i.test(host);
+    const isGov=/\.gov\.|\.gov$|\.gov\.[a-z]{2,}$|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$/i.test(host);
     if(isGov)continue;
     candidates.push({item,title,link,origin:u.origin});
   }
   const enriched=await Promise.all(candidates.map(async x=>({...x,emails:await extractEmails(x.link)})));
   let found=0;
   for(const x of enriched){
-    const businessName=x.title.replace(/\\s*[|–-].*$/,"").slice(0,180);
+    const businessName=x.title.replace(/\s*[|–-].*$/,"").slice(0,180);
     await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,source_url,source_name,evidence,email_status,score)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
       ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
