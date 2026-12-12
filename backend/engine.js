@@ -2153,6 +2153,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (cur.type === "language") session.vars.language = options[idx];
       await continueOrEnd(cur, idx);
     } else {
+      // A menu can offer buttons while still allowing natural-language questions.
+      // If exactly one AI Employee is directly connected to this menu, route
+      // unmatched free text to that employee instead of rejecting the customer.
+      const employeeTargets = [...new Set((flow.edges || [])
+        .filter((edge) => edge.from === cur.id)
+        .map((edge) => byId[edge.to])
+        .filter((node) => node && ["ai_employee", "ai_employee_sarvam"].includes(node.type)))];
+      if (employeeTargets.length === 1 && t.trim()) {
+        session.state = employeeTargets[0].id;
+        return handleMessage(flow, t, session, trace, dryRun, hooks);
+      }
       out.push(`Sorry, I didn't catch that.\n\n${optionPrompt(c, session.vars)}`);
     }
     return out;
