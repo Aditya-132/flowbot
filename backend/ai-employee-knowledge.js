@@ -40,8 +40,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   const queryTerms = normalizeAiEmployeeSearchTerms(q);
   const hasAny = (...words) => words.some((word) => queryTerms.includes(word));
   const asksAddress = hasAny("address", "location") || /where are you|where is the clinic|your adress|your address/.test(q);
-  const asksAllTreatments = hasAny("treatment", "service", "catalog") ||
-    /what do you (have|offer)|list (all )?(your )?(treatments|services)|all treatments/.test(q);
+  const asksAllTreatments = /\\b(all|every|complete|full|entire|list|catalog|menu)\\b/.test(q) && /\\b(treatment|treatments|service|services|procedure|procedures|offer|offers|provide)\\b/.test(q) ||
+    /what do you (have|offer)|what are (all )?(your )?(treatments|services)|show me (all )?(your )?(treatments|services)|list (all )?(your )?(treatments|services)|all treatments|all services/.test(q) || hasAny("treatment", "service", "catalog") && /\\b(what|which|show|list|offer)\\b/.test(q);
   const asksOffers = hasAny("offer", "promotion") || /current offer|special offer|what offer/.test(q);
   const asksComparison = hasAny("compare") || /\bbetween\b|\bvs\b|\bversus\b|difference/.test(q);
   const out = [];
@@ -94,7 +94,7 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
       for (const node of source.slice(0, 9)) {
         const c = node.config;
         const items = Array.isArray(c.items) ? c.items : [];
-        const lines = items.slice(0, asksAllTreatments ? 100 : 40).map((item) => {
+        const lines = items.slice(0, asksAllTreatments ? 160 : 60).map((item) => {
           const name = String(item?.name || item?.title || "").trim();
           const price = String(item?.price || item?.priceShown || "").trim();
           // Keep full treatment lists compact: names and prices answer the question.
@@ -130,8 +130,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   }
 
   // Bound retrieved context so large clinic JSON/FAQ data cannot inflate every call.
-  const selected = out.slice(0, asksAllTreatments ? 12 : 8);
-  let remainingChars = asksAllTreatments ? 6500 : 5000;
+  const selected = out.slice(0, asksAllTreatments ? 16 : 10);
+  let remainingChars = asksAllTreatments ? 12000 : 7000;
   const bounded = [];
   for (const entry of selected) {
     if (remainingChars <= 0) break;
