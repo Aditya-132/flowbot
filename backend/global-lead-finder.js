@@ -396,4 +396,5 @@ router.get("/campaigns/:id", async (req,res,next) => {
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));
 
-router.runWorkerOnce = runWorkerOnce;\nmodule.exports = router;
+router.runWorkerOnce = runWorkerOnce;
+module.exports = router;
