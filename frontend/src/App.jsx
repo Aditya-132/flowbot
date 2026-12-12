@@ -2477,13 +2477,17 @@ function Builder({ user, onAuthed, onLogout }) {
                     </label>
                     <div style={{ fontSize: 11, color: "#64748b", marginTop: 7, lineHeight: 1.5 }}>Changes are saved with the bot. The employee stores task-related details only when this capture rule is filled in.</div>
                   <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a", marginBottom: 8 }}>Connect with Calendar and Clock</div>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
-                      <input type="checkbox" checked={selNode.config.schedulerEnabled === true} onChange={(e) => updateConfig(selNode.id, { schedulerEnabled: e.target.checked })} />
-                      Enable built-in Calendar & Clock
-                    </label>
-                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, lineHeight: 1.5 }}>
-                      Write in the PDF specifically which requests should use the scheduler. It will only be used for requests explicitly covered by those PDF instructions. Default: OFF.
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Connect the built-in scheduler to this AI Employee.</div>
+                      </div>
+                      <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} style={{ border: 0, borderRadius: 8, padding: "9px 13px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#4f46e5", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                        {selNode.config.schedulerEnabled === true ? "✓ Scheduler ON" : "＋ Enable Scheduler"}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5 }}>
+                      Scheduler status: <b>{selNode.config.schedulerEnabled === true ? "Enabled" : "Disabled"}</b>. It is used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
                     </div>
                   </div>
                   </div>
