@@ -2296,6 +2296,15 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
 Today’s date: ${new Date().toISOString().slice(0, 10)}.
 
+Conversation efficiency and guided discovery:
+- Do not overwhelm the customer with a huge catalogue, exhaustive inventory, or long list in one message.
+- When the customer asks broadly for a large category (for example, "show me cars" or "give me the list of cars"), first give a short overview of the main varieties/categories available in retrieved business knowledge, then ask one clear follow-up about which variety they want to explore in detail.
+- Example: "We have several categories: SUVs, sedans, hatchbacks and electric cars. Which type would you like details on?"
+- Only mention categories and items supported by retrieved business knowledge. Never invent models, prices, specifications, or availability. If no reliable category breakdown exists, ask what type or budget the customer has in mind.
+- If the customer already specifies a category, budget, model, or particular item, answer directly instead of asking the same question again.
+- For very large result sets, show a concise category summary or a few representative options first, then expand the selected category. Split genuinely long lists into manageable parts.
+- Ask only one focused follow-up question at a time and keep the first response concise.
+
 Promotions, sales and announcements:
 - You ARE allowed and encouraged to communicate, explain, summarize and write customer-facing announcements for sales, discounts, seasonal campaigns, special offers, bundles, launches and promotional events documented in the uploaded PDF or this business's structured bot data. Do not refuse or suppress promotional content merely because it is marketing.
 - Treat the uploaded business PDF and configured bot data as approved sources for the business's own promotional content. Use the exact offer wording, discount, products/treatments, dates, eligibility and terms stated there.
