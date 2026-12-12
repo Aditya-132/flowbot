@@ -242,9 +242,12 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     // reserve only the incremental tokens and retry once with a larger cap.
     // This avoids paying the larger allowance on ordinary short replies.
     if (isSarvam && requestOptions.autoExpandOnLength && choice?.finish_reason === "length") {
+      // Keep the retry ceiling above the initial budget. The previous
+      // 1200-token hard cap made retries impossible when the first request
+      // already used 1400 tokens, causing empty replies on long answers.
       const retryMaxTokens = Math.min(
-        Math.max(sarvamOutputLimit + 250, Number(requestOptions.retryMaxTokens) || 900),
-        1200
+        Math.max(sarvamOutputLimit + 500, Number(requestOptions.retryMaxTokens) || 1800),
+        3000
       );
       const additionalTokens = retryMaxTokens - sarvamOutputLimit;
       let retryAllowed = true;
@@ -293,7 +296,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     };
     if (isSarvam && !hasVisibleContent(message)) {
       const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
-      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
+      // Empty replies may occur when reasoning consumes the initial budget.
+      // Retry with a genuinely larger allowance, even when the first cap >1200.
+      const emptyRetryLimit = Math.min(Math.max(previousLimit + 500, 1400), 3000);
       const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
       let emptyRetryAllowed = true;
       if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
