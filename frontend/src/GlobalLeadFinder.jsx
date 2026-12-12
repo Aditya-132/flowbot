@@ -17,8 +17,7 @@ export default function GlobalLeadFinder(){
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);}catch(e){setError(e.message);}finally{setBusy("");}};
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
-    const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;
-]/).map(x=>x.trim()).filter(Boolean),sop,targetCount});
+    const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
   const plan=async()=>{setBusy("plan");setError("");try{await api.planGlobalLeadCampaign(active);await open(active);setNotice("The agent has selected an initial source strategy for each country.");}catch(e){setError(e.message);}finally{setBusy("");}};
