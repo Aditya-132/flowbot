@@ -253,6 +253,7 @@ app.use((req, res, next) => {
 
 app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
+app.use("/api/global-leads", require("./global-lead-finder"));
 
 /* ------------------- Collected-data table -------------------
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
