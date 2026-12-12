@@ -11,6 +11,7 @@
     { "source": "/(.*)", "destination": "/api/index" }
   ],
   "crons": [
+    { "path": "/api/cron/global-leads", "schedule": "* * * * *" },
     { "path": "/api/cron/broadcasts", "schedule": "0 3 * * *" }
   ]
 }
