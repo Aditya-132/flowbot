@@ -280,10 +280,9 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
         });
       }
     }
-    // Sarvam occasionally acknowledges a completed generation (HTTP 200,
-    // finish_reason=stop and billed completion tokens) but returns null/empty
-    // message.content. Retry that provider-side empty completion once before
-    // surfacing an error to the customer.
+    // Sarvam can return HTTP 200 with empty message.content. The previous
+    // retry reused the original (possibly exhausted) token cap, so broad
+    // requests could fail twice without getting any additional output room.
     const hasVisibleContent = (m) => {
       const value = m?.content;
       if (typeof value === "string") return Boolean(value.trim());
@@ -293,17 +292,45 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       return Boolean(typeof m?.refusal === "string" && m.refusal.trim());
     };
     if (isSarvam && !hasVisibleContent(message)) {
+      const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
+      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
+      const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
+      let emptyRetryAllowed = true;
+      if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
+        try {
+          const extra = await consumeQuota(0, emptyRetryExtra);
+          emptyRetryAllowed = Boolean(extra?.allowed);
+        } catch (e) {
+          emptyRetryAllowed = false;
+          logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_BUDGET_FAILED", {
+            errorCode: String(e?.code || "UNKNOWN").slice(0, 40),
+          });
+        }
+      }
       logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY", {
         finishReason: String(choice?.finish_reason || "UNKNOWN").slice(0, 40),
         completionTokens: Number.isFinite(Number(data.usage?.completion_tokens)) ? Number(data.usage.completion_tokens) : null,
+        retryLimit: emptyRetryLimit,
+        retryAllowed: emptyRetryAllowed,
       });
-      res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
-      if (!res.ok) {
-        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+      if (emptyRetryAllowed && emptyRetryExtra > 0) {
+        const retryPayload = JSON.stringify({ ...body, max_tokens: emptyRetryLimit });
+        try {
+          res = await fetch(url, { method: "POST", headers, body: retryPayload, signal: ctrl.signal });
+          if (!res.ok) {
+            logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", { httpStatus: res.status });
+          } else {
+            data = await res.json();
+            choice = data.choices?.[0];
+            message = choice?.message || {};
+          }
+        } catch (e) {
+          logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_FAILED", {
+            errorCode: String(e?.code || e?.name || "UNKNOWN").slice(0, 40),
+          });
+        }
       } else {
-        data = await res.json();
-        choice = data.choices?.[0];
-        message = choice?.message || {};
+        logAiDiagnostic("SARVAM_EMPTY_REPLY_RETRY_SKIPPED", { reason: "incremental token budget unavailable" });
       }
     }
     // OpenAI-compatible providers may return content as a string or an array
@@ -1353,8 +1380,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // intents such as "Book repairing" -> "Book a repair".
     const normalizeIntent = (value) => String(value || "").toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
-      .replace(/\\b(a|an|the|for|to|can|could|would|you|me|i|want|need|please|help|with)\\b/g, " ")
-      .replace(/\\bing\\b/g, "")
+      .replace(/\b(a|an|the|for|to|can|could|would|you|me|i|want|need|please|help|with)\b/g, " ")
+      .replace(/\bing\b/g, "")
       .replace(/\\s+/g, " ").trim();
     const editDistance = (left, right) => {
       const row = Array.from({ length: right.length + 1 }, (_, index) => index);
@@ -2330,6 +2357,15 @@ General-purpose knowledge fallback:
 - For medical or aesthetic-treatment questions, provide general educational information only. Do not diagnose, prescribe, guarantee outcomes, or determine personal suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
 - If a general question is genuinely outside your reliable knowledge, say so briefly and offer human support.
 
+KNOWLEDGE DISCOVERY & LARGE-LIST RESPONSE RULES (MANDATORY):
+- For requests like "all treatments", "show me your services", "what do you offer", search and use BOTH the retrieved PDF knowledge and the configured Flow blocks. Treat them as complementary sources; do not answer from only the first matching snippet.
+- If the retrieved knowledge contains a complete list, give the customer the available names, grouped by category where possible. Include prices only when explicitly present. Do not omit items just to keep the reply short.
+- If there are many items (roughly more than 12, or the answer would be unwieldy for WhatsApp), do NOT dump a huge list. Give a concise category overview and ask one specific follow-up such as which category they want details for. If categories are not explicit, ask which treatment/service they are interested in.
+- If retrieval returns only partial PDF sections or the source does not establish that the list is complete, say "Here are the treatments I found" rather than claiming these are all treatments. Ask a focused follow-up if needed.
+- When a PDF and Flow data disagree, prefer current structured Flow values for configured prices, offers, location and availability; do not silently combine conflicting facts. Mention that staff should confirm if the conflict matters.
+- Use headings, bullets and readable formatting. Never invent a treatment, category, price or clinical claim.
+- For every specific treatment, use relevant PDF details (description, benefits stated by clinic, duration, price, eligibility/contraindications if documented) rather than generic filler. Do not provide medical suitability advice.
+ 
 Retrieved business knowledge (authoritative for clinic-specific facts; use only when relevant):
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
@@ -2376,7 +2412,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 700, userChars: 1800, maxTokens: /(all treatments|list all|all services|details|explain|compare|booking|reschedul|appointment|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
+        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /(all|list|every|complete|full|entire|treatments?|services?|procedures?|catalog|menu|options|specials?|offers?|promotions?|compare|details|explain|summari[sz]e|book( me)?|appointm?ent|apointment|reschedul)/i.test(t) ? 1400 : 600, retryMaxTokens: 1800, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2385,7 +2421,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         try {
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
-            customerReply = envelope.reply.slice(0,1800);
+            customerReply = envelope.reply.slice(0,3500);
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }

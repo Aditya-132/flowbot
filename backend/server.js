@@ -41,7 +41,7 @@ app.use(cors());
 // AI Employee PDFs: upload to Cloudinary as raw assets, extract text once, and persist
 // tenant/block-scoped chunks in PostgreSQL. This route is deliberately separate from other AI blocks.
 function splitAiEmployeeText(value, maxChars = 2400, overlap = 250) {
-  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const text = String(value || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const chunks = [];
   let start = 0;
   while (start < text.length) {
@@ -97,7 +97,23 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       let parsed;
       try {
         const pdfParse = require("pdf-parse");
-        parsed = await pdfParse(req.body);
+        parsed = await pdfParse(req.body, {
+          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
+            const lines = [];
+            for (const item of (content.items || [])) {
+              const value = String(item.str || "").trim();
+              if (!value) continue;
+              const x = Number(item.transform?.[4]) || 0;
+              const y = Number(item.transform?.[5]) || 0;
+              let line = lines.find((entry) => Math.abs(entry.y - y) < 2.5);
+              if (!line) { line = { y, items: [] }; lines.push(line); }
+              line.items.push({ x, value });
+            }
+            return lines.sort((a, b) => b.y - a.y)
+              .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
+              .join("\n");
+          }),
+        });
       } catch (error) {
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
@@ -386,25 +402,41 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (!q) return [];
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
     const terms = normalizeAiEmployeeSearchTerms(q);
+    const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
+      /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
     let pdfKnowledge = [];
     if (terms.length) {
       const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
-      const { rows } = await store.pool.query(
-        `SELECT content
-           FROM ai_employee_knowledge_chunks
-          WHERE bot_id=$1 AND node_id=$2
-            AND search_vector @@ to_tsquery('simple', $3)
-          ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-          LIMIT 3`,
-        [flow.id, String(nodeId), tsQuery]
-      );
-      pdfKnowledge = rows.map((row) => row.content);
+      if (broadListRequest) {
+        // A broad inventory request needs document coverage, not just the three
+        // highest-scoring snippets. Return matching sections in source order.
+        const { rows } = await store.pool.query(
+          `SELECT content
+             FROM ai_employee_knowledge_chunks
+            WHERE bot_id=$1 AND node_id=$2
+            ORDER BY chunk_index ASC
+            LIMIT 80`,
+          [flow.id, String(nodeId)]
+        );
+        pdfKnowledge = rows.map((row) => row.content);
+      } else {
+        const { rows } = await store.pool.query(
+          `SELECT content
+             FROM ai_employee_knowledge_chunks
+            WHERE bot_id=$1 AND node_id=$2
+              AND search_vector @@ to_tsquery('simple', $3)
+            ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
+            LIMIT 7`,
+          [flow.id, String(nodeId), tsQuery]
+        );
+        pdfKnowledge = rows.map((row) => row.content);
+      }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
-    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, 10);
+    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, broadListRequest ? 90 : 14);
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
-    const businessSpecific = /\\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\\b/i.test(q);
+    const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
     if (!combined.length && businessSpecific) {
       await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
     }
