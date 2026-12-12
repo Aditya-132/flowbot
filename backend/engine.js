@@ -2357,6 +2357,15 @@ General-purpose knowledge fallback:
 - For medical or aesthetic-treatment questions, provide general educational information only. Do not diagnose, prescribe, guarantee outcomes, or determine personal suitability. Refer personal suitability, contraindications, medicines, pregnancy, allergies, side effects, and clinical concerns to qualified clinic staff.
 - If a general question is genuinely outside your reliable knowledge, say so briefly and offer human support.
 
+KNOWLEDGE DISCOVERY & LARGE-LIST RESPONSE RULES (MANDATORY):
+- For requests like "all treatments", "show me your services", "what do you offer", search and use BOTH the retrieved PDF knowledge and the configured Flow blocks. Treat them as complementary sources; do not answer from only the first matching snippet.
+- If the retrieved knowledge contains a complete list, give the customer the available names, grouped by category where possible. Include prices only when explicitly present. Do not omit items just to keep the reply short.
+- If there are many items (roughly more than 12, or the answer would be unwieldy for WhatsApp), do NOT dump a huge list. Give a concise category overview and ask one specific follow-up such as which category they want details for. If categories are not explicit, ask which treatment/service they are interested in.
+- If retrieval returns only partial PDF sections or the source does not establish that the list is complete, say "Here are the treatments I found" rather than claiming these are all treatments. Ask a focused follow-up if needed.
+- When a PDF and Flow data disagree, prefer current structured Flow values for configured prices, offers, location and availability; do not silently combine conflicting facts. Mention that staff should confirm if the conflict matters.
+- Use headings, bullets and readable formatting. Never invent a treatment, category, price or clinical claim.
+- For every specific treatment, use relevant PDF details (description, benefits stated by clinic, duration, price, eligibility/contraindications if documented) rather than generic filler. Do not provide medical suitability advice.
+ 
 Retrieved business knowledge (authoritative for clinic-specific facts; use only when relevant):
 ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching clinic-specific knowledge was found. For general educational questions, use your pretrained knowledge under the rules above; for clinic-specific facts, ask the team to confirm."}`,
       };
@@ -2403,7 +2412,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 4, historyChars: 700, userChars: 1800, maxTokens: /(specials?|offers?|promotions?|what do you (offer|have)|what are your|show me|list|all (treatments|services|procedures|options)|treatments?|services?|procedures?|details|explain|compare|booking|book( me)?|appointm?ent|apointment|reschedul|summari[sz]e)/i.test(t) ? 650 : 350, retryMaxTokens: 900, autoExpandOnLength: true, maxSystemChars: 12000, enforceOutputLimit: true }
+        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /(all|list|every|complete|full|entire|treatments?|services?|procedures?|catalog|menu|options|specials?|offers?|promotions?|compare|details|explain|summari[sz]e|book( me)?|appointm?ent|apointment|reschedul)/i.test(t) ? 1400 : 600, retryMaxTokens: 1800, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2412,7 +2421,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         try {
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
-            customerReply = envelope.reply.slice(0,1800);
+            customerReply = envelope.reply.slice(0,3500);
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
