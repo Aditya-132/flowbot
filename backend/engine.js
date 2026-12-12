@@ -2384,7 +2384,8 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object}. " +
+      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
+        "BOOKING TOOL: Only when the owner enabled the built-in scheduler AND the retrieved BUSINESS KNOWLEDGE PDF explicitly authorizes this exact request, set bookingAction. Allowed actions: availability, create, cancel, reschedule. For availability/create include date YYYY-MM-DD, time HH:mm only if the PDF requires a time, timezone IANA, and optional customerName/customerPhone/notes. If PDF requires date only, omit time. For cancel/reschedule include date/time when known; never guess. Ask the customer for missing required fields before emitting an action. Use availability first when asked whether a slot is free; create only after the customer clearly agrees to book. Never set bookingAction for general enquiries or when PDF permission is absent. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
         "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. For a clear booking request with no specific date/time/slot/condition, use the business's default conversational confirmation ('Booking confirmed') even without scheduler instructions. When the customer specifies details or conditions, follow them and collect only missing information. Never claim an external calendar/system was updated or an appointment slot was actually reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
@@ -2430,6 +2431,29 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,3500);
+            if (!dryRun && envelope.bookingAction && hooks?.executeAiEmployeeBookingAction) {
+              try {
+                const bookingResult = await hooks.executeAiEmployeeBookingAction(cur.id, envelope.bookingAction);
+                if (bookingResult?.status === "available") {
+                  customerReply = bookingResult.message || "That slot is available. Would you like me to confirm the booking?";
+                } else if (bookingResult?.status === "created") {
+                  customerReply = bookingResult.message || "Your booking is confirmed.";
+                } else if (bookingResult?.status === "cancelled") {
+                  customerReply = bookingResult.message || "Your booking has been cancelled.";
+                } else if (bookingResult?.status === "rescheduled") {
+                  customerReply = bookingResult.message || "Your booking has been rescheduled.";
+                } else if (bookingResult?.status === "slot_full") {
+                  customerReply = "That slot is already full. Please choose another date or time.";
+                } else if (bookingResult?.status === "not_found") {
+                  customerReply = "I couldn't find a matching active booking. Please share the booking date or contact the team.";
+                } else {
+                  customerReply = "I couldn't safely update the booking. Please try again or let me connect you with the team.";
+                }
+              } catch (error) {
+                customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
+                logAiDiagnostic("AI_EMPLOYEE_BOOKING_ACTION_FAILED", { errorCode: String(error?.code || "BOOKING_ACTION_FAILED").slice(0,40) });
+              }
+            }
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
