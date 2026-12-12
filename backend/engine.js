@@ -2357,7 +2357,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const structuredContext = { sessionFacts, customerFacts };
       if (sessionFacts.length || customerFacts.length) {
         employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
-          "\\n\\nCOMPACT CUSTOMER MEMORY (existing saved data; do not ask again unless stale or conflicting):\\n" +
+          "\n\nCOMPACT CUSTOMER MEMORY (existing saved data; do not ask again unless stale or conflicting):\n" +
           JSON.stringify(structuredContext).slice(0, 2600) };
       }
     }
