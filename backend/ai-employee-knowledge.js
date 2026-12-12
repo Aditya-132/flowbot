@@ -40,8 +40,8 @@ function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   const queryTerms = normalizeAiEmployeeSearchTerms(q);
   const hasAny = (...words) => words.some((word) => queryTerms.includes(word));
   const asksAddress = hasAny("address", "location") || /where are you|where is the clinic|your adress|your address/.test(q);
-  const asksAllTreatments = /\\b(all|every|complete|full|entire|list|catalog|menu)\\b/.test(q) && /\\b(treatment|treatments|service|services|procedure|procedures|offer|offers|provide)\\b/.test(q) ||
-    /what do you (have|offer)|what are (all )?(your )?(treatments|services)|show me (all )?(your )?(treatments|services)|list (all )?(your )?(treatments|services)|all treatments|all services/.test(q) || hasAny("treatment", "service", "catalog") && /\\b(what|which|show|list|offer)\\b/.test(q);
+  const asksAllTreatments = /\b(all|every|complete|full|entire|list|catalog|menu)\b/.test(q) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers|provide)\b/.test(q) ||
+    /what do you (have|offer)|what are (all )?(your )?(treatments|services)|show me (all )?(your )?(treatments|services)|list (all )?(your )?(treatments|services)|all treatments|all services/.test(q) || hasAny("treatment", "service", "catalog") && /\b(what|which|show|list|offer)\b/.test(q);
   const asksOffers = hasAny("offer", "promotion") || /current offer|special offer|what offer/.test(q);
   const asksComparison = hasAny("compare") || /\bbetween\b|\bvs\b|\bversus\b|difference/.test(q);
   const out = [];
