@@ -453,6 +453,82 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     }
     return combined;
   };
+  hooks.executeAiEmployeeBookingAction = async (nodeId, action) => {
+    const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId));
+    if (!node || !["ai_employee", "ai_employee_sarvam"].includes(node.type) || node.config?.schedulerEnabled !== true)
+      return { status: "rejected" };
+    if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
+      return { status: "rejected" };
+    await store.ready();
+    await store.pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_employee_bookings (
+        id TEXT PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+        node_id TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', customer_name TEXT NOT NULL DEFAULT '',
+        customer_phone TEXT NOT NULL DEFAULT '', booking_date DATE NOT NULL, booking_time TEXT,
+        slot_key TEXT NOT NULL, starts_at TIMESTAMPTZ, timezone TEXT NOT NULL DEFAULT 'UTC',
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
+        notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
+      ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
+    const date = String(action.date || "").trim();
+    const time = action.time == null || action.time === "" ? null : String(action.time).trim();
+    const timezone = String(action.timezone || "UTC").slice(0,80);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
+        (time && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)))
+      return { status: "rejected" };
+    try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date()); }
+    catch { return { status: "rejected" }; }
+    const slotKey = time ? `time:${date}T${time}` : `date:${date}`;
+    const contact = String(from || key);
+    if (action.action === "availability") {
+      const found = await store.pool.query(
+        "SELECT id FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND slot_key=$3 AND status='confirmed' LIMIT 1",
+        [flow.id, nodeId, slotKey]);
+      return found.rows.length ? { status: "slot_full" } : { status: "available" };
+    }
+    if (action.action === "create") {
+      const id = require("crypto").randomUUID();
+      try {
+        const inserted = await store.pool.query(
+          `INSERT INTO ai_employee_bookings
+            (id,bot_id,node_id,contact,customer_name,customer_phone,booking_date,booking_time,slot_key,timezone,notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [id,flow.id,nodeId,contact,String(action.customerName || "").slice(0,120),
+           String(action.customerPhone || from || "").slice(0,40),date,time,slotKey,timezone,String(action.notes || "").slice(0,1000)]);
+        return { status: "created", bookingId: inserted.rows[0].id };
+      } catch (error) {
+        if (error.code === "23505") return { status: "slot_full" };
+        throw error;
+      }
+    }
+    const current = await store.pool.query(
+      `SELECT id FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND contact=$3
+        AND status='confirmed' AND ($4::date IS NULL OR booking_date=$4::date)
+        AND ($5::text IS NULL OR booking_time IS NOT DISTINCT FROM $5::text)
+       ORDER BY created_at DESC LIMIT 1`,
+      [flow.id,nodeId,contact,date || null,time]);
+    if (!current.rows[0]) return { status: "not_found" };
+    if (action.action === "cancel") {
+      await store.pool.query(
+        "UPDATE ai_employee_bookings SET status='cancelled',updated_at=now() WHERE id=$1 AND bot_id=$2 AND node_id=$3",
+        [current.rows[0].id,flow.id,nodeId]);
+      return { status: "cancelled" };
+    }
+    const nextKey = time ? `time:${date}T${time}` : `date:${date}`;
+    try {
+      await store.pool.query(
+        `UPDATE ai_employee_bookings SET booking_date=$1,booking_time=$2,slot_key=$3,timezone=$4,updated_at=now()
+          WHERE id=$5 AND bot_id=$6 AND node_id=$7`,
+        [date,time,nextKey,timezone,current.rows[0].id,flow.id,nodeId]);
+      return { status: "rescheduled" };
+    } catch (error) {
+      if (error.code === "23505") return { status: "slot_full" };
+      throw error;
+    }
+  };
   hooks.aiEmployeeContact = String(from || key);
   hooks.aiEmployeePhone = String(from || "");
   hooks.aiEmployeeChannel = String(channel || "");
