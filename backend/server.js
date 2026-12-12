@@ -33,6 +33,7 @@ const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
 const twilioApi = require("./twilio");
+const createAiEmployeeBookingRouter = require("./booking-api");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -276,6 +277,7 @@ app.post("/api/mini-store/upload", auth.requireAuth,
 app.post("/payments/webhook/:flowId/:provider", express.raw({ type: "*/*", limit: "1mb" }), (req, res, next) => paymentWebhook(req, res).catch(next));
 app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false })); // Twilio posts urlencoded
+app.use("/api/ai-employee", createAiEmployeeBookingRouter(store, auth));
 
 // async route wrapper → any thrown/rejected error hits the error middleware
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
