@@ -60,15 +60,17 @@ The campaign API supports pause, resume and cancel. Pause preserves the current 
 
 ## Current implementation limits
 
-- The first release performs a bounded web-search pass and one-page same-domain email extraction. It does not crawl entire sites or bypass login/captcha/paywalls.
+- Each discovery task performs a bounded web-search pass and a single-page same-domain email extraction. It does not crawl entire sites or bypass login, CAPTCHA or paywalls.
+- The PostgreSQL job queue, task checkpoints, lease recovery, pause/resume/cancel controls and bounded retries are implemented. Continuous progress requires the separate long-running Node worker described above; Vercel Hobby cron is only a once-daily fallback and is not a substitute for that worker.
+- The current queue does not enforce a provider-spend budget or guarantee that the requested target lead count will be reached. Treat the target as a planning goal, not a guaranteed result count.
 - Government portal entries are curated/discovered candidates; direct portal-specific API adapters must be added country by country after verifying official API documentation and access terms.
-- Search is synchronous and bounded by the hosting request timeout. A durable multi-hour autonomous worker/queue, pause/resume scheduling and automatic recurring runs are not included yet.
 - Email syntax/DNS/MX verification is not implemented; public website extraction is not mailbox verification.
+- Automatic recurring campaign schedules are not included.
 
 ## Recommended next implementation milestones
 
-1. Durable job queue with checkpoint/resume, pause, cancel, budget enforcement and a worker/cron runner.
-2. Country adapter SDK with official API connectors and per-source terms/rate-limit metadata.
+1. Country adapter SDK with official API connectors and per-source terms/rate-limit metadata.
+2. Provider-spend budgets, target-count enforcement and more precise progress reporting.
 3. Better global deduplication, business entity resolution, phone extraction and country-specific validation.
 4. Email verification providers and evidence-based lead scoring.
 5. Gmail/Google Workspace OAuth, Microsoft 365 OAuth and SMTP sender profiles; human approval, suppression lists, opt-out and bounce handling before sending.
