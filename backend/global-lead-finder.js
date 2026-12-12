@@ -146,6 +146,36 @@ function buildPlan(countries, sop, config) {
     autonomy: { canResearch:true, canChooseSources:true, canReplan:true, canDeduplicate:true, canEnrichPublicBusinessContacts:true, canSpendWithoutApproval:false, canSendEmailWithoutApproval:false },
   };
 }
+async function thinkIndependently(sop, countries, basePlan) {
+  const key=String(process.env.GLOBAL_AGENT_LLM_API_KEY||"").trim();
+  if(!key) return {mode:"rules-based-autonomy",reasoning:"No GLOBAL_AGENT_LLM_API_KEY configured; deterministic country/SOP planning is active.",businessTypes:[],keywords:[],exclusions:[],countryQueries:{}};
+  const base=String(process.env.GLOBAL_AGENT_LLM_BASE_URL||"https://api.z.ai/api/paas/v4").replace(/\\/+$/,"");
+  const model=String(process.env.GLOBAL_AGENT_LLM_MODEL||"glm-4.7-flash");
+  const input={sop,countries:countries.map(code=>({code,name:COUNTRY_NAMES[code]||code,knownOfficialSourceCandidates:(basePlan.countries.find(x=>x.code===code)?.selectedSources||[]).map(x=>({name:x.name,url:x.url,type:x.type}))})),output:{reasoningSummary:"short",businessTypes:["..."],keywords:["..."],exclusions:["..."],prioritySourceTypes:["company_registry","msme_registry","procurement","license_registry","industry_registry","trade_registry"],countryQueries:{"ISO2":["country-specific search query"]},qualificationRules:["..."]},constraints:["Never invent source URLs or claim access.","Prioritize SMEs/local businesses when the SOP asks for them.","Prefer official registries, procurement, licensing and open data before web directories.","Focus on public business contact details, not personal data.","Respect local law, source terms, access controls and rate limits."]};
+  const response=await fetch(base+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,temperature:0.2,max_tokens:1800,messages:[{role:"system",content:"You are FlowBot's autonomous global research planner. Analyze the SOP and independently design country-specific source and search strategies. Return strict JSON only."},{role:"user",content:JSON.stringify(input)}]}),signal:AbortSignal.timeout(45000)});
+  if(!response.ok)throw new Error("Agent reasoning provider returned HTTP "+response.status);
+  const data=await response.json(),raw=String(data.choices?.[0]?.message?.content||""),match=raw.match(/\\{[\\s\\S]*\\}/);
+  if(!match)throw new Error("Agent reasoning model returned invalid JSON.");
+  return {mode:"llm-autonomous",...JSON.parse(match[0])};
+}
+function countrySearchLocale(code){return ({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||"us";}
+function looksOfficialPortal(item){
+  try{const u=new URL(item.link),host=u.hostname.toLowerCase().replace(/^www\\./,""),t=(String(item.title||"")+" "+String(item.snippet||"")).toLowerCase();
+    return /(^|\\.)gov(\\.|$)|\\.gouv\\.|\\.govt\\.|\\.go\\.[a-z]{2,}$|(^|\\.)europa\\.eu$/i.test(host)&&/registr|company|business|enterprise|supplier|procurement|government|official|license|licen[cs]e|small business|msme/i.test(t);
+  }catch{return false;}
+}
+async function buildAgentPlan(countries,sop,config){
+  const plan=buildPlan(countries,sop,config);let brain;
+  try{brain=await thinkIndependently(sop,countries,plan);}catch(error){brain={mode:"rules-based-fallback",reasoning:"LLM planning unavailable; deterministic planning retained.",warning:error.message};}
+  plan.agentBrain=brain;plan.reasoningSummary=brain.reasoningSummary||brain.reasoning||"Matched SOP requirements against available country source categories.";
+  plan.businessTypes=Array.isArray(brain.businessTypes)?brain.businessTypes:[];plan.qualificationRules=Array.isArray(brain.qualificationRules)?brain.qualificationRules:[];
+  plan.countries=plan.countries.map(country=>({...country,searchQueries:Array.isArray(brain.countryQueries?.[country.code])?brain.countryQueries[country.code].slice(0,5):[],keywords:Array.isArray(brain.keywords)?brain.keywords.slice(0,15):[]}));
+  if(process.env.SERPER_API_KEY)for(const country of plan.countries){try{
+    const found=(await serper(`official government company register MSME small business supplier procurement portal ${country.name}`,countrySearchLocale(country.code))).filter(looksOfficialPortal).slice(0,5);
+    for(const item of found){const u=new URL(item.link),candidate={name:norm(item.title)||u.hostname,url:u.origin,type:"discovered_government_portal",reason:"Discovered through a country-specific official-source search; ownership and terms still require validation."};if(!country.selectedSources.some(s=>s.url===candidate.url))country.selectedSources.push(candidate);}
+  }catch(error){country.sourceResearchWarning=error.message.slice(0,180);}}
+  return plan;
+}
 function privateHost(host) {
   return /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(host);
 }
@@ -204,7 +234,7 @@ router.post("/campaigns/:id/plan", async (req,res,next) => {
     await ensureTables();
     const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
     const countries=safeJson(c.countries,[]), config=safeJson(c.config,{});
-    const plan=buildPlan(countries,c.sop,config);
+    const plan=await buildAgentPlan(countries,c.sop,config);
     await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[c.id,JSON.stringify(plan)]);
     for(const country of plan.countries) for(const s of country.selectedSources) {
       await store.pool.query("INSERT INTO global_lead_sources(id,campaign_id,country_code,name,url,source_type,evidence) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(campaign_id,country_code,url) DO NOTHING",[id(),c.id,country.code,s.name,s.url,s.type,JSON.stringify({selectionReason:s.reason,officialCandidate:true})]);
@@ -224,10 +254,10 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     const summary=[];
     for(const country of plan.countries) {
       const gl=({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[country.code]||"us";
-      const queries=[
+      const queries=[...(Array.isArray(country.searchQueries)?country.searchQueries:[]),
         `site:gov.${gl} ${norm(c.sop).slice(0,100)} business registry OR supplier OR company`,
         businessSearchQuery(c.sop,country.name)
-      ];
+      ].filter((q,i,a)=>q&&a.indexOf(q)===i).slice(0,7);
       let countryFound=0;
       for(const query of queries) {
         try {
