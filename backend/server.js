@@ -386,22 +386,39 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (!q) return [];
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
     const terms = normalizeAiEmployeeSearchTerms(q);
+    const broadListRequest = /\\b(all|every|complete|full|entire|list|catalog|menu)\\b/i.test(q) &&
+      /\\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\\b/i.test(q);
     let pdfKnowledge = [];
     if (terms.length) {
       const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
-      const { rows } = await store.pool.query(
-        `SELECT content
-           FROM ai_employee_knowledge_chunks
-          WHERE bot_id=$1 AND node_id=$2
-            AND search_vector @@ to_tsquery('simple', $3)
-          ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-          LIMIT 3`,
-        [flow.id, String(nodeId), tsQuery]
-      );
-      pdfKnowledge = rows.map((row) => row.content);
+      if (broadListRequest) {
+        // A broad inventory request needs document coverage, not just the three
+        // highest-scoring snippets. Return matching sections in source order.
+        const { rows } = await store.pool.query(
+          `SELECT content
+             FROM ai_employee_knowledge_chunks
+            WHERE bot_id=$1 AND node_id=$2
+              AND search_vector @@ to_tsquery('simple', $3)
+            ORDER BY chunk_index ASC
+            LIMIT 14`,
+          [flow.id, String(nodeId), tsQuery]
+        );
+        pdfKnowledge = rows.map((row) => row.content);
+      } else {
+        const { rows } = await store.pool.query(
+          `SELECT content
+             FROM ai_employee_knowledge_chunks
+            WHERE bot_id=$1 AND node_id=$2
+              AND search_vector @@ to_tsquery('simple', $3)
+            ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
+            LIMIT 7`,
+          [flow.id, String(nodeId), tsQuery]
+        );
+        pdfKnowledge = rows.map((row) => row.content);
+      }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
-    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, 10);
+    const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, broadListRequest ? 24 : 14);
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\\b/i.test(q);
