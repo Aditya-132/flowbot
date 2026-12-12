@@ -63,7 +63,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     await store.ready();
     const flow = await store.get(req.params.flowId);
     if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-    const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && ["ai_employee", "ai_employee_sarvam"].includes(n.type));
+    const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
       "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
@@ -81,7 +81,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       await store.ready();
       const flow = await store.get(req.params.flowId);
       if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-      const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+      const node = aiEmployeeNode(flow, req.params.nodeId);
       if (!node) return res.status(404).json({ error: "AI Employee block not found." });
       if (!Buffer.isBuffer(req.body) || !req.body.length)
         return res.status(400).json({ error: "Choose a PDF to upload." });
