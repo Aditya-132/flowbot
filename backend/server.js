@@ -254,7 +254,7 @@ app.use((req, res, next) => {
 const globalLeadFinder = require("./global-lead-finder");
 app.post("/api/cron/global-leads", async (req,res) => {
   const secret=String(process.env.CRON_SECRET||"");
-  const supplied=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+  const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   if(!secret)return res.status(503).json({error:"CRON_SECRET is not configured."});
   const a=Buffer.from(secret),b=Buffer.from(supplied);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized."});
