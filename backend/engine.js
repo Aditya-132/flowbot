@@ -246,8 +246,8 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       // 1200-token hard cap made retries impossible when the first request
       // already used 1400 tokens, causing empty replies on long answers.
       const retryMaxTokens = Math.min(
-        Math.max(sarvamOutputLimit + 500, Number(requestOptions.retryMaxTokens) || 1800),
-        3000
+        Math.max(sarvamOutputLimit + 250, Number(requestOptions.retryMaxTokens) || 1200),
+        1200
       );
       const additionalTokens = retryMaxTokens - sarvamOutputLimit;
       let retryAllowed = true;
@@ -298,7 +298,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
       // Empty replies may occur when reasoning consumes the initial budget.
       // Retry with a genuinely larger allowance, even when the first cap >1200.
-      const emptyRetryLimit = Math.min(Math.max(previousLimit + 500, 1400), 3000);
+      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
       const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
       let emptyRetryAllowed = true;
       if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
@@ -2417,7 +2417,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /(all|list|every|complete|full|entire|treatments?|services?|procedures?|catalog|menu|options|specials?|offers?|promotions?|compare|details|explain|summari[sz]e|book( me)?|appointm?ent|apointment|reschedul)/i.test(t) ? 1400 : 600, retryMaxTokens: 2600, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
+        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
