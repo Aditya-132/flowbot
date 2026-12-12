@@ -63,7 +63,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     await store.ready();
     const flow = await store.get(req.params.flowId);
     if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-    const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && ["ai_employee", "ai_employee_sarvam"].includes(n.type));
+    const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
       "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
@@ -74,14 +74,14 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
 });
 
 app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
-  express.raw({ type: "application/pdf", limit: "4mb" }),
+  express.raw({ type: ["application/pdf", "application/octet-stream"], limit: "4mb" }),
   async (req, res) => {
     let uploadedPublicId = "";
     try {
       await store.ready();
       const flow = await store.get(req.params.flowId);
       if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
-      const node = (flow.nodes || []).find((n) => n.id === req.params.nodeId && n.type === "ai_employee");
+      const node = aiEmployeeNode(flow, req.params.nodeId);
       if (!node) return res.status(404).json({ error: "AI Employee block not found." });
       if (!Buffer.isBuffer(req.body) || !req.body.length)
         return res.status(400).json({ error: "Choose a PDF to upload." });
@@ -132,8 +132,9 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       const asset = await upload.json().catch(() => ({}));
       if (!upload.ok || !asset.secure_url || !asset.public_id) {
         uploadedPublicId = "";
-        console.error("AI Employee Cloudinary upload failed:", asset.error?.message || upload.status);
-        return res.status(502).json({ error: "PDF upload failed. Please try again." });
+        const providerMessage = String(asset.error?.message || `Cloudinary HTTP ${upload.status}`).replace(/[\r\n]+/g, " ").slice(0, 180);
+        console.error("AI Employee Cloudinary upload failed:", providerMessage);
+        return res.status(502).json({ error: `PDF upload failed: ${providerMessage}` });
       }
       uploadedPublicId = asset.public_id;
 
@@ -191,8 +192,28 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         chunk_count: chunks.length,
       } });
     } catch (error) {
+      if (uploadedPublicId) {
+        try {
+          const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+          const apiKey = String(process.env.CLOUDINARY_API_KEY || "").trim();
+          const apiSecret = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+          if (cloudName && apiKey && apiSecret) {
+            const timestamp = Math.floor(Date.now() / 1000);
+            const signature = crypto.createHash("sha1").update("public_id=" + uploadedPublicId + "&timestamp=" + timestamp + "&type=authenticated" + apiSecret).digest("hex");
+            const form = new FormData();
+            form.append("public_id", uploadedPublicId);
+            form.append("api_key", apiKey);
+            form.append("timestamp", String(timestamp));
+            form.append("type", "authenticated");
+            form.append("signature", signature);
+            await fetch("https://api.cloudinary.com/v1_1/" + encodeURIComponent(cloudName) + "/raw/destroy", { method: "POST", body: form });
+          }
+        } catch (cleanupError) {
+          console.error("Failed to clean up incomplete AI Employee PDF upload:", cleanupError.message);
+        }
+      }
       console.error("AI Employee PDF upload failed:", error.message);
-      res.status(500).json({ error: "Unable to process this PDF right now." });
+      res.status(500).json({ error: "Unable to finish PDF indexing. Your previous PDF has been kept; please retry." });
     }
   });
 

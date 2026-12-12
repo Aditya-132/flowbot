@@ -40,6 +40,21 @@ test("retrieves both named treatments for a comparison", () => {
   assert.ok(result.some((entry) => entry.includes("Carbon Laser")));
 });
 
+test("retrieves structured business knowledge for the Sarvam AI Employee block", () => {
+  const sarvamNodes = nodes.map((node) => node.id === "employee-1" ? { ...node, type: "ai_employee_sarvam" } : node);
+  const result = getStructuredAiEmployeeKnowledge(sarvamNodes, "employee-1", "tell me your address");
+  assert.ok(result.some((entry) => entry.includes("Crownwood Road")));
+});
+
+test("matches node IDs consistently when the stored ID is not a string", () => {
+  const numericNodes = [
+    { id: 42, type: "ai_employee_sarvam", config: {} },
+    { id: "loc", type: "location", config: { title: "Clinic", address: "42 Main Street" } },
+  ];
+  const result = getStructuredAiEmployeeKnowledge(numericNodes, "42", "what is your address");
+  assert.ok(result.some((entry) => entry.includes("42 Main Street")));
+});
+
 test("does not expose another AI Employee node's knowledge", () => {
   assert.deepEqual(getStructuredAiEmployeeKnowledge(nodes, "not-this-node", "address"), []);
 });
