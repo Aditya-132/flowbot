@@ -179,16 +179,13 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  // AI Employee can opt out of an application-imposed completion cap.
-  // The provider/model still enforces its own native context and output limits.
-  const unlimitedOutput = Boolean(requestOptions.unlimitedOutput);
-  const sarvamOutputLimit = unlimitedOutput
-    ? 0
-    : (requestOptions.enforceOutputLimit ? maxOutputTokens : (provider === "sarvam_glm" ? maxOutputTokens : 4000));
+  // General Sarvam features retain their existing 4K response allowance.
+  // AI Employee opts into its explicit 350/650-token cap to control cost.
+  const sarvamOutputLimit = requestOptions.enforceOutputLimit ? maxOutputTokens : (provider === "sarvam_glm" ? maxOutputTokens : 4000);
   const body = {
     model,
     messages: [{ role: "system", content: system }, ...msgs],
-    ...(!unlimitedOutput ? { max_tokens: isSarvam ? sarvamOutputLimit : 350 } : {}),
+    max_tokens: isSarvam ? sarvamOutputLimit : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
     temperature: 0.6,
   };
@@ -198,7 +195,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   if (isSarvam && typeof consumeQuota === "function") {
     try {
       const estimatedInputTokens = Math.ceil((system.length + msgs.reduce((n, m) => n + String(m.content || "").length, 0)) / 4);
-      const budget = await consumeQuota(estimatedInputTokens, unlimitedOutput ? 0 : sarvamOutputLimit);
+      const budget = await consumeQuota(estimatedInputTokens, sarvamOutputLimit);
       if (!budget?.allowed) {
         return { ok: false, quotaExceeded: true, errorCode: "SARVAM_TOKEN_BUDGET_EXCEEDED", error: "This account has reached its Sarvam AI token allowance." };
       }
@@ -244,7 +241,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     // AI Employee only: if Sarvam exhausts its first completion budget,
     // reserve only the incremental tokens and retry once with a larger cap.
     // This avoids paying the larger allowance on ordinary short replies.
-    if (isSarvam && !unlimitedOutput && requestOptions.autoExpandOnLength && choice?.finish_reason === "length") {
+    if (isSarvam && requestOptions.autoExpandOnLength && choice?.finish_reason === "length") {
       // Keep the retry ceiling above the initial budget. The previous
       // 1200-token hard cap made retries impossible when the first request
       // already used 1400 tokens, causing empty replies on long answers.
@@ -297,7 +294,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       );
       return Boolean(typeof m?.refusal === "string" && m.refusal.trim());
     };
-    if (isSarvam && !unlimitedOutput && !hasVisibleContent(message)) {
+    if (isSarvam && !hasVisibleContent(message)) {
       const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
       // Empty replies may occur when reasoning consumes the initial budget.
       // Retry with a genuinely larger allowance, even when the first cap >1200.
@@ -2420,7 +2417,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 6, historyChars: 900, userChars: 2200, unlimitedOutput: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000 }
+        ? { historyMessages: 6, historyChars: 900, userChars: 2200, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 180000 : 48000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
