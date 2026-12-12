@@ -70,6 +70,9 @@ const COUNTRY_NAMES = {
   DE:"Germany", FR:"France", SG:"Singapore", NZ:"New Zealand", ZA:"South Africa",
   BR:"Brazil", AE:"United Arab Emirates", JP:"Japan",
 };
+const ISO2_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EH ER ES ET FI FJ FK FO FR GA GB GD GE GF GG GI GL GM GN GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+for (const code of ISO2_CODES) if (!COUNTRY_NAMES[code]) COUNTRY_NAMES[code] = regionNames.of(code) || code;
 const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").slice(0, 500);
 const id = () => crypto.randomUUID();
 const safeJson = (v, fallback) => { try { return typeof v === "string" ? JSON.parse(v) : (v ?? fallback); } catch { return fallback; } };
@@ -116,7 +119,7 @@ async function event(campaignId, type, message, detail = {}) {
 function normalizeCountries(input) {
   const aliases = { india:"IN", "united states":"US", usa:"US", america:"US", "united kingdom":"GB", uk:"GB", britain:"GB", canada:"CA", australia:"AU", germany:"DE", france:"FR", singapore:"SG", "new zealand":"NZ", "south africa":"ZA", brazil:"BR", "united arab emirates":"AE", uae:"AE", japan:"JP" };
   return [...new Set((Array.isArray(input) ? input : String(input || "").split(/[,;\n]/)).map((x) => {
-    const v = norm(x); return aliases[v.toLowerCase()] || (/^[a-z]{2}$/i.test(v) ? v.toUpperCase() : "");
+    const v = norm(x); const byName = Object.entries(COUNTRY_NAMES).find(([,name]) => String(name).toLowerCase() === v.toLowerCase())?.[0]; return aliases[v.toLowerCase()] || byName || (/^[a-z]{2}$/i.test(v) ? v.toUpperCase() : "");
   }).filter(Boolean))].slice(0, 30);
 }
 function chooseSourceTypes(sop) {
@@ -253,10 +256,10 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     await event(c.id,"agent_started","Autonomous research started. The agent will work country by country.",{});
     const summary=[];
     for(const country of plan.countries) {
-      const gl=({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[country.code]||"us";
+      const gl=countrySearchLocale(country.code);
       const queries=[...(Array.isArray(country.searchQueries)?country.searchQueries:[]),
-        `site:gov.${gl} ${norm(c.sop).slice(0,100)} business registry OR supplier OR company`,
-        businessSearchQuery(c.sop,country.name)
+        businessSearchQuery(c.sop,country.name),
+        `${norm(c.sop).slice(0,120)} small local businesses ${country.name} official company website`
       ].filter((q,i,a)=>q&&a.indexOf(q)===i).slice(0,7);
       let countryFound=0;
       for(const query of queries) {
