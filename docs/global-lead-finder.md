@@ -28,6 +28,26 @@ The initial curated source catalogue includes official-source candidates for Ind
 
 A portal in a plan is a **candidate**, not proof that FlowBot can query its records. Each portal needs a verified access method before production use: official API, open-data download, licensed provider or permitted search interface. Some registries require API credentials, paid access, manual account access or prohibit automated collection. The first version records candidate sources and uses search-provider discovery; it does not yet ship bespoke authenticated API adapters for every national registry.
 
+## Durable background worker
+
+Discovery is persisted in `global_lead_jobs` in PostgreSQL. A job stores its task list, current task index, retry count, next retry time and lease expiry. The worker claims work with PostgreSQL row locking (`FOR UPDATE SKIP LOCKED`), processes one country/query task per tick, and checkpoints successful tasks. If a process exits while holding a job, its lease expires and another worker can reclaim it. Lead writes are idempotent through the campaign/country/business/website unique key.
+
+### Running the worker
+
+For a persistent Node host (recommended when the app is deployed serverlessly), run a separate backend process with the same `DATABASE_URL` and provider environment:
+
+```bash
+npm run worker --prefix backend
+```
+
+The worker polls PostgreSQL, processes queued work, retries temporary provider failures with backoff, and exits cleanly on SIGINT/SIGTERM. Run one or more worker instances; PostgreSQL row locking prevents two workers from claiming the same available job.
+
+A Vercel Cron endpoint is also configured at `/api/cron/global-leads`. Set `CRON_SECRET` in the Vercel project environment; Vercel sends it as a Bearer token. The cron invocation processes one task per tick. The dedicated persistent worker is preferred for faster throughput; actual cron frequency depends on the Vercel plan's cron limits.
+
+### Job controls
+
+The campaign API supports pause, resume and cancel. Pause preserves the current task checkpoint; resume requeues the saved task; cancel stops future tasks but keeps already discovered leads. Failed tasks are retried with backoff up to three attempts before the agent records a warning and continues to the next query.
+
 ## Data quality and safety
 
 - Business records keep their country, source URL, source label, discovery query, search snippet and discovery timestamp.
