@@ -293,12 +293,18 @@ app.use((req, res, next) => {
 const globalLeadFinder = require("./global-lead-finder");
 async function globalLeadsCronHandler(req,res) {
   const secret=String(process.env.CRON_SECRET||"");
-  const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
+  const supplied=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
   if(!secret)return res.status(503).json({error:"CRON_SECRET is not configured."});
   const a=Buffer.from(secret),b=Buffer.from(supplied);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized."});
-  try{const result=await globalLeadFinder.runWorkerOnce();res.json(result);}
-  catch(error){console.error("Global lead worker cron failed:",error.message);res.status(500).json({error:"Background worker tick failed."});}
+  try{
+    const result=await globalLeadFinder.runWorkerOnce();
+    console.log("[global-leads-cron]",JSON.stringify({timestamp:new Date().toISOString(),...result}));
+    res.json(result);
+  }catch(error){
+    console.error("[global-leads-cron] worker tick failed:",error.message);
+    res.status(500).json({error:"Background worker tick failed."});
+  }
 }
 // Vercel Cron invokes scheduled endpoints with GET. Keep POST for manual/internal triggers.
 app.get("/api/cron/global-leads", globalLeadsCronHandler);
