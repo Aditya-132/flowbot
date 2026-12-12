@@ -6,6 +6,7 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let stopping=false;
 for(const signal of ["SIGINT","SIGTERM"])process.on(signal,()=>{stopping=true;});
 async function main(){
+  if(typeof process.loadEnvFile==="function"){try{process.loadEnvFile(require("path").join(__dirname,".env"));}catch(error){if(error.code!=="ENOENT")throw error;}}
   await store.ready();
   console.log("[global-lead-worker] started; polling PostgreSQL queue");
   while(!stopping){
