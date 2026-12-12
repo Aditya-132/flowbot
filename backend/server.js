@@ -402,8 +402,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (!q) return [];
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
     const terms = normalizeAiEmployeeSearchTerms(q);
-    const broadListRequest = /\\b(all|every|complete|full|entire|list|catalog|menu)\\b/i.test(q) &&
-      /\\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\\b/i.test(q);
+    const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
+      /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
     let pdfKnowledge = [];
     if (terms.length) {
       const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
@@ -437,7 +437,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const combined = [...structured, ...pdfKnowledge, ...verified].slice(0, broadListRequest ? 24 : 14);
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
-    const businessSpecific = /\\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\\b/i.test(q);
+    const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
     if (!combined.length && businessSpecific) {
       await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
     }
