@@ -106,6 +106,15 @@ async function ensureTables() {
       UNIQUE(campaign_id, country_code, business_name, website)
     );
     CREATE INDEX IF NOT EXISTS global_leads_campaign_idx ON global_leads(campaign_id, country_code);
+    CREATE TABLE IF NOT EXISTS global_lead_jobs (
+      id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'queued', tasks JSONB NOT NULL DEFAULT '[]',
+      task_index INTEGER NOT NULL DEFAULT 0, task_attempts INTEGER NOT NULL DEFAULT 0,
+      attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      lease_until TIMESTAMPTZ, last_error TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS global_lead_jobs_ready_idx ON global_lead_jobs(status,next_attempt_at,created_at);
     CREATE TABLE IF NOT EXISTS global_agent_events (
       id BIGSERIAL PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
       event_type TEXT NOT NULL, message TEXT NOT NULL, detail JSONB NOT NULL DEFAULT '{}',
@@ -209,6 +218,94 @@ function businessSearchQuery(sop, country) {
   const short = norm(sop).slice(0,220);
   return `${short} businesses companies ${country} official website contact email`;
 }
+function campaignTasks(campaign, plan) {
+  const tasks=[];
+  for(const country of plan.countries||[]){
+    const queries=[...(Array.isArray(country.searchQueries)?country.searchQueries:[]),
+      businessSearchQuery(campaign.sop,country.name),
+      `${norm(campaign.sop).slice(0,120)} small local businesses ${country.name} official company website`
+    ].filter((q,i,a)=>q&&a.indexOf(q)===i).slice(0,7);
+    for(const query of queries) tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code)});
+  }
+  return tasks;
+}
+async function processLeadTask(campaign, task) {
+  const results=await serper(task.query,task.locale);
+  const candidates=[];
+  for(const item of results.slice(0,8)){
+    const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
+    let u;try{u=new URL(link);}catch{continue;}
+    const host=u.hostname.toLowerCase().replace(/^www\\./,"");
+    if(privateHost(host)||!/^https?:$/.test(u.protocol))continue;
+    const isGov=/\\.gov\\.|\\.gov$|\\.gov\\.[a-z]{2,}$|\\.gouv\\.|\\.govt\\.|\\.go\\.[a-z]{2,}$/i.test(host);
+    if(isGov)continue;
+    candidates.push({item,title,link,origin:u.origin});
+  }
+  const enriched=await Promise.all(candidates.map(async x=>({...x,emails:await extractEmails(x.link)})));
+  let found=0;
+  for(const x of enriched){
+    const businessName=x.title.replace(/\\s*[|–-].*$/,"").slice(0,180);
+    await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,source_url,source_name,evidence,email_status,score)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
+      email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
+      evidence=global_leads.evidence || EXCLUDED.evidence`,
+      [id(),campaign.id,task.countryCode,businessName,x.origin,x.emails[0]||"",x.link,"Public web search",
+       JSON.stringify({title:x.title,snippet:String(x.item.snippet||"").slice(0,900),query:task.query,discoveredAt:new Date().toISOString(),emailEvidence:x.emails.length?"same-domain website HTML":"no public email found"}),
+       x.emails.length?"public_on_website":"not_found",x.emails.length?70:35]);
+    found++;
+  }
+  return {found,results:candidates.length};
+}
+async function runWorkerOnce() {
+  await ensureTables();
+  const claimed=await store.pool.query(`WITH candidate AS (
+    SELECT id FROM global_lead_jobs
+    WHERE (status='queued' OR (status='running' AND lease_until < now()))
+      AND next_attempt_at <= now()
+    ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+  )
+  UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '2 minutes',
+    attempts=attempts+1,updated_at=now()
+  FROM candidate WHERE j.id=candidate.id RETURNING j.*`);
+  const job=claimed.rows[0];if(!job)return {worked:false};
+  const campaignResult=await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1",[job.campaign_id]);
+  const campaign=campaignResult.rows[0];
+  if(!campaign){await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL WHERE id=$1",[job.id]);return {worked:true,cancelled:true};}
+  const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
+  if(index>=tasks.length){
+    await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);
+    await event(campaign.id,"agent_completed","Background research completed. Review the discovered leads and evidence.",{tasks:tasks.length});
+    return {worked:true,completed:true,campaignId:campaign.id};
+  }
+  const task=tasks[index];
+  try{
+    const outcome=await processLeadTask(campaign,task);
+    const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
+    if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
+    const next=index+1,done=next>=tasks.length;
+    await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?"completed":"queued"]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
+      [campaign.id,done?"completed":"running",JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString()})]);
+    await event(campaign.id,"task_completed",`Researched ${task.countryName}: ${outcome.found} business candidates saved.`,{taskIndex:index,query:task.query,...outcome});
+    if(done)await event(campaign.id,"agent_completed","All background research tasks completed.",{tasks:tasks.length});
+    return {worked:true,campaignId:campaign.id,taskIndex:index,...outcome,completed:done};
+  }catch(error){
+    const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
+    if(skip){
+      const next=index+1,done=next>=tasks.length;
+      await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error=$4,updated_at=now() WHERE id=$1",[job.id,next,done?"completed":"queued",String(error.message||error).slice(0,500)]);
+      await event(campaign.id,"task_skipped",`Skipped a research query after three attempts in ${task.countryName}; the agent will continue.`,{query:task.query,error:String(error.message||error).slice(0,300)});
+      if(done)await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);
+    }else{
+      const delay=[30,120,300][attempts-1]||300;
+      await store.pool.query("UPDATE global_lead_jobs SET status='queued',task_attempts=$2,lease_until=NULL,next_attempt_at=now()+($3 * interval '1 second'),last_error=$4,updated_at=now() WHERE id=$1",[job.id,attempts,delay,String(error.message||error).slice(0,500)]);
+      await event(campaign.id,"task_retry",`Temporary research failure in ${task.countryName}; retry scheduled.`,{attempt:attempts,retryInSeconds:delay,error:String(error.message||error).slice(0,240)});
+    }
+    return {worked:true,campaignId:campaign.id,retry:!skip,error:String(error.message||error).slice(0,240)};
+  }
+}
 async function getCampaign(campaignId, userId) {
   const r = await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1 AND user_id=$2", [campaignId,userId]);
   return r.rows[0] || null;
@@ -249,60 +346,42 @@ router.post("/campaigns/:id/plan", async (req,res,next) => {
 router.post("/campaigns/:id/run", async (req,res,next) => {
   try {
     await ensureTables();
-    const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const plan=safeJson(c.plan,{}); if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
-    if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY in the backend environment. Your country plan is saved; no fake leads will be generated."});
-    await store.pool.query("UPDATE global_lead_campaigns SET status='running',error='',updated_at=now() WHERE id=$1",[c.id]);
-    await event(c.id,"agent_started","Autonomous research started. The agent will work country by country.",{});
-    const summary=[];
-    for(const country of plan.countries) {
-      const gl=countrySearchLocale(country.code);
-      const queries=[...(Array.isArray(country.searchQueries)?country.searchQueries:[]),
-        businessSearchQuery(c.sop,country.name),
-        `${norm(c.sop).slice(0,120)} small local businesses ${country.name} official company website`
-      ].filter((q,i,a)=>q&&a.indexOf(q)===i).slice(0,7);
-      let countryFound=0;
-      for(const query of queries) {
-        try {
-          const results=await serper(query,gl);
-          for(const item of results) {
-            const title=norm(item.title), link=String(item.link||"");
-            if(!title||!link)continue;
-            let u; try{u=new URL(link);}catch{continue;}
-            const host=u.hostname.replace(/^www\./,"");
-            if(privateHost(host)||!/^https?:$/.test(u.protocol))continue;
-            const isGov=/\.gov\.|\.gov$|\.gov\.[a-z]{2,}$|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$/i.test(host);
-            if(isGov) continue; // registry and department pages are sources, not business entities
-            const businessName=title.replace(/\s*[|–-].*$/,"").slice(0,180);
-            const emails=await extractEmails(link);
-            const sourceName=isGov?"Government portal / public register":"Public web search";
-            const leadId=id();
-            await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,source_url,source_name,evidence,email_status,score)
-              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-              ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
-              email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
-              evidence=global_leads.evidence || EXCLUDED.evidence`,
-              [leadId,c.id,country.code,businessName,u.origin,emails[0]||"",link,sourceName,
-                JSON.stringify({title,snippet:String(item.snippet||"").slice(0,900),query,discoveredAt:new Date().toISOString(),emailEvidence:emails.length?"same-domain website HTML":"no public email found"}),
-                emails.length?"public_on_website":"not_found",emails.length?70:35]);
-            countryFound++;
-          }
-        } catch(error) {
-          await event(c.id,"source_warning",`A search step failed for ${country.name}; the agent will continue with other sources.`,{error:error.message.slice(0,240)});
-        }
-      }
-      summary.push({country:country.code,found:countryFound});
-      await event(c.id,"country_completed",`Finished initial discovery pass for ${country.name}.`,{found:countryFound});
-    }
-    const totals=await store.pool.query("SELECT COUNT(*)::int AS leads,COUNT(*) FILTER(WHERE email<>'')::int AS with_email,COUNT(DISTINCT country_code)::int AS countries FROM global_leads WHERE campaign_id=$1",[c.id]);
-    const progress={summary,totals:totals.rows[0],lastRunAt:new Date().toISOString()};
-    await store.pool.query("UPDATE global_lead_campaigns SET status='completed',progress=$2,updated_at=now() WHERE id=$1",[c.id,JSON.stringify(progress)]);
-    await event(c.id,"agent_completed","Discovery pass completed. Review evidence and verify email addresses before outreach.",progress);
-    res.json({status:"completed",progress});
-  } catch(e) {
-    try { await store.pool.query("UPDATE global_lead_campaigns SET status='failed',error=$2,updated_at=now() WHERE id=$1",[req.params.id,String(e.message||e).slice(0,500)]); } catch {}
-    next(e);
-  }
+    const campaign=await getCampaign(req.params.id,req.user.id);if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
+    if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY. The plan is saved; no fake leads will be generated."});
+    const tasks=campaignTasks(campaign,plan);if(!tasks.length)return res.status(409).json({error:"No research tasks were generated for this campaign."});
+    const jobId=id();
+    await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at)
+      VALUES($1,$2,'queued',$3,0,0,0,now())
+      ON CONFLICT(campaign_id) DO UPDATE SET status='queued',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error=''
+      WHERE global_lead_jobs.status NOT IN ('queued','running')`,[jobId,campaign.id,JSON.stringify(tasks)]);
+    const job=await store.pool.query("SELECT id,status,task_index,tasks FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(!job.rows[0])return res.status(409).json({error:"This campaign already has an active background job."});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='queued',error='',progress=$2,updated_at=now() WHERE id=$1",[campaign.id,JSON.stringify({completedTasks:job.rows[0].task_index,totalTasks:tasks.length})]);
+    await event(campaign.id,"agent_queued","Research job saved to the persistent background queue. You can close this page; progress is stored in PostgreSQL.",{tasks:tasks.length,jobId:job.rows[0].id});
+    res.status(202).json({status:job.rows[0].status,job:{id:job.rows[0].id,status:job.rows[0].status,completedTasks:job.rows[0].task_index,totalTasks:tasks.length}});
+  }catch(e){next(e);}
+});
+router.post("/campaigns/:id/pause",async(req,res,next)=>{
+  try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running') RETURNING id",[c.id]);
+    if(!r.rowCount)return res.status(409).json({error:"No active job to pause."});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_paused","Background research paused. Its checkpoint is preserved.",{});res.json({status:"paused"});
+  }catch(e){next(e);}
+});
+router.post("/campaigns/:id/resume",async(req,res,next)=>{
+  try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status='queued',lease_until=NULL,next_attempt_at=now(),updated_at=now() WHERE campaign_id=$1 AND status='paused' RETURNING id,task_index,tasks",[c.id]);
+    if(!r.rowCount)return res.status(409).json({error:"No paused job to resume."});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='queued',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_resumed","Background research resumed from its saved checkpoint.",{});res.json({status:"queued",completedTasks:r.rows[0].task_index,totalTasks:safeJson(r.rows[0].tasks,[]).length});
+  }catch(e){next(e);}
+});
+router.post("/campaigns/:id/cancel",async(req,res,next)=>{
+  try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running','paused') RETURNING id",[c.id]);
+    if(!r.rowCount)return res.status(409).json({error:"No active job to cancel."});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
+  }catch(e){next(e);}
 });
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
@@ -317,4 +396,4 @@ router.get("/campaigns/:id", async (req,res,next) => {
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));
 
-module.exports = router;
+router.runWorkerOnce = runWorkerOnce;\nmodule.exports = router;
