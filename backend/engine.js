@@ -664,6 +664,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     let guard = 0;
     while (cur && guard++ < 80) {
       const c = cur.config || {};
+      const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+      let businessTimezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim();
+      try { new Intl.DateTimeFormat("en-US", { timeZone: businessTimezone }).format(new Date()); }
+      catch { businessTimezone = "Asia/Kolkata"; }
       if (trace) trace.push(cur.id);
 
       const need = missingVar(cur, session.vars);
@@ -2336,7 +2340,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         // while avoiding thousands of repeated static policy tokens on every turn.
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Today: ${new Date().toISOString().slice(0, 10)}.
+Today in business timezone (${businessTimezone}): ${new Intl.DateTimeFormat("en-CA", { timeZone: businessTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())}.
 
 AI EMPLOYEE RULES:
 - Act like a capable, warm business employee. Answer directly and naturally; ask a follow-up only when it genuinely helps.
@@ -2378,25 +2382,18 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
 
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type) && c.schedulerEnabled === true) {
-      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
-        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
-        .slice(-1)[0]?.value;
-      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
-      let timezone = "";
-      if (savedTimezone) {
-        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
-        catch { /* ask the customer to clarify an invalid timezone */ }
-      }
       const instant = new Date();
-      const localNow = timezone
-        ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant)
-        : "Customer timezone not known yet";
+      const localNow = new Intl.DateTimeFormat("en-GB", {
+        timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
+      }).format(instant);
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
         "\\n\\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\\n" +
         "Current real instant (UTC): " + instant.toISOString() + ".\\n" +
-        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\\n" +
-        "Customer local date and time: " + localNow + ".\\n" +
-        "Use this built-in clock for date arithmetic and timezone conversion. Never guess the customer timezone.\\n" +
+        "Business IANA timezone: " + businessTimezone + ".\\n" +
+        "Business local date and time: " + localNow + ".\\n" +
+        "Interpret every appointment date/time, availability check, booking, cancellation and reschedule in the BUSINESS timezone above. Never use the customer's device, profile, remembered or inferred timezone for business scheduling.\\n" +
+        "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\\n" +
+        "Use this built-in clock for date arithmetic and timezone conversion.\\n" +
         "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\\n" +
         "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
       };
