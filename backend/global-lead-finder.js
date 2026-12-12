@@ -263,7 +263,7 @@ async function runWorkerOnce() {
     SELECT id FROM global_lead_jobs
     WHERE (status='queued' OR (status='running' AND lease_until < now()))
       AND next_attempt_at <= now()
-    ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+    ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
   )
   UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '2 minutes',
     attempts=attempts+1,updated_at=now()
