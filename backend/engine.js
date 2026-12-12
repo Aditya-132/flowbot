@@ -298,7 +298,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
       const previousLimit = Number(body.max_tokens) || sarvamOutputLimit;
       // Empty replies may occur when reasoning consumes the initial budget.
       // Retry with a genuinely larger allowance, even when the first cap >1200.
-      const emptyRetryLimit = Math.min(Math.max(previousLimit + 250, 900), 1200);
+      const emptyRetryLimit = Math.max(previousLimit + 250, 900);
       const emptyRetryExtra = Math.max(0, emptyRetryLimit - previousLimit);
       let emptyRetryAllowed = true;
       if (typeof consumeQuota === "function" && emptyRetryExtra > 0) {
