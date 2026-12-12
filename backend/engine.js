@@ -2116,7 +2116,30 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const hist = ((session.aiHist ??= {})[`${nodeId}:${idx}`] ??= []);
-      const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
+      if (schedulerEnabled) {
+      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
+        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
+        .slice(-1)[0]?.value;
+      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
+      let timezone = "";
+      if (savedTimezone) {
+        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
+        catch { /* ask the customer to clarify an invalid timezone */ }
+      }
+      const instant = new Date();
+      const utcNow = instant.toISOString();
+      const localNow = timezone ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant) : "Customer timezone not known yet";
+      employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
+        "\n\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\n" +
+        "Current real instant (UTC): " + utcNow + ".\n" +
+        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\n" +
+        "Customer local date and time: " + localNow + ".\n" +
+        "Use this built-in calendar and clock for date arithmetic, weekdays, relative dates and time-zone conversion. Never guess the customer timezone; once they state their city/timezone, use that IANA timezone for subsequent scheduling.\n" +
+        "STRICT PDF GATE: Retrieved Business Knowledge PDF passages must explicitly identify the current request/task as one that should use the scheduler. Use calendar/clock scheduling only for that explicitly named request. If the PDF does not explicitly authorize the current request, do not use the scheduler for it, even if the owner enabled this feature. If no applicable PDF instruction is retrieved, handle the request normally without scheduler functionality. Do not infer permission from a generic mention of dates, appointments or calendars.\n" +
+        "This is FlowBot built-in date/time utility, not Google Calendar. It can calculate dates and times but must not claim to check external availability, create, reserve, cancel or reschedule an appointment in an external calendar. Treat a booking as a request until an actual booking system confirms it."
+      };
+    }
+    const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(s, hist, t, session.vars, hooks?.consumeAiQuota, "groq");
       if (r.ok) {
         hist.push({ role: "user", content: t }, { role: "assistant", content: r.text });
         const historyLimit = 12;
@@ -2323,8 +2346,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const employeeProvider = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+      const schedulerEnabled = c.schedulerEnabled === true;
+      const knowledgeQuery = schedulerEnabled
+        ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
+        : t;
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, t).catch(() => [])
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery).catch(() => [])
         : [];
       employeeConfig = {
         ...c,
