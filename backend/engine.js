@@ -650,6 +650,10 @@ async function handleMessage(flow, text, session, trace, dryRun, hooks) {
 
 async function processMessage(flow, text, session, trace, dryRun, hooks) {
   const out = [];
+  const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+  let businessTimezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim();
+  try { new Intl.DateTimeFormat("en-US", { timeZone: businessTimezone }).format(new Date()); }
+  catch { businessTimezone = "Asia/Kolkata"; }
   const byId = Object.fromEntries(flow.nodes.map((n) => [n.id, n]));
   const next = (id, port) => getNext(flow, byId, id, port);
 
@@ -664,10 +668,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     let guard = 0;
     while (cur && guard++ < 80) {
       const c = cur.config || {};
-      const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
-      let businessTimezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim();
-      try { new Intl.DateTimeFormat("en-US", { timeZone: businessTimezone }).format(new Date()); }
-      catch { businessTimezone = "Asia/Kolkata"; }
       if (trace) trace.push(cur.id);
 
       const need = missingVar(cur, session.vars);
