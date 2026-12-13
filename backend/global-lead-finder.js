@@ -158,13 +158,15 @@ async function ensureTables() {
         LEFT JOIN users u ON u.id=c.user_id
         CROSS JOIN LATERAL (
           SELECT CASE
+            WHEN l.evidence->>'entityType'='individual_buyer_intent' THEN 'buyer:' || COALESCE(NULLIF(l.source_url,''), lower(l.country_code || ':' || l.business_name))
             WHEN NULLIF(l.website,'') IS NOT NULL THEN 'website:' || lower(regexp_replace(l.website, '^https?://(www\\.)?', '', 'i'))
             WHEN NULLIF(l.phone,'') IS NOT NULL THEN 'phone:' || regexp_replace(l.phone, '\\D', '', 'g')
             WHEN NULLIF(l.email,'') IS NOT NULL THEN 'email:' || lower(l.email)
             ELSE 'name:' || lower(l.country_code || ':' || l.business_name)
           END AS lead_key
         ) keyed
-        WHERE l.evidence->>'entityType'='business' AND l.evidence->>'validationStatus'='passed'
+        WHERE (l.evidence->>'entityType'='business' AND l.evidence->>'validationStatus'='passed')
+           OR (l.evidence->>'entityType'='individual_buyer_intent' AND l.score>=25)
         ORDER BY c.user_id, keyed.lead_key, l.created_at ASC
         ON CONFLICT(user_id, lead_key) DO NOTHING;
         INSERT INTO global_lead_usage_migrations(migration_key) VALUES('seed_existing_leads_v1')
@@ -200,7 +202,8 @@ async function getLeadQuota(userId) {
   const used = Number(usedResult.rows[0]?.used || 0);
   return { plan: planId, used, limit, remaining: Math.max(0, limit-used), usageDate, resetsDaily: planId !== 'free' };
 }
-function leadIdentityKey({countryCode,businessName,website,email,phone}) {
+function leadIdentityKey({countryCode,businessName,website,email,phone,sourceUrl,evidence}) {
+  if(evidence?.entityType==="individual_buyer_intent")return "buyer:"+(sourceUrl||("name:"+String(countryCode||"")+":"+String(businessName||"")));
   if (website) {
     try { return 'website:' + new URL(website).hostname.toLowerCase().replace(/^www\./,''); } catch {}
   }
@@ -209,7 +212,7 @@ function leadIdentityKey({countryCode,businessName,website,email,phone}) {
   if(email)return 'email:'+String(email).trim().toLowerCase();
   return 'name:'+String(countryCode||'').toLowerCase()+':'+String(businessName||'').trim().toLowerCase().replace(/\s+/g,' ');
 }
-async function saveBusinessLead(campaign, lead) {
+async function saveLeadWithinQuota(campaign, lead) {
   const client=await store.pool.connect();
   try {
     await client.query('BEGIN');
@@ -574,19 +577,10 @@ async function processLeadTask(campaign, task) {
       sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
       emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
       score:buyerMode?intentScore:(email?70:phone?60:35)};
-    if(!buyerMode){
-      const saved=await saveBusinessLead(campaign,leadRecord);
-      if(saved.saved)found++;
-      if(saved.quotaReached){quotaReached=true;break;}
-    }else{
-      await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
-        VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
-        ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
-        evidence=global_leads.evidence || EXCLUDED.evidence`,
-        [id(),campaign.id,task.countryCode,businessName,website,email,googleLink||x.link,googleLink?"Google Search":"Public web search",
-          JSON.stringify(evidence),"not_collected",intentScore,""]);
-      found++;
-    }
+    leadRecord.sourceUrl=buyerMode?x.link:leadRecord.sourceUrl;
+    const saved=await saveLeadWithinQuota(campaign,leadRecord);
+    if(saved.saved)found++;
+    if(saved.quotaReached){quotaReached=true;break;}
   }
   return {found,results:candidates.length,quotaReached};
 }
@@ -622,7 +616,7 @@ async function runWorkerOnce() {
   const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
   const campaignConfig=safeJson(campaign.config,{});
   const targetCount=Math.max(1,Math.min(10000,Number(campaignConfig.targetCount)||100));
-  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
+  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
   const savedLeadCount=Number(leadCountResult.rows[0]?.count||0);
   if(savedLeadCount>=targetCount){
     await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
@@ -658,7 +652,7 @@ async function runWorkerOnce() {
       return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota:latestQuota,...outcome};
     }
     const next=index+1;
-    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
+    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
     const leadCount=Number(countResult.rows[0]?.count||0);
     const targetReached=leadCount>=targetCount,exhausted=next>=tasks.length,done=targetReached||exhausted;
     const finalStatus=targetReached?"completed":(exhausted?"partial":"running");
@@ -676,7 +670,7 @@ async function runWorkerOnce() {
       if(done){
         const config=safeJson(campaign.config,{});
         const target=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
-        const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
+        const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
         const leadCount=Number(countResult.rows[0]?.count||0),reached=leadCount>=target,status=reached?"completed":"partial";
         await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error=$4,updated_at=now() WHERE id=$1",[job.id,next,status,String(error.message||error).slice(0,500)]);
         await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",[campaign.id,status,JSON.stringify({completedTasks:next,totalTasks:tasks.length,leadCount,targetCount:target})]);
