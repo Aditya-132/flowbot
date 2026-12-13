@@ -231,7 +231,7 @@ function extractSearchContacts(items) {
   const joined=(items||[]).map(x=>[x.title,x.snippet].filter(Boolean).join(" — ")).join(" | ").slice(0,12000);
   const emails=[...new Set((joined.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))].slice(0,5);
   const phones=[...new Set((joined.match(/(?:\+?\d[\d().\s-]{6,}\d)/g)||[]).map(x=>x.trim().replace(/[.()\s-]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
-  const addresses=[...new Set((items||[]).map(x=>String(x.snippet||"")).filter(t=>/\b(address|located at|location|street|road|avenue|boulevard|postcode|postal code|zip code)\b/i.test(t)).map(t=>t.slice(0,500)))].slice(0,5);
+  const addresses=[...new Set((items||[]).map(x=>String(x.snippet||"")).filter(t=>/\b(address|located at|location|street|road|avenue|boulevard|postcode|postal code|zip code|alamat|jalan|jl\.?)\b|kecamatan|kelurahan|provinsi|kode pos/i.test(t)).map(t=>t.slice(0,500)))].slice(0,5);
   return {emails,phones,addresses};
 }
 async function enrichBusinessFromSearch(name,country,locale) {
@@ -549,6 +549,7 @@ router.post("/campaigns", async (req,res,next) => {
     await ensureTables();
     const sop=norm(req.body?.sop);
     const countries=normalizeCountries(req.body?.countries);
+    if (/\\bTarget Country\\b[\\s:*]*Indonesia|\\bIndonesia only\\b|Excluded Countries[^\\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
     if(sop.length<12) return res.status(400).json({error:"Describe the business or lead you want to find in the SOP (at least 12 characters)."});
     if(!countries.length) return res.status(400).json({error:"Enter at least one country using its name or ISO-2 code."});
     const config={targetCount:req.body?.targetCount,industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
