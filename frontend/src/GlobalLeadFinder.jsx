@@ -20,7 +20,7 @@ export default function GlobalLeadFinder(){
     const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
-  const plan=async()=>{setBusy("plan");setError("");try{await api.planGlobalLeadCampaign(active);await open(active);setNotice("The agent has selected an initial source strategy for each country.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const plan=async()=>{setBusy("plan");setError("");setNotice("");try{await api.planGlobalLeadCampaign(active);await Promise.all([open(active),refresh()]);setNotice("Country plan saved successfully. Now run discovery to create the background job.");}catch(e){setError(e.message);}finally{setBusy("");}};
   const run=async()=>{setBusy("run");setError("");setNotice("");try{const r=await api.runGlobalLeadCampaign(active);await open(active);await refresh();setNotice(`Research queued in the background (${r.job?.totalTasks||0} tasks). You can close this page; the worker will continue and save checkpoints.`);}catch(e){setError(e.message);}finally{setBusy("");}};
   const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research cancelled; saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
   return <div className="fbw-page" style={{maxWidth:1320}}>
