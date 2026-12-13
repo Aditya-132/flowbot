@@ -109,6 +109,20 @@ async function ensureTables() {
       UNIQUE(campaign_id, country_code, business_name, website)
     );
     CREATE INDEX IF NOT EXISTS global_leads_campaign_idx ON global_leads(campaign_id, country_code);
+    CREATE TABLE IF NOT EXISTS global_lead_usage (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lead_key TEXT NOT NULL,
+      campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
+      lead_id TEXT NOT NULL REFERENCES global_leads(id) ON DELETE CASCADE,
+      usage_date DATE NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY(user_id, lead_key)
+    );
+    CREATE INDEX IF NOT EXISTS global_lead_usage_day_idx ON global_lead_usage(user_id, usage_date);
+    CREATE TABLE IF NOT EXISTS global_lead_usage_migrations (
+      migration_key TEXT PRIMARY KEY,
+      completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS global_lead_jobs (
       id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
       status TEXT NOT NULL DEFAULT 'queued', tasks JSONB NOT NULL DEFAULT '[]',
@@ -131,9 +145,118 @@ async function ensureTables() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  await store.pool.query(`
+    DO $
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM global_lead_usage_migrations WHERE migration_key='seed_existing_leads_v1') THEN
+        INSERT INTO global_lead_usage(user_id, lead_key, campaign_id, lead_id, usage_date)
+        SELECT DISTINCT ON (c.user_id, keyed.lead_key)
+          c.user_id, keyed.lead_key, l.campaign_id, l.id,
+          ((l.created_at AT TIME ZONE 'UTC') + make_interval(mins => COALESCE(u.tz_offset_minutes,0)))::date
+        FROM global_leads l
+        JOIN global_lead_campaigns c ON c.id=l.campaign_id
+        LEFT JOIN users u ON u.id=c.user_id
+        CROSS JOIN LATERAL (
+          SELECT CASE
+            WHEN NULLIF(l.website,'') IS NOT NULL THEN 'website:' || lower(regexp_replace(l.website, '^https?://(www\\.)?', '', 'i'))
+            WHEN NULLIF(l.phone,'') IS NOT NULL THEN 'phone:' || regexp_replace(l.phone, '\\D', '', 'g')
+            WHEN NULLIF(l.email,'') IS NOT NULL THEN 'email:' || lower(l.email)
+            ELSE 'name:' || lower(l.country_code || ':' || l.business_name)
+          END AS lead_key
+        ) keyed
+        WHERE l.evidence->>'entityType'='business' AND l.evidence->>'validationStatus'='passed'
+        ORDER BY c.user_id, keyed.lead_key, l.created_at ASC
+        ON CONFLICT(user_id, lead_key) DO NOTHING;
+        INSERT INTO global_lead_usage_migrations(migration_key) VALUES('seed_existing_leads_v1')
+        ON CONFLICT DO NOTHING;
+      END IF;
+    END $;
+  `);
 }
 async function event(campaignId, type, message, detail = {}) {
   await store.pool.query("INSERT INTO global_agent_events(campaign_id,event_type,message,detail) VALUES($1,$2,$3,$4)", [campaignId,type,message,JSON.stringify(detail)]);
+}
+const LEAD_LIMITS = { free: 20, starter: 500, scale: 1500 };
+async function getLeadQuota(userId) {
+  const account = await store.pool.query(`
+    SELECT COALESCE((
+      SELECT p.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+      WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+      ORDER BY s.created_at DESC LIMIT 1
+    ), 'free') AS plan_id,
+    COALESCE(u.tz_offset_minutes,0)::int AS tz_offset_minutes
+    FROM users u WHERE u.id=$1
+  `, [String(userId)]);
+  const planId = ['starter','scale'].includes(account.rows[0]?.plan_id) ? account.rows[0].plan_id : 'free';
+  const offset = Number(account.rows[0]?.tz_offset_minutes || 0);
+  const usageDate = new Date(Date.now() + offset * 60000).toISOString().slice(0,10);
+  const usedResult = await store.pool.query(
+    planId === 'free'
+      ? "SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1"
+      : "SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1 AND usage_date=$2::date",
+    planId === 'free' ? [String(userId)] : [String(userId), usageDate]
+  );
+  const limit = LEAD_LIMITS[planId];
+  const used = Number(usedResult.rows[0]?.used || 0);
+  return { plan: planId, used, limit, remaining: Math.max(0, limit-used), usageDate, resetsDaily: planId !== 'free' };
+}
+function leadIdentityKey({countryCode,businessName,website,email,phone}) {
+  if (website) {
+    try { return 'website:' + new URL(website).hostname.toLowerCase().replace(/^www\\./,''); } catch {}
+  }
+  const digits=String(phone||'').replace(/\\D/g,'');
+  if(digits)return 'phone:'+digits;
+  if(email)return 'email:'+String(email).trim().toLowerCase();
+  return 'name:'+String(countryCode||'').toLowerCase()+':'+String(businessName||'').trim().toLowerCase().replace(/\\s+/g,' ');
+}
+async function saveBusinessLead(campaign, lead) {
+  const client=await store.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(campaign.user_id)]);
+    const account=await client.query(`
+      SELECT COALESCE((
+        SELECT p.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+        WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
+        ORDER BY s.created_at DESC LIMIT 1
+      ), 'free') AS plan_id,
+      COALESCE(u.tz_offset_minutes,0)::int AS tz_offset_minutes
+      FROM users u WHERE u.id=$1
+    `,[String(campaign.user_id)]);
+    const planId=['starter','scale'].includes(account.rows[0]?.plan_id)?account.rows[0].plan_id:'free';
+    const limit=LEAD_LIMITS[planId];
+    const usageDate=new Date(Date.now()+Number(account.rows[0]?.tz_offset_minutes||0)*60000).toISOString().slice(0,10);
+    const usage=await client.query(
+      planId==='free'
+        ? 'SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1'
+        : 'SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1 AND usage_date=$2::date',
+      planId==='free'?[String(campaign.user_id)]:[String(campaign.user_id),usageDate]
+    );
+    const used=Number(usage.rows[0]?.used||0);
+    if(used>=limit){await client.query('COMMIT');return {saved:false,quotaReached:true,used,limit};}
+    const inserted=await client.query(`
+      INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
+      VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
+      ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
+        email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
+        phone=CASE WHEN global_leads.phone='' THEN EXCLUDED.phone ELSE global_leads.phone END,
+        evidence=global_leads.evidence || EXCLUDED.evidence
+      RETURNING id
+    `,[id(),campaign.id,lead.countryCode,lead.businessName,lead.website,lead.email,lead.sourceUrl,lead.sourceName,
+      JSON.stringify(lead.evidence),lead.emailStatus,lead.score,lead.phone]);
+    const leadId=inserted.rows[0].id;
+    const ledger=await client.query(`
+      INSERT INTO global_lead_usage(user_id,lead_key,campaign_id,lead_id,usage_date)
+      VALUES($1,$2,$3,$4,$5::date) ON CONFLICT(user_id,lead_key) DO NOTHING RETURNING lead_id
+    `,[String(campaign.user_id),leadIdentityKey(lead),campaign.id,leadId,usageDate]);
+    const counted=ledger.rowCount===1;
+    const after=used+(counted?1:0);
+    await client.query('COMMIT');
+    return {saved:true,counted,quotaReached:after>=limit,used:after,limit};
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 function normalizeCountries(input) {
   const aliases = { india:"IN", "united states":"US", usa:"US", america:"US", "united kingdom":"GB", uk:"GB", britain:"GB", canada:"CA", australia:"AU", germany:"DE", france:"FR", singapore:"SG", "new zealand":"NZ", "south africa":"ZA", brazil:"BR", "united arab emirates":"AE", uae:"AE", japan:"JP" };
@@ -424,7 +547,7 @@ async function processLeadTask(campaign, task) {
   const enriched=await Promise.all(candidates.map(async x=>buyerMode
     ?({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:{emails:[],phones:[],socials:[]}})
     :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
-  let found=0;
+  let found=0,quotaReached=false;
   for(const x of enriched){
     if(!buyerMode&&!isBusinessPageEvidence(x.item,x.pageEvidence,task.businessType,task.location))continue;
     const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
@@ -443,17 +566,25 @@ async function processLeadTask(campaign, task) {
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
     const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
-    await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
-      VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
-      ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
-      email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
-      phone=CASE WHEN global_leads.phone='' THEN EXCLUDED.phone ELSE global_leads.phone END,
-      evidence=global_leads.evidence || EXCLUDED.evidence`,
-      [id(),campaign.id,task.countryCode,businessName,website,email,googleLink||x.link,googleLink?"Google Search":"Public web search",
-        JSON.stringify(evidence),buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),buyerMode?intentScore:(email?70:phone?60:35),buyerMode?"":phone]);
-    found++;
+    const leadRecord={countryCode:task.countryCode,businessName,website,email,phone:buyerMode?"":phone,
+      sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
+      emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
+      score:buyerMode?intentScore:(email?70:phone?60:35)};
+    if(!buyerMode){
+      const saved=await saveBusinessLead(campaign,leadRecord);
+      if(saved.quotaReached){quotaReached=true;break;}
+      if(saved.saved)found++;
+    }else{
+      await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
+        VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
+        ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
+        evidence=global_leads.evidence || EXCLUDED.evidence`,
+        [id(),campaign.id,task.countryCode,businessName,website,email,googleLink||x.link,googleLink?"Google Search":"Public web search",
+          JSON.stringify(evidence),"not_collected",intentScore,""]);
+      found++;
+    }
   }
-  return {found,results:candidates.length};
+  return {found,results:candidates.length,quotaReached};
 }
 async function runWorkerOnce() {
   await ensureTables();
@@ -494,11 +625,26 @@ async function runWorkerOnce() {
     await event(campaign.id,"target_not_reached","Research sources exhausted: saved "+savedLeadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount:savedLeadCount,targetCount,tasks:tasks.length});
     return {worked:true,jobId:job.id,completed:false,partial:true,campaignId:campaign.id,totalTasks:tasks.length,leadCount:savedLeadCount,targetCount};
   }
+  const quota=await getLeadQuota(campaign.user_id);
+  if(quota.remaining<=0){
+    await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[campaign.id]);
+    await event(campaign.id,"quota_exhausted","Research paused because the account's Global Lead Finder quota is exhausted.",quota);
+    return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota};
+  }
   const task=tasks[index];
   try{
     const outcome=await processLeadTask(campaign,task);
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
     if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
+    if(outcome.quotaReached){
+      await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1 AND status='running'",[job.id]);
+      await store.pool.query("UPDATE global_lead_campaigns SET status='paused',progress=$2,updated_at=now() WHERE id=$1",
+        [campaign.id,JSON.stringify({completedTasks:index+1,totalTasks:tasks.length,quotaExhausted:true})]);
+      const latestQuota=await getLeadQuota(campaign.user_id);
+      await event(campaign.id,"quota_exhausted","Research paused automatically after reaching the account's Global Lead Finder quota.",latestQuota);
+      return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota:latestQuota,...outcome};
+    }
     const next=index+1;
     const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
     const leadCount=Number(countResult.rows[0]?.count||0);
@@ -512,7 +658,7 @@ async function runWorkerOnce() {
     else if(exhausted)await event(campaign.id,"target_not_reached","Research tasks exhausted: saved "+leadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount,targetCount});
     return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:targetReached,partial:exhausted&&!targetReached,leadCount,targetCount,autoQueue};
     }catch(error){
-    const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
+    const attempts=Number(job.task_attempts||0)+1,skip=attempts>=2;
     if(skip){
       const next=index+1,done=next>=tasks.length;
       if(done){
@@ -526,9 +672,9 @@ async function runWorkerOnce() {
       }else{
         await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status='queued',lease_until=NULL,last_error=$3,updated_at=now() WHERE id=$1",[job.id,next,String(error.message||error).slice(0,500)]);
       }
-      await event(campaign.id,"task_skipped","Skipped a research query after three attempts in "+task.countryName+"; the agent will continue.",{query:task.query,error:String(error.message||error).slice(0,300)});
+      await event(campaign.id,"task_skipped","Skipped a research query after two total attempts in "+task.countryName+"; the agent will continue.",{query:task.query,error:String(error.message||error).slice(0,300)});
     }else{
-      const delay=[30,120,300][attempts-1]||300;
+      const delay=[30,120][attempts-1]||120;
       await store.pool.query("UPDATE global_lead_jobs SET status='queued',task_attempts=$2,lease_until=NULL,next_attempt_at=now()+($3 * interval '1 second'),last_error=$4,updated_at=now() WHERE id=$1",[job.id,attempts,delay,String(error.message||error).slice(0,500)]);
       await event(campaign.id,"task_retry",`Temporary research failure in ${task.countryName}; retry scheduled.`,{attempt:attempts,retryInSeconds:delay,error:String(error.message||error).slice(0,240)});
     }
@@ -542,11 +688,20 @@ async function getCampaign(campaignId, userId) {
 
 router.use(auth.requireAuth);
 router.get("/campaigns", async (req,res,next) => {
-  try { await ensureTables(); const r=await store.pool.query("SELECT id,name,sop,countries,status,progress,created_at,updated_at FROM global_lead_campaigns WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 50",[req.user.id]); res.json({campaigns:r.rows}); } catch(e){next(e);}
+  try {
+    await ensureTables();
+    const [r,quota]=await Promise.all([
+      store.pool.query("SELECT id,name,sop,countries,status,progress,created_at,updated_at FROM global_lead_campaigns WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 50",[req.user.id]),
+      getLeadQuota(req.user.id)
+    ]);
+    res.json({campaigns:r.rows,quota});
+  } catch(e){next(e);}
 });
 router.post("/campaigns", async (req,res,next) => {
   try {
     await ensureTables();
+    const quota=await getLeadQuota(req.user.id);
+    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const sop=norm(req.body?.sop);
     const countries=normalizeCountries(req.body?.countries);
     if (/\bTarget Country\b[\s:*]*Indonesia|\bIndonesia only\b|Excluded Countries[^\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
@@ -577,6 +732,8 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
   try {
     await ensureTables();
     const campaign=await getCampaign(req.params.id,req.user.id);if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const quota=await getLeadQuota(req.user.id);
+    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
     if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY. The plan is saved; no fake leads will be generated."});
     const tasks=campaignTasks(campaign,plan);if(!tasks.length)return res.status(409).json({error:"No research tasks were generated for this campaign."});
@@ -679,13 +836,14 @@ router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
     await ensureTables(); const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const [sources,leads,events,mapsExport]=await Promise.all([
+    const [sources,leads,events,mapsExport,quota]=await Promise.all([
       store.pool.query("SELECT * FROM global_lead_sources WHERE campaign_id=$1 ORDER BY country_code,name",[c.id]),
       store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 1000",[c.id]),
       store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id]),
-      store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id])
+      store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id]),
+      getLeadQuota(req.user.id)
     ]);
-    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null});
+    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
   } catch(e){next(e);}
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));
