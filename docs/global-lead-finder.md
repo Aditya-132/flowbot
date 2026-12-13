@@ -56,11 +56,11 @@ Global Lead Finder quota is enforced on the backend and shared across all campai
 
 | Plan | Allowance | Reset |
 | --- | ---: | --- |
-| Free | 20 unique validated business leads | Lifetime |
-| Starter | 500 unique validated business leads | Daily |
-| Scale | 1,500 unique validated business leads | Daily |
+| Free | 20 unique qualified leads | Lifetime |
+| Starter | 500 unique qualified leads | Daily |
+| Scale | 1,500 unique qualified leads | Daily |
 
-Only successfully saved, unique, validated business leads count. A PostgreSQL account lock and usage ledger prevent concurrent campaigns/workers from exceeding the allowance. Starter/Scale daily usage resets using the account's saved timezone offset. When the allowance is exhausted, running research is automatically paused; after the daily reset or a plan upgrade, the user can resume.
+Only successfully saved, unique, qualified leads count. This includes validated business records and buyer-intent records that meet the campaign's qualification score. A PostgreSQL account lock and usage ledger prevent concurrent campaigns/workers from exceeding the allowance. Starter/Scale daily usage resets using the account's saved timezone offset. When the allowance is exhausted, running research is automatically paused; after the daily reset or a plan upgrade, the user can resume.
 
 ## Data quality and safety
 
