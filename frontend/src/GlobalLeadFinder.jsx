@@ -14,7 +14,7 @@ export default function GlobalLeadFinder(){
   const [error,setError]=React.useState("");
   const [notice,setNotice]=React.useState("");
   const [mapsBusy,setMapsBusy]=React.useState(false);
-  const buyerMode=/\\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\\b/i.test(detail?.campaign?.sop||sop);
+  const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);};
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);}catch(e){setError(e.message);}finally{setBusy("");}};
