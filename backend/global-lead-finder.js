@@ -231,7 +231,7 @@ async function extractPublicContacts(url) {
     const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
       .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
     const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
-    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\\.php|sharing\\/share-offsite|intent\\/tweet|cws\\/share|favicon|\\/s\\/desktop\\/)/i.test(link)))].slice(0,8);
+    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\/)/i.test(link)))].slice(0,8);
     return {emails,phones,socials};
   } catch { return {emails:[],phones:[],socials:[]}; }
 }
