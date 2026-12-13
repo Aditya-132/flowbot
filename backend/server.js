@@ -291,6 +291,28 @@ app.use((req, res, next) => {
 });
 
 const globalLeadFinder = require("./global-lead-finder");
+
+// On persistent Node hosts (Render/local), drain the research queue continuously.
+// Vercel is serverless, so its authenticated cron endpoint remains the fallback.
+if (process.env.VERCEL !== "1" && process.env.GLOBAL_LEAD_WORKER_DISABLED !== "1") {
+  let globalLeadWorkerBusy = false;
+  const scheduleGlobalLeadWorker = (delay) => setTimeout(async () => {
+    if (globalLeadWorkerBusy) return scheduleGlobalLeadWorker(1500);
+    globalLeadWorkerBusy = true;
+    let nextDelay = 10000;
+    try {
+      const result = await globalLeadFinder.runWorkerOnce();
+      nextDelay = result.worked ? 1200 : 10000;
+    } catch (error) {
+      console.error("[global-leads-worker] tick failed:", error.message);
+      nextDelay = 5000;
+    } finally {
+      globalLeadWorkerBusy = false;
+      scheduleGlobalLeadWorker(nextDelay);
+    }
+  }, delay);
+  scheduleGlobalLeadWorker(2500);
+}
 async function globalLeadsCronHandler(req,res) {
   const secret=String(process.env.CRON_SECRET||"");
   const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
