@@ -201,6 +201,13 @@ async function buildAgentPlan(countries,sop,config){
 function privateHost(host) {
   return /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(host);
 }
+function isGoogleMapsUrl(url) {
+  try {
+    const u=new URL(url),host=u.hostname.toLowerCase().replace(/^www\\./,"");
+    return host==="maps.app.goo.gl" || (host==="goo.gl" && /^\\/maps(?:\\/|$)/i.test(u.pathname)) ||
+      ((/^maps\\.google\\.[a-z.]+$/i.test(host) || /^google\\.[a-z.]+$/i.test(host)) && /\\/maps(?:\\/|$)/i.test(u.pathname));
+  } catch { return false; }
+}
 async function serper(query, gl) {
   const key = process.env.SERPER_API_KEY;
   if (!key) throw new Error("SERPER_API_KEY is not configured. Add it to the backend environment to enable live web discovery.");
