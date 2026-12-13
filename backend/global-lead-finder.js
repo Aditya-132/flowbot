@@ -549,6 +549,10 @@ async function processLeadTask(campaign, task) {
     :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
   let found=0,quotaReached=false;
   for(const x of enriched){
+    const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(["paused","cancelled"].includes(jobControl.rows[0]?.status)){
+      return {found,results:candidates.length,paused:jobControl.rows[0].status==="paused",cancelled:jobControl.rows[0].status==="cancelled"};
+    }
     if(!buyerMode&&!isBusinessPageEvidence(x.item,x.pageEvidence,task.businessType,task.location))continue;
     const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
     const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
@@ -734,6 +738,8 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     const campaign=await getCampaign(req.params.id,req.user.id);if(!campaign)return res.status(404).json({error:"Campaign not found."});
     const quota=await getLeadQuota(req.user.id);
     if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    const existingJob=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(existingJob.rows[0]?.status==="paused")return res.status(409).json({error:"This job is paused. Use Resume to continue from its checkpoint."});
     const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
     if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY. The plan is saved; no fake leads will be generated."});
     const tasks=campaignTasks(campaign,plan);if(!tasks.length)return res.status(409).json({error:"No research tasks were generated for this campaign."});
