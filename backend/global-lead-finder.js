@@ -633,10 +633,14 @@ async function runWorkerOnce() {
   }
   const quota=await getLeadQuota(campaign.user_id);
   if(quota.remaining<=0){
-    await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
-    await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[campaign.id]);
-    await event(campaign.id,"quota_exhausted","Research paused because the account's Global Lead Finder quota is exhausted.",quota);
-    return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota};
+    const control=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1 AND status='running' RETURNING id",[job.id]);
+    if(control.rowCount){
+      await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[campaign.id]);
+      await event(campaign.id,"quota_exhausted","Research paused because the account's Global Lead Finder quota is exhausted.",quota);
+      return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota};
+    }
+    const latest=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
+    return {worked:true,jobId:job.id,campaignId:campaign.id,paused:latest.rows[0]?.status==="paused",cancelled:latest.rows[0]?.status==="cancelled",quota};
   }
   const task=tasks[index];
   try{
@@ -644,21 +648,44 @@ async function runWorkerOnce() {
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
     if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
     if(outcome.quotaReached){
-      await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1 AND status='running'",[job.id]);
-      await store.pool.query("UPDATE global_lead_campaigns SET status='paused',progress=$2,updated_at=now() WHERE id=$1",
-        [campaign.id,JSON.stringify({completedTasks:index+1,totalTasks:tasks.length,quotaExhausted:true})]);
+      const controlClient=await store.pool.connect();
+      let paused=false;
+      try{
+        await controlClient.query("BEGIN");
+        const state=await controlClient.query("SELECT status FROM global_lead_jobs WHERE id=$1 FOR UPDATE",[job.id]);
+        if(state.rows[0]?.status==="running"){
+          await controlClient.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
+          await controlClient.query("UPDATE global_lead_campaigns SET status='paused',progress=$2,updated_at=now() WHERE id=$1",
+            [campaign.id,JSON.stringify({completedTasks:index+1,totalTasks:tasks.length,quotaExhausted:true})]);
+          paused=true;
+        }
+        await controlClient.query("COMMIT");
+      }catch(error){await controlClient.query("ROLLBACK");throw error;}
+      finally{controlClient.release();}
       const latestQuota=await getLeadQuota(campaign.user_id);
-      await event(campaign.id,"quota_exhausted","Research paused automatically after reaching the account's Global Lead Finder quota.",latestQuota);
-      return {worked:true,jobId:job.id,campaignId:campaign.id,paused:true,quota:latestQuota,...outcome};
+      if(paused)await event(campaign.id,"quota_exhausted","Research paused automatically after reaching the account's Global Lead Finder quota.",latestQuota);
+      const state=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
+      return {worked:true,jobId:job.id,campaignId:campaign.id,paused:state.rows[0]?.status==="paused",cancelled:state.rows[0]?.status==="cancelled",quota:latestQuota,...outcome};
     }
     const next=index+1;
     const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
     const leadCount=Number(countResult.rows[0]?.count||0);
     const targetReached=leadCount>=targetCount,exhausted=next>=tasks.length,done=targetReached||exhausted;
     const finalStatus=targetReached?"completed":(exhausted?"partial":"running");
-    await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?finalStatus:"queued"]);
-    await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
-      [campaign.id,finalStatus,JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString(),leadCount,targetCount})]);
+    const checkpointClient=await store.pool.connect();
+    try{
+      await checkpointClient.query("BEGIN");
+      const state=await checkpointClient.query("SELECT status FROM global_lead_jobs WHERE id=$1 FOR UPDATE",[job.id]);
+      if(state.rows[0]?.status!=="running"){
+        await checkpointClient.query("ROLLBACK");
+        return {worked:true,jobId:job.id,campaignId:campaign.id,paused:state.rows[0]?.status==="paused",cancelled:state.rows[0]?.status==="cancelled"};
+      }
+      await checkpointClient.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?finalStatus:"queued"]);
+      await checkpointClient.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
+        [campaign.id,finalStatus,JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString(),leadCount,targetCount})]);
+      await checkpointClient.query("COMMIT");
+    }catch(error){await checkpointClient.query("ROLLBACK");throw error;}
+    finally{checkpointClient.release();}
     await event(campaign.id,"task_completed","Researched "+task.countryName+": "+outcome.found+" business candidates saved.",{taskIndex:index,query:task.query,...outcome,leadCount,targetCount});
     if(targetReached)await event(campaign.id,"agent_completed","Requested unique business lead target reached.",{leadCount,targetCount});
     else if(exhausted)await event(campaign.id,"target_not_reached","Research tasks exhausted: saved "+leadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount,targetCount});
