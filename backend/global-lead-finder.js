@@ -162,7 +162,7 @@ async function thinkIndependently(sop, countries, basePlan) {
   // Use FlowBot's shared Sarvam credential; provider/model are platform-managed.
   const key=String(process.env.SARVAM_API_KEY||"").trim();
   if(!key) return {mode:"rules-based-autonomy",reasoning:"SARVAM_API_KEY is not configured; deterministic country/SOP planning is active.",businessTypes:[],keywords:[],exclusions:[],countryQueries:{}};
-  const input={sop,countries:countries.map(code=>({code,name:COUNTRY_NAMES[code]||code,knownOfficialSourceCandidates:(basePlan.countries.find(x=>x.code===code)?.selectedSources||[]).map(x=>({name:x.name,url:x.url,type:x.type}))})),output:{reasoningSummary:"short",businessTypes:["..."],keywords:["..."],exclusions:["..."],prioritySourceTypes:["company_registry","msme_registry","procurement","license_registry","industry_registry","trade_registry"],countryQueries:{"ISO2":["country-specific search query"]},qualificationRules:["..."]},constraints:["Never invent source URLs or claim access.","Prioritize SMEs/local businesses when the SOP asks for them.","Prefer official registries, procurement, licensing and open data before web directories.","Focus on public business contact details, not personal data.","Respect local law, source terms, access controls and rate limits."]};
+  const input={sop,countries:countries.map(code=>({code,name:COUNTRY_NAMES[code]||code,knownOfficialSourceCandidates:(basePlan.countries.find(x=>x.code===code)?.selectedSources||[]).map(x=>({name:x.name,url:x.url,type:x.type}))})),output:{reasoningSummary:"short explanation of customer hypotheses",leadEntityType:"business|professional|individual|organization|mixed",targetAudiences:[{segment:"specific potential customer segment",whyNow:"why this segment may need the user service now",signals:["observable public signals"],sourceTypes:["official_registry","public_directory","professional_profile","community_post","business_website","job_or_education_announcement","marketplace"],searchQueriesByCountry:{"ISO2":["specific query"]},qualificationRules:["evidence needed"]}],sourceStrategies:[{sourceType:"...",sourceName:"...",sourceUrl:"known URL or empty",accessMethod:"official_api|open_dataset|public_page|search_reference|manual_review",permissionRequirement:"public_permitted|permission_required|manual_review",rationale:"why this source fits"}],businessTypes:["..."],keywords:["..."],exclusions:["..."],countryQueries:{"ISO2":["country-specific query"]},qualificationRules:["..."]},constraints:["Think from first principles about who would buy the user's product or service; do not assume the target is always a business.","Generate multiple non-obvious but evidence-based customer segments and explain why each may need the offer now.","Examples are inspiration, not fixed mappings: tuition may fit recent graduates or exam aspirants; CA services may fit newly registered startups or newly employed professionals for relevant services; a new clothing brand may fit newly opened boutiques and retailers.","Choose sources based on each audience and country, not a fixed registry list or Google-only strategy.","Never invent source URLs, people, contact details, or claim access that did not occur.","Only use permitted public information and authorized access; mark sources requiring permission and do not access them until approved.","Do not infer sensitive traits, private life events, or private financial details. Do not identify children or mine private school/admission records.","Collect personal contact details only when voluntarily published for contact or submitted with consent; never reverse-search identities or guess phone numbers/emails.","Respect local law, source terms, access controls, deletion requests and rate limits."]};
   const response=await fetch("https://api.sarvam.ai/v2/chat/completions",{method:"POST",headers:{"api-subscription-key":key,"Content-Type":"application/json"},body:JSON.stringify({model:"glm5.3-flash",temperature:0.2,max_tokens:1800,messages:[{role:"system",content:"You are FlowBot's autonomous global research planner. Analyze the SOP and independently design country-specific source and search strategies. Return strict JSON only."},{role:"user",content:JSON.stringify(input)}]}),signal:AbortSignal.timeout(45000)});
   if(!response.ok)throw new Error("Agent reasoning provider returned HTTP "+response.status);
   const data=await response.json(),raw=String(data.choices?.[0]?.message?.content||""),match=raw.match(/\{[\s\S]*\}/);
@@ -178,9 +178,12 @@ function looksOfficialPortal(item){
 async function buildAgentPlan(countries,sop,config){
   const plan=buildPlan(countries,sop,config);let brain;
   try{brain=await thinkIndependently(sop,countries,plan);}catch(error){brain={mode:"rules-based-fallback",reasoning:"LLM planning unavailable; deterministic planning retained.",warning:error.message};}
-  plan.agentBrain=brain;plan.reasoningSummary=brain.reasoningSummary||brain.reasoning||"Matched SOP requirements against available country source categories.";
+  plan.agentBrain=brain;plan.reasoningSummary=brain.reasoningSummary||brain.reasoning||"Generated customer hypotheses and matched them to country-specific discovery sources.";
+  plan.leadEntityType=brain.leadEntityType||"mixed";
+  plan.targetAudiences=Array.isArray(brain.targetAudiences)?brain.targetAudiences.slice(0,12):[];
+  plan.sourceStrategies=Array.isArray(brain.sourceStrategies)?brain.sourceStrategies.slice(0,30):[];
   plan.businessTypes=Array.isArray(brain.businessTypes)?brain.businessTypes:[];plan.qualificationRules=Array.isArray(brain.qualificationRules)?brain.qualificationRules:[];
-  plan.countries=plan.countries.map(country=>({...country,searchQueries:Array.isArray(brain.countryQueries?.[country.code])?brain.countryQueries[country.code].slice(0,5):[],keywords:Array.isArray(brain.keywords)?brain.keywords.slice(0,15):[]}));
+  plan.countries=plan.countries.map(country=>{const audienceQueries=plan.targetAudiences.flatMap(a=>Array.isArray(a.searchQueriesByCountry?.[country.code])?a.searchQueriesByCountry[country.code]:[]);const queries=[...(Array.isArray(brain.countryQueries?.[country.code])?brain.countryQueries[country.code]:[]),...audienceQueries];return {...country,searchQueries:[...new Set(queries.map(norm).filter(Boolean))].slice(0,18),keywords:Array.isArray(brain.keywords)?brain.keywords.slice(0,15):[]};});
   if(process.env.SERPER_API_KEY)for(const country of plan.countries){try{
     const found=(await serper(`official government company register MSME small business supplier procurement portal ${country.name}`,countrySearchLocale(country.code))).filter(looksOfficialPortal).slice(0,5);
     for(const item of found){const u=new URL(item.link),candidate={name:norm(item.title)||u.hostname,url:u.origin,type:"discovered_government_portal",reason:"Discovered through a country-specific official-source search; ownership and terms still require validation."};if(!country.selectedSources.some(s=>s.url===candidate.url))country.selectedSources.push(candidate);}
@@ -220,13 +223,14 @@ function businessSearchQuery(sop, country) {
 function campaignTasks(campaign, plan) {
   const tasks=[];
   for(const country of plan.countries||[]){
-    const queries=[...(Array.isArray(country.searchQueries)?country.searchQueries:[]),
-      businessSearchQuery(campaign.sop,country.name),
-      `${norm(campaign.sop).slice(0,120)} small local businesses ${country.name} official company website`
-    ].filter((q,i,a)=>q&&a.indexOf(q)===i).slice(0,7);
-    for(const query of queries) tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code)});
+    const audienceTasks=(plan.targetAudiences||[]).flatMap(a=>(Array.isArray(a.searchQueriesByCountry?.[country.code])?a.searchQueriesByCountry[country.code]:[]).map(query=>({query,audience:a.segment,audienceReason:a.whyNow,qualificationRules:a.qualificationRules||[],sourceTypes:a.sourceTypes||[]})));
+    const plannedQueries=(Array.isArray(country.searchQueries)?country.searchQueries:[]).map(query=>({query,audience:"SOP-wide discovery",audienceReason:"Agent-generated country research query",qualificationRules:plan.qualificationRules||[],sourceTypes:[]}));
+    const tasksForCountry=[...audienceTasks,...plannedQueries];
+    if(!tasksForCountry.length)tasksForCountry.push({query:businessSearchQuery(campaign.sop,country.name),audience:"Fallback discovery",audienceReason:"No audience-specific query was returned by the planner.",qualificationRules:plan.qualificationRules||[],sourceTypes:[]});
+    const seen=new Set();
+    for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes});}
   }
-  return tasks;
+  return tasks.slice(0,120);
 }
 async function autoQueueOneDraft() {
   if (!process.env.SERPER_API_KEY) return {queued:false,reason:"missing_serper_api_key"};
@@ -241,10 +245,8 @@ async function autoQueueOneDraft() {
   if(!campaign)return {queued:false,reason:"no_draft_campaign"};
   try {
     const countries=safeJson(campaign.countries,[]);
-    const plan=buildPlan(countries,campaign.sop,safeJson(campaign.config,{}));
-    plan.agentBrain={mode:"rules-based-autonomy",reasoning:"Automatically recovered an existing draft campaign and built its country plan. The background worker is continuing with public business discovery."};
-    plan.reasoningSummary=plan.agentBrain.reasoning;plan.businessTypes=[];plan.qualificationRules=[];
-    plan.countries=plan.countries.map(country=>({...country,searchQueries:[],keywords:[]}));
+    const plan=await buildAgentPlan(countries,campaign.sop,safeJson(campaign.config,{}));
+    plan.agentBrain={...(plan.agentBrain||{}),autoQueued:true,reasoning:plan.reasoningSummary||"Automatically recovered a draft and generated its autonomous customer/source strategy."};
     const tasks=campaignTasks(campaign,plan);
     if(!tasks.length)throw new Error("No research tasks could be generated for this draft campaign.");
     await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[campaign.id,JSON.stringify(plan)]);
