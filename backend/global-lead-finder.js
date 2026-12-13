@@ -244,7 +244,7 @@ const DEFAULT_SMALL_BUSINESS_TYPES = [
 function businessDiscoveryQueries(sop, country, plan) {
   const text = String(sop || "").toLowerCase();
   const explicit = DEFAULT_SMALL_BUSINESS_TYPES.filter(type =>
-    type.split(/\\s+/).some(word => word.length > 3 && text.includes(word.replace(/s$/, "")))
+    type.split(/\s+/).some(word => word.length > 3 && text.includes(word.replace(/s$/, "")))
   );
   const planned = (Array.isArray(plan.businessTypes) ? plan.businessTypes : [])
     .map(x => norm(x).toLowerCase()).filter(x => x && x.length < 50);
@@ -262,12 +262,12 @@ function isNonBusinessResource(item, url) {
   const title = String(item.title || "").toLowerCase();
   const snippet = String(item.snippet || "").toLowerCase();
   const path = String(url.pathname || "").toLowerCase();
-  const host = String(url.hostname || "").toLowerCase().replace(/^www\\./, "");
+  const host = String(url.hostname || "").toLowerCase().replace(/^www\./, "");
   if (/how to|what is|guide|tips|template|sop|research|study|report|whitepaper|webinar|course|podcast|press release|small business.*(adopt|ai|trend|strategy)|\b(blog|news|article)\b/.test(title)) return true;
-  if (/\\/(blog|news|research|resources?|guides?|articles?|press|insights)\\//.test(path)) return true;
-  if (/youtube\\.com$|youtu\\.be$|facebook\\.com$|linkedin\\.com$|instagram\\.com$|tiktok\\.com$|x\\.com$|twitter\\.com$/.test(host)) return true;
-  if (/sharer\\.php|sharing\\/share-offsite|intent\\/tweet|cws\\/share|favicon|\\/s\\/desktop\\//i.test(url.href)) return true;
-  if (/research|university|\\.edu$|\\.ac\\./.test(host) && !/restaurant|cafe|salon|shop|clinic|hotel|gym/.test(title + " " + snippet)) return true;
+  if (/\/(blog|news|research|resources?|guides?|articles?|press|insights)\//.test(path)) return true;
+  if (/youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return true;
+  if (/sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\//i.test(url.href)) return true;
+  if (/research|university|\.edu$|\.ac\./.test(host) && !/restaurant|cafe|salon|shop|clinic|hotel|gym/.test(title + " " + snippet)) return true;
   return false;
 }
 function isBusinessPageEvidence(item, pageEvidence, businessType) {
@@ -277,7 +277,7 @@ function isBusinessPageEvidence(item, pageEvidence, businessType) {
   if (/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper/.test(title)) return false;
   const operational = /opening hours|business hours|contact us|call us|visit us|our location|find us|book (now|an appointment|a table)|make a reservation|menu|order online|our services|our products|shop now|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b/;
   const category = String(businessType || "").toLowerCase().replace(/s$/, "");
-  const categoryWords = category.split(/\\s+/).filter(x => x.length > 3);
+  const categoryWords = category.split(/\s+/).filter(x => x.length > 3);
   const categoryMatch = categoryWords.length ? categoryWords.some(word => text.includes(word)) :
     /restaurant|cafe|bakery|salon|barber|gym|clinic|dentist|hotel|shop|store|agency|plumb|electric|clean|repair|account|studio|boutique|business/.test(text);
   return categoryMatch && operational.test(text);
