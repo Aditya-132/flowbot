@@ -6,6 +6,7 @@ const router = express.Router();
 const auth = require("./auth");
 const store = require("./store");
 const { buildGoogleMapsWorkbook } = require("./google-maps-export");
+const { buildBuyerIntentWorkbook } = require("./buyer-intent-export");
 
 const COUNTRY_SOURCES = {
   IN: [
@@ -540,6 +541,24 @@ router.get("/campaigns/:id/maps-export", async (req,res,next) => {
     res.setHeader("X-Export-Row-Count",String(item.row_count));
     res.send(item.workbook);
   } catch(e){next(e);}
+});
+router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const result=await store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='individual_buyer_intent' ORDER BY score DESC,created_at DESC LIMIT 5000",[campaign.id]);
+    const rows=result.rows.map(row=>{
+      const evidence=safeJson(row.evidence,{});
+      return {name:row.business_name,score:row.score,country:row.country_code,title:evidence.title||"",sourceUrl:row.source_url,
+        snippet:evidence.snippet||"",pageEvidence:evidence.pageEvidence||"",query:evidence.query||"",audience:evidence.audience||"",discoveredAt:evidence.discoveredAt||row.created_at};
+    });
+    const workbook=buildBuyerIntentWorkbook(rows);
+    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition",'attachment; filename="flowbot-buyer-intent.xlsx"');
+    res.setHeader("X-Export-Row-Count",String(workbook.rowCount));
+    res.send(workbook.buffer);
+  } catch(error) { next(error); }
 });
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
