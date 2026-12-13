@@ -288,7 +288,7 @@ async function processLeadTask(campaign, task) {
     const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
     let u;try{u=new URL(link);}catch{continue;}
     const host=u.hostname.toLowerCase().replace(/^www\./,"");
-    if(privateHost(host)||!/^https?:$/.test(u.protocol))continue;
+    if(privateHost(host)||!/^https?:$/.test(u.protocol)||isGoogleMapsUrl(link))continue;
     const isGov=/\.gov\.|\.gov$|\.gov\.[a-z]{2,}$|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$/i.test(host);
     if(isGov)continue;
     candidates.push({item,title,link,origin:u.origin});
