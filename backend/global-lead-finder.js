@@ -249,7 +249,7 @@ function businessDiscoveryQueries(sop, country, plan) {
   const planned = (Array.isArray(plan.businessTypes) ? plan.businessTypes : [])
     .map(x => norm(x).toLowerCase()).filter(x => x && x.length < 50);
   const broad = /small businesses|small business|local businesses|all industries|worldwide|globally/i.test(text);
-  const types = [...new Set([...(explicit.length ? explicit : []), ...planned, ...(broad || (!explicit.length && !planned.length) ? DEFAULT_SMALL_BUSINESS_TYPES : [])])].slice(0, 18);
+  const types = [...new Set([...(broad ? DEFAULT_SMALL_BUSINESS_TYPES : explicit), ...planned, ...(!broad && !explicit.length && !planned.length ? DEFAULT_SMALL_BUSINESS_TYPES : [])])].slice(0, 18);
   return types.map(type => ({
     query: `"${type}" "${country.name}" (contact OR website OR address OR booking OR menu) -blog -news -guide -research -report -template -course -jobs -careers`,
     businessType: type,
