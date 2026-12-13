@@ -282,7 +282,7 @@ function businessDiscoveryQueries(sop, country, plan) {
     return [...cityTasks,...provinceTasks];
   }
   const text=String(sop||"").toLowerCase();
-  const explicit=DEFAULT_SMALL_BUSINESS_TYPES.filter(type=>type.split(/\\s+/).some(word=>word.length>3&&text.includes(word.replace(/s$/,""))));
+  const explicit=DEFAULT_SMALL_BUSINESS_TYPES.filter(type=>type.split(/\s+/).some(word=>word.length>3&&text.includes(word.replace(/s$/,""))));
   const planned=(Array.isArray(plan.businessTypes)?plan.businessTypes:[]).map(x=>norm(x).toLowerCase()).filter(x=>x&&x.length<50);
   const broad=/small businesses|small business|local businesses|all industries|worldwide|globally/i.test(text);
   const types=[...new Set([...(broad?DEFAULT_SMALL_BUSINESS_TYPES:explicit),...planned,...(!broad&&!explicit.length&&!planned.length?DEFAULT_SMALL_BUSINESS_TYPES:[])])].slice(0,18);
