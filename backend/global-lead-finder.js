@@ -576,8 +576,8 @@ async function processLeadTask(campaign, task) {
       score:buyerMode?intentScore:(email?70:phone?60:35)};
     if(!buyerMode){
       const saved=await saveBusinessLead(campaign,leadRecord);
-      if(saved.quotaReached){quotaReached=true;break;}
       if(saved.saved)found++;
+      if(saved.quotaReached){quotaReached=true;break;}
     }else{
       await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
         VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
@@ -722,6 +722,8 @@ router.post("/campaigns/:id/plan", async (req,res,next) => {
   try {
     await ensureTables();
     const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
+    const quota=await getLeadQuota(req.user.id);
+    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const countries=safeJson(c.countries,[]), config=safeJson(c.config,{});
     const plan=await buildAgentPlan(countries,c.sop,config);
     await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[c.id,JSON.stringify(plan)]);
