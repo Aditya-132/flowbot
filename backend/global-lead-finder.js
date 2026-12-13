@@ -242,14 +242,15 @@ function isBuyerIntentCampaign(sop) {
   return /\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(String(sop||""));
 }
 function buyerIntentQueries(sop, country) {
-  const brief=norm(sop).slice(0,180), place=country.name||"India";
+  const location=(String(sop||"").match(/\\b(?:in|near|around)\\s+([a-z][a-z\\s,-]{2,60})/i)||[])[1]?.trim().replace(/[.,]+$/,"")||"";
+  const place=location||country.name||"India";
   return [
-    {query:`"${brief}" ("looking to buy" OR "want to buy" OR "need a flat")`,audience:"Explicit property buyer",audienceReason:"Search for first-person, explicit buying requirements.",sourceTypes:["public_classified","community_post"]},
-    {query:`site:reddit.com "${brief}" (buy OR buying OR looking) ${place}`,audience:"Community buyer discussion",audienceReason:"Public community discussions may contain volunteered purchase requirements.",sourceTypes:["community_post"]},
-    {query:`"${brief}" "buyer requirement" OR "property wanted" ${place}`,audience:"Property wanted advertisements",audienceReason:"Find public wanted ads rather than seller inventory.",sourceTypes:["public_classified"]},
-    {query:`"${brief}" "looking for a 2BHK" OR "looking for a 3BHK" ${place}`,audience:"Specific BHK requirement",audienceReason:"Find posts with concrete home requirements.",sourceTypes:["community_post","public_classified"]},
-    {query:`site:quikr.com "${brief}" (wanted OR buyer OR requirement)`,audience:"Classified buyer requirement",audienceReason:"Search publicly indexed wanted advertisements.",sourceTypes:["public_classified"]},
-    {query:`"${brief}" "flat for purchase" "budget" ${place}`,audience:"Budget-qualified buyer",audienceReason:"Find explicit budget and purchase-intent signals.",sourceTypes:["community_post","public_classified"]}
+    {query:`("looking to buy" OR "want to buy" OR "need a flat") (flat OR apartment OR 2BHK OR 3BHK) "${place}"`,audience:"Explicit property buyer",audienceReason:"Search for first-person, explicit buying requirements in the requested locality.",sourceTypes:["public_classified","community_post"]},
+    {query:`site:reddit.com/r/hyderabad "${place}" (flat OR apartment OR 2BHK) (buy OR buying OR looking)`,audience:"Community buyer discussion",audienceReason:"Public community discussions may contain volunteered purchase requirements.",sourceTypes:["community_post"]},
+    {query:`"${place}" "buyer requirement" OR "property wanted" flat`,audience:"Property wanted advertisements",audienceReason:"Find public wanted ads rather than seller inventory.",sourceTypes:["public_classified"]},
+    {query:`"${place}" "looking for a 2BHK" OR "looking for a 3BHK" buy`,audience:"Specific BHK requirement",audienceReason:"Find posts with concrete home requirements.",sourceTypes:["community_post","public_classified"]},
+    {query:`site:quikr.com "${place}" (wanted OR buyer OR requirement) flat`,audience:"Classified buyer requirement",audienceReason:"Search publicly indexed wanted advertisements.",sourceTypes:["public_classified"]},
+    {query:`"${place}" "flat for purchase" budget OR "want to purchase"`,audience:"Budget-qualified buyer",audienceReason:"Find explicit budget and purchase-intent signals.",sourceTypes:["community_post","public_classified"]}
   ];
 }
 async function readPublicPageEvidence(url) {
