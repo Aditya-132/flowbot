@@ -442,7 +442,7 @@ async function processLeadTask(campaign, task) {
     const addressEvidence=searchEnrichment.contacts.addresses;
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
-    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
     await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
       VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
       ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
@@ -479,7 +479,7 @@ async function runWorkerOnce() {
   const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
   const campaignConfig=safeJson(campaign.config,{});
   const targetCount=Math.max(1,Math.min(10000,Number(campaignConfig.targetCount)||100));
-  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
+  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
   const savedLeadCount=Number(leadCountResult.rows[0]?.count||0);
   if(savedLeadCount>=targetCount){
     await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
@@ -500,7 +500,7 @@ async function runWorkerOnce() {
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
     if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
     const next=index+1;
-    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
+    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
     const leadCount=Number(countResult.rows[0]?.count||0);
     const targetReached=leadCount>=targetCount,exhausted=next>=tasks.length,done=targetReached||exhausted;
     const finalStatus=targetReached?"completed":(exhausted?"partial":"running");
@@ -518,7 +518,7 @@ async function runWorkerOnce() {
       if(done){
         const config=safeJson(campaign.config,{});
         const target=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
-        const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
+        const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed'",[campaign.id]);
         const leadCount=Number(countResult.rows[0]?.count||0),reached=leadCount>=target,status=reached?"completed":"partial";
         await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error=$4,updated_at=now() WHERE id=$1",[job.id,next,status,String(error.message||error).slice(0,500)]);
         await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",[campaign.id,status,JSON.stringify({completedTasks:next,totalTasks:tasks.length,leadCount,targetCount:target})]);
