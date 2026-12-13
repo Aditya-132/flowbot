@@ -219,6 +219,26 @@ async function serper(query, gl) {
   if (!response.ok) throw new Error("Search provider returned HTTP " + response.status);
   return (await response.json()).organic || [];
 }
+function googleSearchUrl(query) {
+  return "https://www.google.com/search?q=" + encodeURIComponent(String(query || "").trim());
+}
+function isLikelyDirectoryHost(host) {
+  return /(^|\\.)((yelp|tripadvisor|yellowpages|foursquare|justdial|sulekha|indiamart|tradeindia|mapquest|hotfrog|cylex|opendi|zomato|swiggy|ubereats|doordash)\\.)/i.test(host) ||
+    /(^|\\.)(directory|businesslist|chamberofcommerce)\\./i.test(host);
+}
+function extractSearchContacts(items) {
+  const joined=(items||[]).map(x=>[x.title,x.snippet].filter(Boolean).join(" — ")).join(" | ").slice(0,12000);
+  const emails=[...new Set((joined.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))].slice(0,5);
+  const phones=[...new Set((joined.match(/(?:\\+?\\d[\\d().\\s-]{6,}\\d)/g)||[]).map(x=>x.trim().replace(/[.()\\s-]/g,"")).filter(x=>/^\\+?\\d{7,15}$/.test(x)))].slice(0,5);
+  const addresses=[...new Set((items||[]).map(x=>String(x.snippet||"")).filter(t=>/\\b(address|located at|location|street|road|avenue|boulevard|postcode|postal code|zip code)\\b/i.test(t)).map(t=>t.slice(0,500)))].slice(0,5);
+  return {emails,phones,addresses};
+}
+async function enrichBusinessFromSearch(name,country,locale) {
+  const query='"'+String(name||"").replace(/["\\]/g," ").trim()+'" "'+String(country||"").trim()+'" (email OR phone OR address OR contact)';
+  const searchUrl=googleSearchUrl(String(name||"")+" "+String(country||""));
+  const results=await serper(query,locale);
+  return {searchUrl,query,contacts:extractSearchContacts(results),sources:results.slice(0,5).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,700)})).filter(x=>/^https?:\\/\\//i.test(x.url))};
+}
 async function extractPublicContacts(url) {
   try {
     const u = new URL(url);
@@ -397,15 +417,27 @@ async function processLeadTask(campaign, task) {
     const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
     const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
     if(buyerMode&&intentScore<25)continue;
-    const businessName=(buyerMode?"Buyer enquiry — ":"")+x.title.replace(/\s*[|–-].*$/,"").slice(0,160);
+    const businessName=(buyerMode?"Buyer enquiry — ":"")+x.title.replace(/\\s*[|–-].*$/,"").slice(0,160);
+    let searchEnrichment={searchUrl:googleSearchUrl(businessName+" "+task.countryName),contacts:{emails:[],phones:[],addresses:[]},sources:[],query:""};
+    if(!buyerMode&&(!x.contacts.emails.length||!x.contacts.phones.length||!x.pageEvidence)){
+      try{searchEnrichment=await enrichBusinessFromSearch(businessName,task.countryName,task.locale);}
+      catch(error){searchEnrichment.error=String(error.message||error).slice(0,180);}
+    }
+    const email=x.contacts.emails[0]||searchEnrichment.contacts.emails[0]||"";
+    const phone=x.contacts.phones[0]||searchEnrichment.contacts.phones[0]||"";
+    const addressEvidence=searchEnrichment.contacts.addresses;
+    const directory=isLikelyDirectoryHost(new URL(x.link).hostname);
+    const website=directory?"":x.origin;
+    const googleLink=website?"":searchEnrichment.searchUrl;
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
     await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
       VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
       ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
       email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
+      phone=CASE WHEN global_leads.phone='' THEN EXCLUDED.phone ELSE global_leads.phone END,
       evidence=global_leads.evidence || EXCLUDED.evidence`,
-      [id(),campaign.id,task.countryCode,businessName,x.origin,x.contacts.emails[0]||"",x.link,"Public web search",
-       JSON.stringify({entityType:buyerMode?"individual_buyer_intent":"business",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,buyerIntentSignals:buyerMode?["explicit purchase-language scoring","public search result and accessible page evidence"]:[],discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected for individual buyer research":(x.contacts.emails.length?"same-domain website HTML":"no public email found"),phoneEvidence:buyerMode?"not collected for individual buyer research":(x.contacts.phones.length?"tel link published on source website":"no public phone found"),socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search snippet and accessible page text":"public source website",personalContactPolicy:buyerMode?"No personal phone, email, profile enrichment or identity inference; only public post evidence is retained.":"only details explicitly published on this source page"}}),
-       buyerMode?"not_collected":(x.contacts.emails.length?"public_on_website":"not_found"),buyerMode?intentScore:(x.contacts.emails.length?70:35),buyerMode?"":(x.contacts.phones[0]||"")]);
+      [id(),campaign.id,task.countryCode,businessName,website,email,googleLink||x.link,googleLink?"Google Search":"Public web search",
+        JSON.stringify(evidence),buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),buyerMode?intentScore:(email?70:phone?60:35),buyerMode?"":phone]);
     found++;
   }
   return {found,results:candidates.length};
