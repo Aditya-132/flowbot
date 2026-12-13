@@ -633,7 +633,7 @@ async function runWorkerOnce() {
   }
   const quota=await getLeadQuota(campaign.user_id);
   if(quota.remaining<=0){
-    const control=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1 AND status='running' RETURNING id",[job.id]);
+    const control=await store.pool.query("UPDATE global_lead_jobs SET status='paused',task_attempts=0,lease_until=NULL,updated_at=now() WHERE id=$1 AND status='running' RETURNING id",[job.id]);
     if(control.rowCount){
       await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[campaign.id]);
       await event(campaign.id,"quota_exhausted","Research paused because the account's Global Lead Finder quota is exhausted.",quota);
@@ -654,7 +654,7 @@ async function runWorkerOnce() {
         await controlClient.query("BEGIN");
         const state=await controlClient.query("SELECT status FROM global_lead_jobs WHERE id=$1 FOR UPDATE",[job.id]);
         if(state.rows[0]?.status==="running"){
-          await controlClient.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
+          await controlClient.query("UPDATE global_lead_jobs SET status='paused',task_attempts=0,lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
           await controlClient.query("UPDATE global_lead_campaigns SET status='paused',progress=$2,updated_at=now() WHERE id=$1",
             [campaign.id,JSON.stringify({completedTasks:index+1,totalTasks:tasks.length,quotaExhausted:true})]);
           paused=true;
