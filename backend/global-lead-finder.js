@@ -9,6 +9,7 @@ const { buildGoogleMapsWorkbook } = require("./google-maps-export");
 const { buildBuyerIntentWorkbook } = require("./buyer-intent-export");
 
 const COUNTRY_SOURCES = {
+  ID: [["AHU Online — Legal Entity Administration", "https://ahu.go.id/", "company_registry"], ["OSS RBA — Business Licensing", "https://oss.go.id/", "license_registry"]],
   IN: [
     ["Udyam Registration", "https://udyamregistration.gov.in/", "msme_registry"],
     ["MCA Company/LLP Master Data", "https://www.mca.gov.in/", "company_registry"],
@@ -172,13 +173,13 @@ async function thinkIndependently(sop, countries, basePlan) {
   const key=String(process.env.SARVAM_API_KEY||"").trim();
   if(!key) return {mode:"rules-based-autonomy",reasoning:"SARVAM_API_KEY is not configured; deterministic country/SOP planning is active.",businessTypes:[],keywords:[],exclusions:[],countryQueries:{}};
   const input={sop,countries:countries.map(code=>({code,name:COUNTRY_NAMES[code]||code,knownOfficialSourceCandidates:(basePlan.countries.find(x=>x.code===code)?.selectedSources||[]).map(x=>({name:x.name,url:x.url,type:x.type}))})),output:{reasoningSummary:"short explanation of customer hypotheses",leadEntityType:"business|professional|individual|organization|mixed",targetAudiences:[{segment:"specific potential customer segment",whyNow:"why this segment may need the user service now",signals:["observable public signals"],sourceTypes:["official_registry","public_directory","professional_profile","community_post","business_website","job_or_education_announcement","marketplace"],searchQueriesByCountry:{"ISO2":["specific query"]},qualificationRules:["evidence needed"]}],sourceStrategies:[{sourceType:"...",sourceName:"...",sourceUrl:"known URL or empty",accessMethod:"official_api|open_dataset|public_page|search_reference|manual_review",permissionRequirement:"public_permitted|permission_required|manual_review",rationale:"why this source fits"}],businessTypes:["..."],keywords:["..."],exclusions:["..."],countryQueries:{"ISO2":["country-specific query"]},qualificationRules:["..."]},constraints:["Think from first principles about who would buy the user's product or service; do not assume the target is always a business.","Generate multiple non-obvious but evidence-based customer segments and explain why each may need the offer now.","Examples are inspiration, not fixed mappings: tuition may fit recent graduates or exam aspirants; CA services may fit newly registered startups or newly employed professionals for relevant services; a new clothing brand may fit newly opened boutiques and retailers.","Choose sources based on each audience and country, not a fixed registry list or Google-only strategy.","Never invent source URLs, people, contact details, or claim access that did not occur.","Only use permitted public information and authorized access; mark sources requiring permission and do not access them until approved.","Do not infer sensitive traits, private life events, or private financial details. Do not identify children or mine private school/admission records.","Collect personal contact details only when voluntarily published for contact or submitted with consent; never reverse-search identities or guess phone numbers/emails.","Respect local law, source terms, access controls, deletion requests and rate limits."]};
-  const response=await fetch("https://api.sarvam.ai/v2/chat/completions",{method:"POST",headers:{"api-subscription-key":key,"Content-Type":"application/json"},body:JSON.stringify({model:"glm5.3-flash",temperature:0.2,max_tokens:1800,messages:[{role:"system",content:"You are FlowBot's autonomous global research planner. Analyze the SOP and independently design country-specific source and search strategies. Return strict JSON only."},{role:"user",content:JSON.stringify(input)}]}),signal:AbortSignal.timeout(45000)});
+  const response=await fetch("https://api.sarvam.ai/v2/chat/completions",{method:"POST",headers:{"api-subscription-key":key,"Content-Type":"application/json"},body:JSON.stringify({model:"glm5.3-flash",temperature:0.2,max_tokens:4096,messages:[{role:"system",content:"You are FlowBot's autonomous global research planner. Analyze the SOP and independently design country-specific source and search strategies. Return strict JSON only."},{role:"user",content:JSON.stringify(input)}]}),signal:AbortSignal.timeout(45000)});
   if(!response.ok)throw new Error("Agent reasoning provider returned HTTP "+response.status);
   const data=await response.json(),raw=String(data.choices?.[0]?.message?.content||""),match=raw.match(/\{[\s\S]*\}/);
   if(!match)throw new Error("Agent reasoning model returned invalid JSON.");
   return {mode:"llm-autonomous",...JSON.parse(match[0])};
 }
-function countrySearchLocale(code){return ({IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||String(code||"us").toLowerCase();}
+function countrySearchLocale(code){return ({ID:"id",IN:"in",US:"us",GB:"uk",CA:"ca",AU:"au",DE:"de",FR:"fr",SG:"sg",NZ:"nz",ZA:"za",BR:"br",AE:"ae",JP:"jp"})[code]||String(code||"us").toLowerCase();}
 function looksOfficialPortal(item){
   try{const u=new URL(item.link),host=u.hostname.toLowerCase().replace(/^www\./,""),t=(String(item.title||"")+" "+String(item.snippet||"")).toLowerCase();
     return /(^|\.)gov(\.|$)|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$|(^|\.)europa\.eu$/i.test(host)&&/registr|company|business|enterprise|supplier|procurement|government|official|license|licen[cs]e|small business|msme/i.test(t);
@@ -261,22 +262,31 @@ const DEFAULT_SMALL_BUSINESS_TYPES = [
   "retail shops", "grocery stores", "auto repair shops", "plumbers",
   "electricians", "cleaning services", "accounting firms", "real estate agencies"
 ];
+const INDONESIA_PRIORITY_CITIES = ["Jakarta","Surabaya","Bandung","Medan","Semarang","Yogyakarta","Denpasar","Makassar","Malang","Tangerang","Bekasi","Bogor","Depok","Palembang","Batam"];
+const INDONESIA_PROVINCES = ["Aceh","Sumatera Utara","Sumatera Barat","Riau","Kepulauan Riau","Jambi","Sumatera Selatan","Kepulauan Bangka Belitung","Bengkulu","Lampung","DKI Jakarta","Banten","Jawa Barat","Jawa Tengah","DI Yogyakarta","Jawa Timur","Bali","Nusa Tenggara Barat","Nusa Tenggara Timur","Kalimantan Barat","Kalimantan Tengah","Kalimantan Selatan","Kalimantan Timur","Kalimantan Utara","Sulawesi Utara","Gorontalo","Sulawesi Tengah","Sulawesi Barat","Sulawesi Selatan","Sulawesi Tenggara","Maluku","Maluku Utara","Papua Barat","Papua Barat Daya","Papua","Papua Tengah","Papua Pegunungan","Papua Selatan"];
 function businessDiscoveryQueries(sop, country, plan) {
-  const text = String(sop || "").toLowerCase();
-  const explicit = DEFAULT_SMALL_BUSINESS_TYPES.filter(type =>
-    type.split(/\s+/).some(word => word.length > 3 && text.includes(word.replace(/s$/, "")))
-  );
-  const planned = (Array.isArray(plan.businessTypes) ? plan.businessTypes : [])
-    .map(x => norm(x).toLowerCase()).filter(x => x && x.length < 50);
-  const broad = /small businesses|small business|local businesses|all industries|worldwide|globally/i.test(text);
-  const types = [...new Set([...(broad ? DEFAULT_SMALL_BUSINESS_TYPES : explicit), ...planned, ...(!broad && !explicit.length && !planned.length ? DEFAULT_SMALL_BUSINESS_TYPES : [])])].slice(0, 18);
-  return types.map(type => ({
-    query: `"${type}" "${country.name}" (contact OR website OR address OR booking OR menu) -blog -news -guide -research -report -template -course -jobs -careers`,
-    businessType: type,
-    audience: "Actual small business discovery",
-    audienceReason: "Find individual operating businesses and their official business pages, not articles discussing small businesses.",
-    sourceTypes: ["business_website", "public_business_directory"]
-  }));
+  if (country.code === "ID") {
+    const categories = ["klinik gigi dental clinic","klinik kesehatan fisioterapi medical clinic","salon kecantikan barbershop beauty salon","restoran rumah makan cafe bakery catering","bengkel mobil motor service AC repair","jasa plumbing listrik cleaning pest control","gym fitness yoga tempat les kursus","agen travel rental mobil tour operator"];
+    const cityTasks = INDONESIA_PRIORITY_CITIES.flatMap(city => categories.map(category => ({
+      query: "\"" + category + "\" \"" + city + "\" Indonesia (kontak OR WhatsApp OR telepon OR alamat OR booking) -software -aplikasi -app -template -lowongan -jobs -blog -news",
+      businessType: category, location: city, audience: "Indonesia priority-city SMB discovery",
+      audienceReason: "Find actual local businesses in a priority city from the Indonesia SOP.",
+      sourceTypes: ["business_website","public_business_directory"]
+    })));
+    const provinceTasks = INDONESIA_PROVINCES.map(province => ({
+      query: "(klinik OR salon OR restoran OR bengkel OR \"jasa service\" OR gym OR travel) \"" + province + "\" Indonesia (kontak OR WhatsApp OR telepon OR alamat) -software -aplikasi -lowongan -jobs -blog -news",
+      businessType: "", location: province, audience: "Indonesia province-wide SMB expansion",
+      audienceReason: "Expand beyond the 15 priority cities to other cities and districts across every Indonesian province.",
+      sourceTypes: ["business_website","public_business_directory"]
+    }));
+    return [...cityTasks,...provinceTasks];
+  }
+  const text=String(sop||"").toLowerCase();
+  const explicit=DEFAULT_SMALL_BUSINESS_TYPES.filter(type=>type.split(/\\s+/).some(word=>word.length>3&&text.includes(word.replace(/s$/,""))));
+  const planned=(Array.isArray(plan.businessTypes)?plan.businessTypes:[]).map(x=>norm(x).toLowerCase()).filter(x=>x&&x.length<50);
+  const broad=/small businesses|small business|local businesses|all industries|worldwide|globally/i.test(text);
+  const types=[...new Set([...(broad?DEFAULT_SMALL_BUSINESS_TYPES:explicit),...planned,...(!broad&&!explicit.length&&!planned.length?DEFAULT_SMALL_BUSINESS_TYPES:[])])].slice(0,18);
+  return types.map(type=>({query:"\""+type+"\" \""+country.name+"\" (contact OR website OR address OR booking OR menu) -blog -news -guide -research -report -template -course -jobs -careers",businessType:type,audience:"Actual small business discovery",audienceReason:"Find individual operating businesses and their official business pages.",sourceTypes:["business_website","public_business_directory"]}));
 }
 function isNonBusinessResource(item, url) {
   const title = String(item.title || "").toLowerCase();
@@ -284,23 +294,26 @@ function isNonBusinessResource(item, url) {
   const path = String(url.pathname || "").toLowerCase();
   const host = String(url.hostname || "").toLowerCase().replace(/^www\./, "");
   if (/how to|what is|guide|tips|template|sop|research|study|report|whitepaper|webinar|course|podcast|press release|small business.*(adopt|ai|trend|strategy)|\b(blog|news|article)\b/.test(title)) return true;
+  if (/\b(software|application|mobile app|billing app|pos system|crm|saas|download)\b/.test(title)) return true;
   if (/\/(blog|news|research|resources?|guides?|articles?|press|insights)\//.test(path)) return true;
   if (/youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return true;
+  if (/(^|\.)(apps\.apple\.com|play\.google\.com|capterra\.com|g2\.com|producthunt\.com|getapp\.com|softwareadvice\.com)$/.test(host)) return true;
   if (/sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\//i.test(url.href)) return true;
   if (/research|university|\.edu$|\.ac\./.test(host) && !/restaurant|cafe|salon|shop|clinic|hotel|gym/.test(title + " " + snippet)) return true;
   return false;
 }
-function isBusinessPageEvidence(item, pageEvidence, businessType) {
-  const title = String(item.title || "").toLowerCase();
-  const text = (title + " " + String(item.snippet || "") + " " + String(pageEvidence || "")).toLowerCase();
-  if (!text.trim()) return false;
-  if (/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper/.test(title)) return false;
-  const operational = /opening hours|business hours|contact us|call us|visit us|our location|find us|book (now|an appointment|a table)|make a reservation|menu|order online|our services|our products|shop now|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b/;
-  const category = String(businessType || "").toLowerCase().replace(/s$/, "");
-  const categoryWords = category.split(/\s+/).filter(x => x.length > 3);
-  const categoryMatch = categoryWords.length ? categoryWords.some(word => text.includes(word)) :
-    /restaurant|cafe|bakery|salon|barber|gym|clinic|dentist|hotel|shop|store|agency|plumb|electric|clean|repair|account|studio|boutique|business/.test(text);
-  return categoryMatch && operational.test(text);
+function isBusinessPageEvidence(item, pageEvidence, businessType, location) {
+  const title=String(item.title||"").toLowerCase();
+  const text=(title+" "+String(item.snippet||"")+" "+String(pageEvidence||"")).toLowerCase();
+  if(!text.trim())return false;
+  if(/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper|\b(software|mobile app|billing app|pos system|crm|saas)\b/.test(title))return false;
+  const operational=/opening hours|business hours|contact us|call us|visit us|our location|find us|book (now|an appointment|a table)|make a reservation|menu|order online|our services|our products|shop now|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b|hubungi|kontak|telepon|alamat|reservasi|pesan sekarang|jadwalkan|layanan|jam operasional|lokasi|whatsapp/;
+  const category=String(businessType||"").toLowerCase().replace(/s$/,"");
+  const categoryWords=category.split(/\s+/).filter(x=>x.length>3);
+  const categoryMatch=categoryWords.length?categoryWords.some(word=>text.includes(word)):/restaurant|cafe|bakery|salon|barber|gym|clinic|dentist|hotel|shop|store|agency|plumb|electric|clean|repair|account|studio|boutique|business|klinik|dokter|fisioterapi|rumah makan|restoran|bengkel|jasa|toko|kecantikan|wisata|travel|kursus|les/.test(text);
+  const place=String(location||"").toLowerCase().trim();
+  const locationMatch=!place||text.includes(place)||/\bindonesia\b/.test(text);
+  return categoryMatch&&operational.test(text)&&locationMatch;
 }
 function isBuyerIntentCampaign(sop) {
   return /\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(String(sop||""));
@@ -355,7 +368,7 @@ function campaignTasks(campaign, plan) {
     const seen=new Set();
     for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,businessType:item.businessType||"",buyerIntent:buyerMode});}
   }
-  return tasks.slice(0,120);
+  return tasks.slice(0,180);
 }
 async function autoQueueOneDraft() {
   if (!process.env.SERPER_API_KEY) return {queued:false,reason:"missing_serper_api_key"};
@@ -413,7 +426,7 @@ async function processLeadTask(campaign, task) {
     :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
   let found=0;
   for(const x of enriched){
-    if(!buyerMode&&!isBusinessPageEvidence(x.item,x.pageEvidence,task.businessType))continue;
+    if(!buyerMode&&!isBusinessPageEvidence(x.item,x.pageEvidence,task.businessType,task.location))continue;
     const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
     const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
     if(buyerMode&&intentScore<25)continue;
@@ -464,25 +477,41 @@ async function runWorkerOnce() {
   const campaign=campaignResult.rows[0];
   if(!campaign){await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL WHERE id=$1",[job.id]);return {worked:true,jobId:job.id,campaignId:job.campaign_id,cancelled:true};}
   const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
-  if(index>=tasks.length){
+  const campaignConfig=safeJson(campaign.config,{});
+  const targetCount=Math.max(1,Math.min(10000,Number(campaignConfig.targetCount)||100));
+  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND country_code='ID' AND evidence->>'entityType'='business'",[campaign.id]);
+  const savedLeadCount=Number(leadCountResult.rows[0]?.count||0);
+  if(savedLeadCount>=targetCount){
     await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
-    await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);
-    await event(campaign.id,"agent_completed","Background research completed. Review the discovered leads and evidence.",{tasks:tasks.length});
-    return {worked:true,jobId:job.id,completed:true,campaignId:campaign.id,totalTasks:tasks.length};
+    await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now(),progress=$2 WHERE id=$1",[campaign.id,JSON.stringify({leadCount:savedLeadCount,targetCount,completedTasks:index,totalTasks:tasks.length})]);
+    await event(campaign.id,"agent_completed","Target number of unique business leads reached.",{leadCount:savedLeadCount,targetCount});
+    return {worked:true,jobId:job.id,completed:true,campaignId:campaign.id,leadCount:savedLeadCount,targetCount};
+  }
+  if(index>=tasks.length){
+    const finalStatus="partial";
+    await store.pool.query("UPDATE global_lead_jobs SET status=$2,lease_until=NULL,updated_at=now() WHERE id=$1",[job.id,finalStatus]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status=$2,updated_at=now(),progress=$3 WHERE id=$1",[campaign.id,finalStatus,JSON.stringify({leadCount:savedLeadCount,targetCount,completedTasks:tasks.length,totalTasks:tasks.length})]);
+    await event(campaign.id,"target_not_reached","Research sources exhausted: saved "+savedLeadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount:savedLeadCount,targetCount,tasks:tasks.length});
+    return {worked:true,jobId:job.id,completed:false,partial:true,campaignId:campaign.id,totalTasks:tasks.length,leadCount:savedLeadCount,targetCount};
   }
   const task=tasks[index];
   try{
     const outcome=await processLeadTask(campaign,task);
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
     if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
-    const next=index+1,done=next>=tasks.length;
-    await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?"completed":"queued"]);
+    const next=index+1;
+    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND country_code='ID' AND evidence->>'entityType'='business'",[campaign.id]);
+    const leadCount=Number(countResult.rows[0]?.count||0);
+    const targetReached=leadCount>=targetCount,exhausted=next>=tasks.length,done=targetReached||exhausted;
+    const finalStatus=targetReached?"completed":(exhausted?"partial":"running");
+    await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,done?finalStatus:"queued"]);
     await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
-      [campaign.id,done?"completed":"running",JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString()})]);
-    await event(campaign.id,"task_completed",`Researched ${task.countryName}: ${outcome.found} business candidates saved.`,{taskIndex:index,query:task.query,...outcome});
-    if(done)await event(campaign.id,"agent_completed","All background research tasks completed.",{tasks:tasks.length});
-    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:done,autoQueue};
-  }catch(error){
+      [campaign.id,finalStatus,JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString(),leadCount,targetCount})]);
+    await event(campaign.id,"task_completed","Researched "+task.countryName+": "+outcome.found+" business candidates saved.",{taskIndex:index,query:task.query,...outcome,leadCount,targetCount});
+    if(targetReached)await event(campaign.id,"agent_completed","Requested unique business lead target reached.",{leadCount,targetCount});
+    else if(exhausted)await event(campaign.id,"target_not_reached","Research tasks exhausted: saved "+leadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount,targetCount});
+    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:targetReached,partial:exhausted&&!targetReached,leadCount,targetCount,autoQueue};
+    }catch(error){
     const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
     if(skip){
       const next=index+1,done=next>=tasks.length;
