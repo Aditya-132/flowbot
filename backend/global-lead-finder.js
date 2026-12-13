@@ -418,15 +418,15 @@ async function processLeadTask(campaign, task) {
     const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
     if(buyerMode&&intentScore<25)continue;
     const businessName=(buyerMode?"Buyer enquiry — ":"")+x.title.replace(/\s*[|–-].*$/,"").slice(0,160);
+    const directory=isLikelyDirectoryHost(new URL(x.link).hostname);
     let searchEnrichment={searchUrl:googleSearchUrl(businessName+" "+task.countryName),contacts:{emails:[],phones:[],addresses:[]},sources:[],query:""};
-    if(!buyerMode&&(!x.contacts.emails.length||!x.contacts.phones.length||!x.pageEvidence)){
+    if(!buyerMode&&(!x.contacts.emails.length||!x.contacts.phones.length||!x.pageEvidence||directory)){
       try{searchEnrichment=await enrichBusinessFromSearch(businessName,task.countryName,task.locale);}
       catch(error){searchEnrichment.error=String(error.message||error).slice(0,180);}
     }
     const email=x.contacts.emails[0]||searchEnrichment.contacts.emails[0]||"";
     const phone=x.contacts.phones[0]||searchEnrichment.contacts.phones[0]||"";
     const addressEvidence=searchEnrichment.contacts.addresses;
-    const directory=isLikelyDirectoryHost(new URL(x.link).hostname);
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
     const evidence={entityType:buyerMode?"individual_buyer_intent":"business",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
