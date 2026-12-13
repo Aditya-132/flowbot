@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const router = express.Router();
 const auth = require("./auth");
 const store = require("./store");
+const { buildGoogleMapsWorkbook } = require("./google-maps-export");
 
 const COUNTRY_SOURCES = {
   IN: [
@@ -115,6 +116,13 @@ async function ensureTables() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS global_lead_jobs_ready_idx ON global_lead_jobs(status,next_attempt_at,created_at);
+    CREATE TABLE IF NOT EXISTS global_maps_exports (
+      id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      workbook BYTEA NOT NULL, row_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS global_maps_exports_campaign_idx ON global_maps_exports(campaign_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS global_agent_events (
       id BIGSERIAL PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
       event_type TEXT NOT NULL, message TEXT NOT NULL, detail JSONB NOT NULL DEFAULT '{}',
@@ -433,15 +441,61 @@ router.post("/campaigns/:id/cancel",async(req,res,next)=>{
     await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
   }catch(e){next(e);}
 });
+router.post("/campaigns/:id/maps-export", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const rows=Array.isArray(req.body?.rows)?req.body.rows:[];
+    if(!rows.length)return res.status(400).json({error:"No Google Maps results were provided for the Excel export."});
+    if(rows.length>5000)return res.status(413).json({error:"Export is limited to 5,000 business rows per workbook."});
+    const allowed=["name","category","phone","email","website","address","delivery","openingDate","sourceUrl","evidence","collectedAt"];
+    const cleanRows=rows.map(row=>{
+      const clean={};
+      for(const key of allowed)clean[key]=norm(row?.[key]).slice(0,4000);
+      return clean;
+    });
+    const {buffer,rowCount}=buildGoogleMapsWorkbook(cleanRows);
+    const exportId=id();
+    // Only the finished workbook is retained. Google Maps observations are not
+    // inserted into global_leads or stored as individual database records.
+    await store.pool.query("DELETE FROM global_maps_exports WHERE campaign_id=$1",[campaign.id]);
+    await store.pool.query(
+      "INSERT INTO global_maps_exports(id,campaign_id,user_id,workbook,row_count) VALUES($1,$2,$3,$4,$5)",
+      [exportId,campaign.id,req.user.id,buffer,rowCount]
+    );
+    await event(campaign.id,"maps_excel_created","Google Maps research was exported to an Excel workbook; individual Maps rows were not added to the lead database.",{exportId,rowCount});
+    res.status(201).json({exportId,rowCount,format:"xlsx"});
+  } catch(e){next(e);}
+});
+router.get("/campaigns/:id/maps-export", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const result=await store.pool.query(
+      "SELECT id,workbook,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",
+      [campaign.id,req.user.id]
+    );
+    const item=result.rows[0];
+    if(!item)return res.status(404).json({error:"No Google Maps Excel export is available yet."});
+    const filename=("flowbot-google-maps-"+campaign.id.slice(0,8)+".xlsx").replace(/[^a-zA-Z0-9._-]/g,"");
+    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition",'attachment; filename="'+filename+'"');
+    res.setHeader("X-Export-Row-Count",String(item.row_count));
+    res.send(item.workbook);
+  } catch(e){next(e);}
+});
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
     await ensureTables(); const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const [sources,leads,events]=await Promise.all([
+    const [sources,leads,events,mapsExport]=await Promise.all([
       store.pool.query("SELECT * FROM global_lead_sources WHERE campaign_id=$1 ORDER BY country_code,name",[c.id]),
       store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 1000",[c.id]),
-      store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id])
+      store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id]),
+      store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id])
     ]);
-    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows});
+    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null});
   } catch(e){next(e);}
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));
