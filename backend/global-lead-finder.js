@@ -233,8 +233,9 @@ async function autoQueueOneDraft() {
   const claimed = await store.pool.query(`UPDATE global_lead_campaigns
     SET status='planning',updated_at=now()
     WHERE id=(SELECT c.id FROM global_lead_campaigns c
-      WHERE c.status='draft' AND NOT EXISTS (SELECT 1 FROM global_lead_jobs j WHERE j.campaign_id=c.id)
-      ORDER BY c.created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+      WHERE (c.status='draft' OR (c.status='planning' AND c.updated_at < now()-interval '5 minutes'))
+        AND NOT EXISTS (SELECT 1 FROM global_lead_jobs j WHERE j.campaign_id=c.id)
+      ORDER BY c.created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING *`);
   const campaign=claimed.rows[0];
   if(!campaign)return {queued:false,reason:"no_draft_campaign"};
