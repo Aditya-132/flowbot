@@ -203,9 +203,9 @@ function privateHost(host) {
 }
 function isGoogleMapsUrl(url) {
   try {
-    const u=new URL(url),host=u.hostname.toLowerCase().replace(/^www\\./,"");
-    return host==="maps.app.goo.gl" || (host==="goo.gl" && /^\\/maps(?:\\/|$)/i.test(u.pathname)) ||
-      ((/^maps\\.google\\.[a-z.]+$/i.test(host) || /^google\\.[a-z.]+$/i.test(host)) && /\\/maps(?:\\/|$)/i.test(u.pathname));
+    const u=new URL(url),host=u.hostname.toLowerCase().replace(/^www\./,"");
+    return host==="maps.app.goo.gl" || (host==="goo.gl" && /^\/maps(?:\/|$)/i.test(u.pathname)) ||
+      ((/^maps\.google\.[a-z.]+$/i.test(host) || /^google\.[a-z.]+$/i.test(host)) && /\/maps(?:\/|$)/i.test(u.pathname));
   } catch { return false; }
 }
 async function serper(query, gl) {
