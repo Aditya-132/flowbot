@@ -594,14 +594,22 @@ async function runWorkerOnce() {
   await ensureTables();
   let autoQueue={queued:false,reason:"not_checked"};
   try { autoQueue=await autoQueueOneDraft(); } catch(error) { console.error("[global-leads] draft auto-queue failed:",error.message); autoQueue={queued:false,error:error.message}; }
+  const abandoned=await store.pool.query(`
+    UPDATE global_lead_jobs
+       SET task_index=task_index+1,task_attempts=0,status='queued',lease_until=NULL,
+           last_error='Skipped after worker stopped during the second attempt.',updated_at=now()
+     WHERE status='running' AND lease_until < now() AND task_attempts>=2
+     RETURNING campaign_id,task_index
+  `);
+  for(const row of abandoned.rows) await event(row.campaign_id,"task_skipped","Skipped a research task after the worker stopped during its second attempt.",{taskIndex:row.task_index-1});
   const claimed=await store.pool.query(`WITH candidate AS (
     SELECT id FROM global_lead_jobs
     WHERE (status='queued' OR (status='running' AND lease_until < now()))
       AND next_attempt_at <= now()
     ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
   )
-  UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '2 minutes',
-    attempts=attempts+1,updated_at=now()
+  UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '5 minutes',
+    task_attempts=task_attempts+1,attempts=attempts+1,updated_at=now()
   FROM candidate WHERE j.id=candidate.id RETURNING j.*`);
   const job=claimed.rows[0];
   if(!job){
@@ -662,7 +670,7 @@ async function runWorkerOnce() {
     else if(exhausted)await event(campaign.id,"target_not_reached","Research tasks exhausted: saved "+leadCount+" of "+targetCount+" requested businesses. Campaign is partial, not completed.",{leadCount,targetCount});
     return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:targetReached,partial:exhausted&&!targetReached,leadCount,targetCount,autoQueue};
     }catch(error){
-    const attempts=Number(job.task_attempts||0)+1,skip=attempts>=2;
+    const attempts=Number(job.task_attempts||1),skip=attempts>=2;
     if(skip){
       const next=index+1,done=next>=tasks.length;
       if(done){
