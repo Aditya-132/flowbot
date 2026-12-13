@@ -46,7 +46,21 @@ A Vercel Cron endpoint is also configured at `/api/cron/global-leads` as a once-
 
 ### Job controls
 
-The campaign API supports pause, resume and cancel. Pause preserves the current task checkpoint; resume requeues the saved task; cancel stops future tasks but keeps already discovered leads. Failed tasks are retried with backoff up to three attempts before the agent records a warning and continues to the next query.
+The campaign API and UI support **Pause**, **Resume** and **Stop**. Pause prevents the worker from taking more candidates/tasks and preserves the current task checkpoint; Resume continues the paused job; Stop permanently cancels that job while keeping already saved leads. A Stop cannot be resumed; starting again requires a new run.
+
+Failed research tasks get at most **two total attempts** (the initial attempt plus one retry). Attempt counts are persisted before work starts, so a worker restart cannot reset the retry limit. If the worker dies during its second attempt, the expired lease is recovered by skipping that task rather than attempting it a third time.
+
+### Subscription quotas
+
+Global Lead Finder quota is enforced on the backend and shared across all campaigns for the account:
+
+| Plan | Allowance | Reset |
+| --- | ---: | --- |
+| Free | 20 unique validated business leads | Lifetime |
+| Starter | 500 unique validated business leads | Daily |
+| Scale | 1,500 unique validated business leads | Daily |
+
+Only successfully saved, unique, validated business leads count. A PostgreSQL account lock and usage ledger prevent concurrent campaigns/workers from exceeding the allowance. Starter/Scale daily usage resets using the account's saved timezone offset. When the allowance is exhausted, running research is automatically paused; after the daily reset or a plan upgrade, the user can resume.
 
 ## Data quality and safety
 
