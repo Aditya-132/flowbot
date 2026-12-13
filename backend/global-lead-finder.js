@@ -228,6 +228,45 @@ function campaignTasks(campaign, plan) {
   }
   return tasks;
 }
+async function autoQueueOneDraft() {
+  if (!process.env.SERPER_API_KEY) return {queued:false,reason:"missing_serper_api_key"};
+  const claimed = await store.pool.query(`UPDATE global_lead_campaigns
+    SET status='planning',updated_at=now()
+    WHERE id=(SELECT c.id FROM global_lead_campaigns c
+      WHERE c.status='draft' AND NOT EXISTS (SELECT 1 FROM global_lead_jobs j WHERE j.campaign_id=c.id)
+      ORDER BY c.created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+    RETURNING *`);
+  const campaign=claimed.rows[0];
+  if(!campaign)return {queued:false,reason:"no_draft_campaign"};
+  try {
+    const countries=safeJson(campaign.countries,[]);
+    const plan=buildPlan(countries,campaign.sop,safeJson(campaign.config,{}));
+    plan.agentBrain={mode:"rules-based-autonomy",reasoning:"Automatically recovered an existing draft campaign and built its country plan. The background worker is continuing with public business discovery."};
+    plan.reasoningSummary=plan.agentBrain.reasoning;plan.businessTypes=[];plan.qualificationRules=[];
+    plan.countries=plan.countries.map(country=>({...country,searchQueries:[],keywords:[]}));
+    const tasks=campaignTasks(campaign,plan);
+    if(!tasks.length)throw new Error("No research tasks could be generated for this draft campaign.");
+    await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[campaign.id,JSON.stringify(plan)]);
+    for(const country of plan.countries) for(const source of country.selectedSources||[]) {
+      await store.pool.query("INSERT INTO global_lead_sources(id,campaign_id,country_code,name,url,source_type,evidence) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(campaign_id,country_code,url) DO NOTHING",
+        [id(),campaign.id,country.code,source.name,source.url,source.type,JSON.stringify({selectionReason:source.reason,officialCandidate:true,autoRecoveredDraft:true})]);
+    }
+    const jobId=id();
+    await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at)
+      VALUES($1,$2,'queued',$3,0,0,0,now()) ON CONFLICT(campaign_id) DO NOTHING`,
+      [jobId,campaign.id,JSON.stringify(tasks)]);
+    const job=await store.pool.query("SELECT id,status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(!job.rows[0]||job.rows[0].status!=="queued")throw new Error("A background job could not be queued for this draft campaign.");
+    await store.pool.query("UPDATE global_lead_campaigns SET status='queued',error='',progress=$2,updated_at=now() WHERE id=$1",
+      [campaign.id,JSON.stringify({completedTasks:0,totalTasks:tasks.length,autoRecoveredDraft:true})]);
+    await event(campaign.id,"draft_auto_queued","Existing draft automatically converted into a background research job.",{jobId:job.rows[0].id,tasks:tasks.length});
+    return {queued:true,campaignId:campaign.id,jobId:job.rows[0].id,totalTasks:tasks.length};
+  } catch(error) {
+    await store.pool.query("UPDATE global_lead_campaigns SET status='draft',error=$2,updated_at=now() WHERE id=$1",
+      [campaign.id,String(error.message||error).slice(0,500)]);
+    throw error;
+  }
+}
 async function processLeadTask(campaign, task) {
   const results=await serper(task.query,task.locale);
   const candidates=[];
@@ -258,6 +297,8 @@ async function processLeadTask(campaign, task) {
 }
 async function runWorkerOnce() {
   await ensureTables();
+  let autoQueue={queued:false,reason:"not_checked"};
+  try { autoQueue=await autoQueueOneDraft(); } catch(error) { console.error("[global-leads] draft auto-queue failed:",error.message); autoQueue={queued:false,error:error.message}; }
   const claimed=await store.pool.query(`WITH candidate AS (
     SELECT id FROM global_lead_jobs
     WHERE (status='queued' OR (status='running' AND lease_until < now()))
@@ -270,7 +311,7 @@ async function runWorkerOnce() {
   const job=claimed.rows[0];
   if(!job){
     const queue=await store.pool.query("SELECT status,count(*)::int AS count FROM global_lead_jobs GROUP BY status");
-    return {worked:false,reason:"no_due_job",queue:queue.rows};
+    return {worked:false,reason:"no_due_job",queue:queue.rows,autoQueue};
   }
   const campaignResult=await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1",[job.campaign_id]);
   const campaign=campaignResult.rows[0];
@@ -293,7 +334,7 @@ async function runWorkerOnce() {
       [campaign.id,done?"completed":"running",JSON.stringify({completedTasks:next,totalTasks:tasks.length,currentCountry:task.countryCode,lastTaskAt:new Date().toISOString()})]);
     await event(campaign.id,"task_completed",`Researched ${task.countryName}: ${outcome.found} business candidates saved.`,{taskIndex:index,query:task.query,...outcome});
     if(done)await event(campaign.id,"agent_completed","All background research tasks completed.",{tasks:tasks.length});
-    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:done};
+    return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,...outcome,completed:done,autoQueue};
   }catch(error){
     const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
     if(skip){
