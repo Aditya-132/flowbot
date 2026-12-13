@@ -132,6 +132,19 @@ async function ensureTables() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS global_lead_jobs_ready_idx ON global_lead_jobs(status,next_attempt_at,created_at);
+    CREATE TABLE IF NOT EXISTS global_lead_task_failures (
+      id BIGSERIAL PRIMARY KEY,
+      job_id TEXT NOT NULL REFERENCES global_lead_jobs(id) ON DELETE CASCADE,
+      campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
+      task_index INTEGER NOT NULL,
+      task JSONB NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 2,
+      error TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'failed',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      retried_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS global_lead_task_failures_campaign_idx ON global_lead_task_failures(campaign_id,status,created_at DESC);
     CREATE TABLE IF NOT EXISTS global_maps_exports (
       id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -593,9 +606,16 @@ async function runWorkerOnce() {
        SET task_index=task_index+1,task_attempts=0,status='queued',lease_until=NULL,
            last_error='Skipped after worker stopped during the second attempt.',updated_at=now()
      WHERE status='running' AND lease_until < now() AND task_attempts>=2
-     RETURNING campaign_id,task_index
+     RETURNING id,campaign_id,task_index,tasks,last_error
   `);
-  for(const row of abandoned.rows) await event(row.campaign_id,"task_skipped","Skipped a research task after the worker stopped during its second attempt.",{taskIndex:row.task_index-1});
+  for(const row of abandoned.rows){
+    const failedIndex=Number(row.task_index)-1,failedTask=safeJson(row.tasks,[])[failedIndex];
+    if(failedTask)await store.pool.query(
+      "INSERT INTO global_lead_task_failures(job_id,campaign_id,task_index,task,attempts,error) VALUES($1,$2,$3,$4,2,$5)",
+      [row.id,row.campaign_id,failedIndex,JSON.stringify(failedTask),row.last_error||"Worker stopped during second attempt."]
+    );
+    await event(row.campaign_id,"task_skipped","Skipped a research task after the worker stopped during its second attempt.",{taskIndex:failedIndex});
+  }
   const claimed=await store.pool.query(`WITH candidate AS (
     SELECT id FROM global_lead_jobs
     WHERE (status='queued' OR (status='running' AND lease_until < now()))
@@ -693,6 +713,10 @@ async function runWorkerOnce() {
     }catch(error){
     const attempts=Number(job.task_attempts||1),skip=attempts>=2;
     if(skip){
+      await store.pool.query(
+        "INSERT INTO global_lead_task_failures(job_id,campaign_id,task_index,task,attempts,error) VALUES($1,$2,$3,$4,$5,$6)",
+        [job.id,campaign.id,index,JSON.stringify(task),attempts,String(error.message||error).slice(0,500)]
+      );
       const next=index+1,done=next>=tasks.length;
       if(done){
         const config=safeJson(campaign.config,{});
@@ -806,6 +830,38 @@ router.post("/campaigns/:id/cancel",async(req,res,next)=>{
     if(!r.rowCount)return res.status(409).json({error:"No active job to cancel."});
     await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
   }catch(e){next(e);}
+});
+router.post("/campaigns/:id/retry-failed",async(req,res,next)=>{
+  const client=await store.pool.connect();
+  try{
+    await ensureTables();
+    const owners=String(process.env.FLOWBOT_ADMIN_EMAILS||process.env.FLOWBOT_ADMIN_EMAIL||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+    if(!owners.length)return res.status(503).json({error:"Admin access is not configured.",code:"ADMIN_NOT_CONFIGURED"});
+    if(!owners.includes(String(req.user.email||"").trim().toLowerCase()))return res.status(403).json({error:"Only a FlowBot owner can retry failed research tasks.",code:"ADMIN_FORBIDDEN"});
+    const campaignResult=await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1",[req.params.id]);
+    const campaign=campaignResult.rows[0];
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const quota=await getLeadQuota(campaign.user_id);
+    if(quota.remaining<=0)return res.status(403).json({error:"The campaign owner's Global Lead Finder quota is exhausted.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    await client.query("BEGIN");
+    const jobResult=await client.query("SELECT * FROM global_lead_jobs WHERE campaign_id=$1 FOR UPDATE",[campaign.id]);
+    const job=jobResult.rows[0];
+    if(!job){await client.query("ROLLBACK");return res.status(404).json({error:"No research job exists for this campaign."});}
+    if(!["partial","failed"].includes(job.status)){await client.query("ROLLBACK");return res.status(409).json({error:"Only a finished partial job can have a failed task retried."});}
+    const failureResult=await client.query("SELECT * FROM global_lead_task_failures WHERE campaign_id=$1 AND status='failed' ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[campaign.id]);
+    const failure=failureResult.rows[0];
+    if(!failure){await client.query("ROLLBACK");return res.status(404).json({error:"No failed task is available for manual retry."});}
+    const tasks=safeJson(job.tasks,[]),insertAt=Math.max(0,Math.min(tasks.length,Number(job.task_index)||0));
+    tasks.splice(insertAt,safeJson(failure.task,{}));
+    await client.query("UPDATE global_lead_jobs SET tasks=$2,task_index=$3,task_attempts=0,status='queued',next_attempt_at=now(),lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",
+      [job.id,JSON.stringify(tasks),insertAt]);
+    await client.query("UPDATE global_lead_task_failures SET status='retried',retried_at=now() WHERE id=$1",[failure.id]);
+    await client.query("UPDATE global_lead_campaigns SET status='queued',updated_at=now() WHERE id=$1",[campaign.id]);
+    await client.query("COMMIT");
+    await event(campaign.id,"admin_task_retry","A FlowBot owner manually requeued a failed research task.",{taskIndex:failure.task_index,admin:req.user.email});
+    res.json({status:"queued",taskIndex:insertAt,message:"Failed task requeued for one manual retry."});
+  }catch(error){await client.query("ROLLBACK");next(error);}
+  finally{client.release();}
 });
 router.post("/campaigns/:id/maps-export", async (req,res,next) => {
   try {
