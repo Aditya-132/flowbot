@@ -48,7 +48,7 @@ A Vercel Cron endpoint is also configured at `/api/cron/global-leads` as a once-
 
 The campaign API and UI support **Pause**, **Resume** and **Stop**. Pause prevents the worker from taking more candidates/tasks and preserves the current task checkpoint; Resume continues the paused job; Stop permanently cancels that job while keeping already saved leads. A Stop cannot be resumed; starting again requires a new run.
 
-Failed research tasks get at most **two total attempts** (the initial attempt plus one retry). Attempt counts are persisted before work starts, so a worker restart cannot reset the retry limit. If the worker dies during its second attempt, the expired lease is recovered by skipping that task rather than attempting it a third time.
+Failed research tasks get at most **two total attempts** (the initial attempt plus one retry). Attempt counts are persisted before work starts. If a worker process restarts while a task is in progress, the expired lease is recorded as a failed task and skipped; the system does not automatically retry abandoned work after a restart. A FlowBot owner can manually requeue a failed task.
 
 ### Subscription quotas
 
