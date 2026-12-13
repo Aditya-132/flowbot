@@ -297,7 +297,7 @@ function isNonBusinessResource(item, url) {
   if (/\b(software|application|mobile app|billing app|pos system|crm|saas|download)\b/.test(title)) return true;
   if (/\/(blog|news|research|resources?|guides?|articles?|press|insights)\//.test(path)) return true;
   if (/youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return true;
-  if (/(^|\.)(apps\.apple\.com|play\.google\.com|capterra\.com|g2\.com|producthunt\.com|getapp\.com|softwareadvice\.com)$/.test(host)) return true;
+  if (/(^|\.)(apps\.apple\.com|play\.google\.com|capterra\.com|g2\.com|producthunt\.com|getapp\.com|softwareadvice\.com|google\.com|google\.co\.id|bing\.com)$/.test(host)) return true;
   if (/sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\//i.test(url.href)) return true;
   if (/research|university|\.edu$|\.ac\./.test(host) && !/restaurant|cafe|salon|shop|clinic|hotel|gym/.test(title + " " + snippet)) return true;
   return false;
@@ -306,7 +306,7 @@ function isBusinessPageEvidence(item, pageEvidence, businessType, location) {
   const title=String(item.title||"").toLowerCase();
   const text=(title+" "+String(item.snippet||"")+" "+String(pageEvidence||"")).toLowerCase();
   if(!text.trim())return false;
-  if(/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper|\b(software|mobile app|billing app|pos system|crm|saas)\b/.test(title))return false;
+  if(/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper|\b(software|mobile app|billing app|pos system|pos|billing|app|application|platform|crm|saas)\b/.test(title))return false;
   const operational=/opening hours|business hours|contact us|call us|visit us|our location|find us|book (now|an appointment|a table)|make a reservation|menu|order online|our services|our products|shop now|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b|hubungi|kontak|telepon|alamat|reservasi|pesan sekarang|jadwalkan|layanan|jam operasional|lokasi|whatsapp/;
   const category=String(businessType||"").toLowerCase().replace(/s$/,"");
   const categoryWords=category.split(/\s+/).filter(x=>x.length>3);
@@ -411,7 +411,7 @@ async function autoQueueOneDraft() {
 async function processLeadTask(campaign, task) {
   const results=await serper(task.query,task.locale);
   const candidates=[];
-  for(const item of results.slice(0,8)){
+  for(const item of results.slice(0,10)){
     const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
     let u;try{u=new URL(link);}catch{continue;}
     const host=u.hostname.toLowerCase().replace(/^www\./,"");
@@ -479,7 +479,7 @@ async function runWorkerOnce() {
   const tasks=safeJson(job.tasks,[]),index=Number(job.task_index)||0;
   const campaignConfig=safeJson(campaign.config,{});
   const targetCount=Math.max(1,Math.min(10000,Number(campaignConfig.targetCount)||100));
-  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND country_code='ID' AND evidence->>'entityType'='business'",[campaign.id]);
+  const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
   const savedLeadCount=Number(leadCountResult.rows[0]?.count||0);
   if(savedLeadCount>=targetCount){
     await store.pool.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL,updated_at=now() WHERE id=$1",[job.id]);
@@ -500,7 +500,7 @@ async function runWorkerOnce() {
     const current=await store.pool.query("SELECT status FROM global_lead_jobs WHERE id=$1",[job.id]);
     if(current.rows[0]?.status==="paused"||current.rows[0]?.status==="cancelled")return {worked:true,jobId:job.id,campaignId:campaign.id,paused:current.rows[0].status==="paused",cancelled:current.rows[0].status==="cancelled"};
     const next=index+1;
-    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND country_code='ID' AND evidence->>'entityType'='business'",[campaign.id]);
+    const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
     const leadCount=Number(countResult.rows[0]?.count||0);
     const targetReached=leadCount>=targetCount,exhausted=next>=tasks.length,done=targetReached||exhausted;
     const finalStatus=targetReached?"completed":(exhausted?"partial":"running");
@@ -515,9 +515,19 @@ async function runWorkerOnce() {
     const attempts=Number(job.task_attempts||0)+1,skip=attempts>=3;
     if(skip){
       const next=index+1,done=next>=tasks.length;
-      await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error=$4,updated_at=now() WHERE id=$1",[job.id,next,done?"completed":"queued",String(error.message||error).slice(0,500)]);
-      await event(campaign.id,"task_skipped",`Skipped a research query after three attempts in ${task.countryName}; the agent will continue.`,{query:task.query,error:String(error.message||error).slice(0,300)});
-      if(done)await store.pool.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);
+      if(done){
+        const config=safeJson(campaign.config,{});
+        const target=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
+        const countResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND evidence->>'entityType'='business'",[campaign.id]);
+        const leadCount=Number(countResult.rows[0]?.count||0),reached=leadCount>=target,status=reached?"completed":"partial";
+        await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error=$4,updated_at=now() WHERE id=$1",[job.id,next,status,String(error.message||error).slice(0,500)]);
+        await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",[campaign.id,status,JSON.stringify({completedTasks:next,totalTasks:tasks.length,leadCount,targetCount:target})]);
+        await event(campaign.id,reached?"agent_completed":"target_not_reached",reached?"Requested lead target reached.":"Research tasks exhausted after retries: saved "+leadCount+" of "+target+" requested businesses.",{leadCount,targetCount:target});
+      }else{
+        await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status='queued',lease_until=NULL,last_error=$3,updated_at=now() WHERE id=$1",[job.id,next,String(error.message||error).slice(0,500)]);
+      }
+      await event(campaign.id,"task_skipped","Skipped a research query after three attempts in "+task.countryName+"; the agent will continue.",{query:task.query,error:String(error.message||error).slice(0,300)});
+    }
     }else{
       const delay=[30,120,300][attempts-1]||300;
       await store.pool.query("UPDATE global_lead_jobs SET status='queued',task_attempts=$2,lease_until=NULL,next_attempt_at=now()+($3 * interval '1 second'),last_error=$4,updated_at=now() WHERE id=$1",[job.id,attempts,delay,String(error.message||error).slice(0,500)]);
