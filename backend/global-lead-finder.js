@@ -203,18 +203,21 @@ async function serper(query, gl) {
   if (!response.ok) throw new Error("Search provider returned HTTP " + response.status);
   return (await response.json()).organic || [];
 }
-async function extractEmails(url) {
+async function extractPublicContacts(url) {
   try {
     const u = new URL(url);
-    if (!["http:","https:"].includes(u.protocol) || privateHost(u.hostname) || u.username || u.password) return [];
+    if (!["http:","https:"].includes(u.protocol) || privateHost(u.hostname) || u.username || u.password) return {emails:[],phones:[],socials:[]};
     const response = await fetch(u.href, {redirect:"manual",signal:AbortSignal.timeout(8000),headers:{"User-Agent":"FlowBotLeadResearch/1.0 (+https://flochatbot.com)"}});
-    if (!response.ok || !/^text\/html/i.test(response.headers.get("content-type") || "")) return [];
+    if (!response.ok || !/^text\/html/i.test(response.headers.get("content-type") || "")) return {emails:[],phones:[],socials:[]};
     const html = (await response.text()).slice(0, 700000);
-    const found = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
     const host = u.hostname.toLowerCase().replace(/^www\./,"");
-    return [...new Set(found.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
+    const foundEmails = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+    const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
       .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
-  } catch { return []; }
+    const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
+    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link)))].slice(0,8);
+    return {emails,phones,socials};
+  } catch { return {emails:[],phones:[],socials:[]}; }
 }
 function businessSearchQuery(sop, country) {
   const short = norm(sop).slice(0,220);
@@ -282,18 +285,18 @@ async function processLeadTask(campaign, task) {
     if(isGov)continue;
     candidates.push({item,title,link,origin:u.origin});
   }
-  const enriched=await Promise.all(candidates.map(async x=>({...x,emails:await extractEmails(x.link)})));
+  const enriched=await Promise.all(candidates.map(async x=>({...x,contacts:await extractPublicContacts(x.link)})));
   let found=0;
   for(const x of enriched){
     const businessName=x.title.replace(/\s*[|–-].*$/,"").slice(0,180);
-    await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,source_url,source_name,evidence,email_status,score)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
+      VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
       ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
       email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
       evidence=global_leads.evidence || EXCLUDED.evidence`,
-      [id(),campaign.id,task.countryCode,businessName,x.origin,x.emails[0]||"",x.link,"Public web search",
-       JSON.stringify({title:x.title,snippet:String(x.item.snippet||"").slice(0,900),query:task.query,discoveredAt:new Date().toISOString(),emailEvidence:x.emails.length?"same-domain website HTML":"no public email found"}),
-       x.emails.length?"public_on_website":"not_found",x.emails.length?70:35]);
+      [id(),campaign.id,task.countryCode,businessName,x.origin,x.contacts.emails[0]||"",x.link,"Public web search",
+       JSON.stringify({title:x.title,snippet:String(x.item.snippet||"").slice(0,900),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],discoveredAt:new Date().toISOString(),emailEvidence:x.contacts.emails.length?"same-domain website HTML":"no public email found",phoneEvidence:x.contacts.phones.length?"tel link published on source website":"no public phone found",socials:x.contacts.socials,contactProvenance:{method:"public source website",personalContactPolicy:"only details explicitly published on this source page"}}),
+       x.contacts.emails.length?"public_on_website":"not_found",x.contacts.emails.length?70:35,x.contacts.phones[0]||""]);
     found++;
   }
   return {found,results:candidates.length};
