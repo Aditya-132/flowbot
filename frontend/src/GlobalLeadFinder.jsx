@@ -15,12 +15,14 @@ export default function GlobalLeadFinder(){
   const [notice,setNotice]=React.useState("");
   const [mapsBusy,setMapsBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
+  const [quota,setQuota]=React.useState(null);
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
-  const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);};
+  const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
-  const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);if(d.quota)setQuota(d.quota);}catch(e){setError(e.message);}finally{setBusy("");}};
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
-    const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount});
+    const safeTarget=Math.min(Number(targetCount)||1,quota?.remaining??(Number(targetCount)||1));
+    const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount:safeTarget});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
   const plan=async()=>{setBusy("plan");setError("");setNotice("");try{await api.planGlobalLeadCampaign(active);await Promise.all([open(active),refresh()]);setNotice("Country plan saved successfully. Now run discovery to create the background job.");}catch(e){setError(e.message);}finally{setBusy("");}};
@@ -35,8 +37,13 @@ export default function GlobalLeadFinder(){
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Google Maps Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setMapsBusy(false);}};
-  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research cancelled; saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
   return <div className="fbw-page" style={{maxWidth:1320}}>
+    {quota&&<div style={{...card,marginBottom:14,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
+      <div><div style={{fontSize:12,fontWeight:800}}>Global Lead Finder quota · {String(quota.plan||"free").toUpperCase()}</div>
+        <div style={{fontSize:11,color:"#66756b",marginTop:4}}>{quota.used} / {quota.limit} leads used · {quota.resetsDaily?"Resets daily":"Lifetime allowance"}</div></div>
+      <div style={{fontSize:13,fontWeight:800,color:quota.remaining>0?"#176b46":"#a12c24"}}>{quota.remaining} remaining</div>
+    </div>}
     <div className="fbw-callout"><b>Autonomous, general-purpose lead intelligence</b><span>Describe any product, service or ideal customer. The Sarvam-powered agent reasons about who may need it now, discovers promising audience segments, chooses relevant country-specific sources and records evidence. It is not limited to businesses or real estate.</span></div>
     <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(260px,.9fr)",gap:14,alignItems:"start"}}>
       <section style={card}>
@@ -48,7 +55,7 @@ export default function GlobalLeadFinder(){
         <textarea value={sop} onChange={e=>setSop(e.target.value)} rows={5} placeholder="Find independent small and medium manufacturing businesses that may need workflow automation. Prioritise companies with an active website and public business contact email. Exclude large multinational corporations…" style={field}/>
         <div style={{display:"flex",gap:12,alignItems:"center",marginTop:13,flexWrap:"wrap"}}>
           <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max="10000" value={targetCount} onChange={e=>setTargetCount(e.target.value)} style={{...field,width:110}}/>
-          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()} onClick={create}>{busy==="create"?"Creating…":"Create mission →"}</button>
+          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"Lead quota reached":busy==="create"?"Creating…":"Create mission →"}</button>
         </div>
       </section>
       <section style={card}>
@@ -62,7 +69,7 @@ export default function GlobalLeadFinder(){
     <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Saved country plans, discovery status and lead evidence.</p></div><button className="fbw-secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Refresh</button></div>
     <div className="fbw-list">{campaigns.map(c=><button key={c.id} className="fbw-list-row" onClick={()=>open(c.id)}><span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span><span className="fbw-status">{c.status.toUpperCase()}</span><span>→</span></button>)}{!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}</div>
     {detail&&<section style={{...card,marginTop:16}}>
-      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>Status: {detail.campaign.status} · Countries: {detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Planning…":"Build / refresh plan"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Run discovery →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Cancel</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Cancel</button></>:null}</div></div>
+      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>Status: {detail.campaign.status} · Countries: {detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Planning…":"Build / refresh plan"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Run discovery →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
       <div style={{marginTop:12,padding:12,borderRadius:10,background:"#f7faf8",fontSize:11,color:"#58675d"}}><b>Background worker:</b> {detail.campaign.status} {detail.campaign.progress?.totalTasks?`· ${detail.campaign.progress.completedTasks||0}/${detail.campaign.progress.totalTasks} tasks completed`:""}<div style={{color:"#87938a",marginTop:4}}>Progress and checkpoints are stored in PostgreSQL. Research continues independently of this page when a worker/cron runner is configured.</div></div>
       <div className="fbw-grid fbw-grid-2" style={{marginTop:16}}>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.length||0}</div></div>
