@@ -238,15 +238,56 @@ function businessSearchQuery(sop, country) {
   const short = norm(sop).slice(0,220);
   return `${short} businesses companies ${country} official website contact email`;
 }
+function isBuyerIntentCampaign(sop) {
+  return /\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(String(sop||""));
+}
+function buyerIntentQueries(sop, country) {
+  const brief=norm(sop).slice(0,180), place=country.name||"India";
+  return [
+    {query:`"${brief}" ("looking to buy" OR "want to buy" OR "need a flat")`,audience:"Explicit property buyer",audienceReason:"Search for first-person, explicit buying requirements.",sourceTypes:["public_classified","community_post"]},
+    {query:`site:reddit.com "${brief}" (buy OR buying OR looking) ${place}`,audience:"Community buyer discussion",audienceReason:"Public community discussions may contain volunteered purchase requirements.",sourceTypes:["community_post"]},
+    {query:`"${brief}" "buyer requirement" OR "property wanted" ${place}`,audience:"Property wanted advertisements",audienceReason:"Find public wanted ads rather than seller inventory.",sourceTypes:["public_classified"]},
+    {query:`"${brief}" "looking for a 2BHK" OR "looking for a 3BHK" ${place}`,audience:"Specific BHK requirement",audienceReason:"Find posts with concrete home requirements.",sourceTypes:["community_post","public_classified"]},
+    {query:`site:quikr.com "${brief}" (wanted OR buyer OR requirement)`,audience:"Classified buyer requirement",audienceReason:"Search publicly indexed wanted advertisements.",sourceTypes:["public_classified"]},
+    {query:`"${brief}" "flat for purchase" "budget" ${place}`,audience:"Budget-qualified buyer",audienceReason:"Find explicit budget and purchase-intent signals.",sourceTypes:["community_post","public_classified"]}
+  ];
+}
+async function readPublicPageEvidence(url) {
+  try {
+    const u=new URL(url);
+    if(!["http:","https:"].includes(u.protocol)||privateHost(u.hostname)||u.username||u.password)return "";
+    const response=await fetch(u.href,{redirect:"manual",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"FlowBotPublicResearch/1.0 (+https://flochatbot.com)"}});
+    if(!response.ok||!/^text\/html/i.test(response.headers.get("content-type")||""))return "";
+    const html=(await response.text()).slice(0,500000);
+    return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ")
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi," ").replace(/<[^>]+>/g," ")
+      .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
+      .replace(/\s+/g," ").trim().slice(0,6000);
+  } catch { return ""; }
+}
+function scoreBuyerIntent(text) {
+  const s=String(text||"").toLowerCase();
+  const signals=[
+    [/looking to buy|want to buy|willing to buy|planning to buy|need to buy|searching for.*(flat|house|home|property)/,30],
+    [/looking for.*(flat|apartment|2bhk|3bhk|house|home)|need.*(flat|apartment|2bhk|3bhk)/,25],
+    [/buyer requirement|property wanted|flat wanted|want to purchase|purchase a flat|buy a flat/,25],
+    [/\b(budget|\d+\s*(lakh|lac|cr|crore))\b/,12],
+    [/\b(lb nagar|hyderabad|2bhk|3bhk|gated community|ready to move)\b/,10],
+    [/for sale|owner selling|rent|rental|broker|agent|advertisement|property listing/, -20]
+  ];
+  return Math.max(0,Math.min(100,signals.reduce((score,[pattern,weight])=>score+(pattern.test(s)?weight:0),0)));
+}
 function campaignTasks(campaign, plan) {
   const tasks=[];
+  const buyerMode=isBuyerIntentCampaign(campaign.sop);
   for(const country of plan.countries||[]){
     const audienceTasks=(plan.targetAudiences||[]).flatMap(a=>(Array.isArray(a.searchQueriesByCountry?.[country.code])?a.searchQueriesByCountry[country.code]:[]).map(query=>({query,audience:a.segment,audienceReason:a.whyNow,qualificationRules:a.qualificationRules||[],sourceTypes:a.sourceTypes||[]})));
     const plannedQueries=(Array.isArray(country.searchQueries)?country.searchQueries:[]).map(query=>({query,audience:"SOP-wide discovery",audienceReason:"Agent-generated country research query",qualificationRules:plan.qualificationRules||[],sourceTypes:[]}));
-    const tasksForCountry=[...audienceTasks,...plannedQueries];
+    const targetedQueries=buyerMode&&country.code==="IN"?buyerIntentQueries(campaign.sop,country):[];
+    const tasksForCountry=[...targetedQueries,...audienceTasks,...plannedQueries];
     if(!tasksForCountry.length)tasksForCountry.push({query:businessSearchQuery(campaign.sop,country.name),audience:"Fallback discovery",audienceReason:"No audience-specific query was returned by the planner.",qualificationRules:plan.qualificationRules||[],sourceTypes:[]});
     const seen=new Set();
-    for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes});}
+    for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,buyerIntent:buyerMode});}
   }
   return tasks.slice(0,120);
 }
@@ -300,18 +341,24 @@ async function processLeadTask(campaign, task) {
     if(isGov)continue;
     candidates.push({item,title,link,origin:u.origin});
   }
-  const enriched=await Promise.all(candidates.map(async x=>({...x,contacts:await extractPublicContacts(x.link)})));
+  const buyerMode=!!task.buyerIntent;
+  const enriched=await Promise.all(candidates.map(async x=>buyerMode
+    ?({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:{emails:[],phones:[],socials:[]}})
+    :({...x,contacts:await extractPublicContacts(x.link)})));
   let found=0;
   for(const x of enriched){
-    const businessName=x.title.replace(/\s*[|–-].*$/,"").slice(0,180);
+    const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
+    const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
+    if(buyerMode&&intentScore<25)continue;
+    const businessName=(buyerMode?"Buyer enquiry — ":"")+x.title.replace(/\s*[|–-].*$/,"").slice(0,160);
     await store.pool.query(`INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
       VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
       ON CONFLICT(campaign_id,country_code,business_name,website) DO UPDATE SET
       email=CASE WHEN global_leads.email='' THEN EXCLUDED.email ELSE global_leads.email END,
       evidence=global_leads.evidence || EXCLUDED.evidence`,
       [id(),campaign.id,task.countryCode,businessName,x.origin,x.contacts.emails[0]||"",x.link,"Public web search",
-       JSON.stringify({title:x.title,snippet:String(x.item.snippet||"").slice(0,900),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],discoveredAt:new Date().toISOString(),emailEvidence:x.contacts.emails.length?"same-domain website HTML":"no public email found",phoneEvidence:x.contacts.phones.length?"tel link published on source website":"no public phone found",socials:x.contacts.socials,contactProvenance:{method:"public source website",personalContactPolicy:"only details explicitly published on this source page"}}),
-       x.contacts.emails.length?"public_on_website":"not_found",x.contacts.emails.length?70:35,x.contacts.phones[0]||""]);
+       JSON.stringify({entityType:buyerMode?"individual_buyer_intent":"business",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,buyerIntentSignals:buyerMode?["explicit purchase-language scoring","public search result and accessible page evidence"]:[],discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected for individual buyer research":(x.contacts.emails.length?"same-domain website HTML":"no public email found"),phoneEvidence:buyerMode?"not collected for individual buyer research":(x.contacts.phones.length?"tel link published on source website":"no public phone found"),socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search snippet and accessible page text":"public source website",personalContactPolicy:buyerMode?"No personal phone, email, profile enrichment or identity inference; only public post evidence is retained.":"only details explicitly published on this source page"}}),
+       buyerMode?"not_collected":(x.contacts.emails.length?"public_on_website":"not_found"),buyerMode?intentScore:(x.contacts.emails.length?70:35),buyerMode?"":(x.contacts.phones[0]||"")]);
     found++;
   }
   return {found,results:candidates.length};
