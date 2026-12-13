@@ -549,7 +549,7 @@ router.post("/campaigns", async (req,res,next) => {
     await ensureTables();
     const sop=norm(req.body?.sop);
     const countries=normalizeCountries(req.body?.countries);
-    if (/\\bTarget Country\\b[\\s:*]*Indonesia|\\bIndonesia only\\b|Excluded Countries[^\\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
+    if (/\bTarget Country\b[\s:*]*Indonesia|\bIndonesia only\b|Excluded Countries[^\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
     if(sop.length<12) return res.status(400).json({error:"Describe the business or lead you want to find in the SOP (at least 12 characters)."});
     if(!countries.length) return res.status(400).json({error:"Enter at least one country using its name or ISO-2 code."});
     const config={targetCount:req.body?.targetCount,industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
