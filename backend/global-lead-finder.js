@@ -605,7 +605,7 @@ async function runWorkerOnce() {
     UPDATE global_lead_jobs
        SET task_index=task_index+1,task_attempts=0,status='queued',lease_until=NULL,
            last_error='Skipped after worker stopped during the second attempt.',updated_at=now()
-     WHERE status='running' AND lease_until < now() AND task_attempts>=2
+     WHERE status='running' AND lease_until < now()
      RETURNING id,campaign_id,task_index,tasks,last_error
   `);
   for(const row of abandoned.rows){
@@ -618,11 +618,10 @@ async function runWorkerOnce() {
   }
   const claimed=await store.pool.query(`WITH candidate AS (
     SELECT id FROM global_lead_jobs
-    WHERE (status='queued' OR (status='running' AND lease_until < now()))
-      AND next_attempt_at <= now()
+    WHERE status='queued' AND next_attempt_at <= now()
     ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
   )
-  UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '5 minutes',
+  UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '10 minutes',
     task_attempts=task_attempts+1,attempts=attempts+1,updated_at=now()
   FROM candidate WHERE j.id=candidate.id RETURNING j.*`);
   const job=claimed.rows[0];
