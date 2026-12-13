@@ -242,7 +242,7 @@ function isBuyerIntentCampaign(sop) {
   return /\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(String(sop||""));
 }
 function buyerIntentQueries(sop, country) {
-  const location=(String(sop||"").match(/\\b(?:in|near|around)\\s+([a-z][a-z\\s,-]{2,60})/i)||[])[1]?.trim().replace(/[.,]+$/,"")||"";
+  const location=(String(sop||"").match(/\b(?:in|near|around)\s+([a-z][a-z\s,-]{2,60})/i)||[])[1]?.trim().replace(/[.,]+$/,"")||"";
   const place=location||country.name||"India";
   return [
     {query:`("looking to buy" OR "want to buy" OR "need a flat") (flat OR apartment OR 2BHK OR 3BHK) "${place}"`,audience:"Explicit property buyer",audienceReason:"Search for first-person, explicit buying requirements in the requested locality.",sourceTypes:["public_classified","community_post"]},
