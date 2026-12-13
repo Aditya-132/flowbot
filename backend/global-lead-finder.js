@@ -527,7 +527,6 @@ async function runWorkerOnce() {
         await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status='queued',lease_until=NULL,last_error=$3,updated_at=now() WHERE id=$1",[job.id,next,String(error.message||error).slice(0,500)]);
       }
       await event(campaign.id,"task_skipped","Skipped a research query after three attempts in "+task.countryName+"; the agent will continue.",{query:task.query,error:String(error.message||error).slice(0,300)});
-    }
     }else{
       const delay=[30,120,300][attempts-1]||300;
       await store.pool.query("UPDATE global_lead_jobs SET status='queued',task_attempts=$2,lease_until=NULL,next_attempt_at=now()+($3 * interval '1 second'),last_error=$4,updated_at=now() WHERE id=$1",[job.id,attempts,delay,String(error.message||error).slice(0,500)]);
