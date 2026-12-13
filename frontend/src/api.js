@@ -120,6 +120,10 @@ export const api = {
   resumeGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/resume`, "POST", {}).then(j),
   cancelGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/cancel`, "POST", {}).then(j),
   globalLeadCampaign: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}`).then(j),
+  downloadBuyerIntentExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/buyer-export`).then(async (response) => {
+    if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Buyer Excel download failed."); }
+    return response.blob();
+  }),
   saveGoogleMapsExcel: (id, rows) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/maps-export`, "POST", { rows }).then(j),
   downloadGoogleMapsExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/maps-export`).then(async (response) => {
     if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Excel download failed."); }
