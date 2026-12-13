@@ -146,7 +146,7 @@ async function ensureTables() {
     );
   `);
   await store.pool.query(`
-    DO $
+    DO $migration$
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM global_lead_usage_migrations WHERE migration_key='seed_existing_leads_v1') THEN
         INSERT INTO global_lead_usage(user_id, lead_key, campaign_id, lead_id, usage_date)
@@ -170,7 +170,7 @@ async function ensureTables() {
         INSERT INTO global_lead_usage_migrations(migration_key) VALUES('seed_existing_leads_v1')
         ON CONFLICT DO NOTHING;
       END IF;
-    END $;
+    END $migration$;
   `);
 }
 async function event(campaignId, type, message, detail = {}) {
@@ -202,12 +202,12 @@ async function getLeadQuota(userId) {
 }
 function leadIdentityKey({countryCode,businessName,website,email,phone}) {
   if (website) {
-    try { return 'website:' + new URL(website).hostname.toLowerCase().replace(/^www\\./,''); } catch {}
+    try { return 'website:' + new URL(website).hostname.toLowerCase().replace(/^www\./,''); } catch {}
   }
-  const digits=String(phone||'').replace(/\\D/g,'');
+  const digits=String(phone||'').replace(/\D/g,'');
   if(digits)return 'phone:'+digits;
   if(email)return 'email:'+String(email).trim().toLowerCase();
-  return 'name:'+String(countryCode||'').toLowerCase()+':'+String(businessName||'').trim().toLowerCase().replace(/\\s+/g,' ');
+  return 'name:'+String(countryCode||'').toLowerCase()+':'+String(businessName||'').trim().toLowerCase().replace(/\s+/g,' ');
 }
 async function saveBusinessLead(campaign, lead) {
   const client=await store.pool.connect();
