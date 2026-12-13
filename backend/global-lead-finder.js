@@ -231,13 +231,56 @@ async function extractPublicContacts(url) {
     const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
       .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
     const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
-    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link)))].slice(0,8);
+    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\\.php|sharing\\/share-offsite|intent\\/tweet|cws\\/share|favicon|\\/s\\/desktop\\/)/i.test(link)))].slice(0,8);
     return {emails,phones,socials};
   } catch { return {emails:[],phones:[],socials:[]}; }
 }
-function businessSearchQuery(sop, country) {
-  const short = norm(sop).slice(0,220);
-  return `${short} businesses companies ${country} official website contact email`;
+const DEFAULT_SMALL_BUSINESS_TYPES = [
+  "restaurants", "cafes", "bakeries", "salons", "barbershops", "gyms",
+  "dental clinics", "medical clinics", "travel agencies", "hotels",
+  "retail shops", "grocery stores", "auto repair shops", "plumbers",
+  "electricians", "cleaning services", "accounting firms", "real estate agencies"
+];
+function businessDiscoveryQueries(sop, country, plan) {
+  const text = String(sop || "").toLowerCase();
+  const explicit = DEFAULT_SMALL_BUSINESS_TYPES.filter(type =>
+    type.split(/\\s+/).some(word => word.length > 3 && text.includes(word.replace(/s$/, "")))
+  );
+  const planned = (Array.isArray(plan.businessTypes) ? plan.businessTypes : [])
+    .map(x => norm(x).toLowerCase()).filter(x => x && x.length < 50);
+  const broad = /small businesses|small business|local businesses|all industries|worldwide|globally/i.test(text);
+  const types = [...new Set([...(explicit.length ? explicit : []), ...planned, ...(broad || (!explicit.length && !planned.length) ? DEFAULT_SMALL_BUSINESS_TYPES : [])])].slice(0, 18);
+  return types.map(type => ({
+    query: `"${type}" "${country.name}" (contact OR website OR address OR booking OR menu) -blog -news -guide -research -report -template -course -jobs -careers`,
+    businessType: type,
+    audience: "Actual small business discovery",
+    audienceReason: "Find individual operating businesses and their official business pages, not articles discussing small businesses.",
+    sourceTypes: ["business_website", "public_business_directory"]
+  }));
+}
+function isNonBusinessResource(item, url) {
+  const title = String(item.title || "").toLowerCase();
+  const snippet = String(item.snippet || "").toLowerCase();
+  const path = String(url.pathname || "").toLowerCase();
+  const host = String(url.hostname || "").toLowerCase().replace(/^www\\./, "");
+  if (/how to|what is|guide|tips|template|sop|research|study|report|whitepaper|webinar|course|podcast|press release|small business.*(adopt|ai|trend|strategy)|\b(blog|news|article)\b/.test(title)) return true;
+  if (/\\/(blog|news|research|resources?|guides?|articles?|press|insights)\\//.test(path)) return true;
+  if (/youtube\\.com$|youtu\\.be$|facebook\\.com$|linkedin\\.com$|instagram\\.com$|tiktok\\.com$|x\\.com$|twitter\\.com$/.test(host)) return true;
+  if (/sharer\\.php|sharing\\/share-offsite|intent\\/tweet|cws\\/share|favicon|\\/s\\/desktop\\//i.test(url.href)) return true;
+  if (/research|university|\\.edu$|\\.ac\\./.test(host) && !/restaurant|cafe|salon|shop|clinic|hotel|gym/.test(title + " " + snippet)) return true;
+  return false;
+}
+function isBusinessPageEvidence(item, pageEvidence, businessType) {
+  const title = String(item.title || "").toLowerCase();
+  const text = (title + " " + String(item.snippet || "") + " " + String(pageEvidence || "")).toLowerCase();
+  if (!text.trim()) return false;
+  if (/how to|what is|guide|template|research paper|case study|market report|industry report|webinar|course|whitepaper/.test(title)) return false;
+  const operational = /opening hours|business hours|contact us|call us|visit us|our location|find us|book (now|an appointment|a table)|make a reservation|menu|order online|our services|our products|shop now|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b/;
+  const category = String(businessType || "").toLowerCase().replace(/s$/, "");
+  const categoryWords = category.split(/\\s+/).filter(x => x.length > 3);
+  const categoryMatch = categoryWords.length ? categoryWords.some(word => text.includes(word)) :
+    /restaurant|cafe|bakery|salon|barber|gym|clinic|dentist|hotel|shop|store|agency|plumb|electric|clean|repair|account|studio|boutique|business/.test(text);
+  return categoryMatch && operational.test(text);
 }
 function isBuyerIntentCampaign(sop) {
   return /\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(String(sop||""));
@@ -286,10 +329,11 @@ function campaignTasks(campaign, plan) {
     const audienceTasks=(plan.targetAudiences||[]).flatMap(a=>(Array.isArray(a.searchQueriesByCountry?.[country.code])?a.searchQueriesByCountry[country.code]:[]).map(query=>({query,audience:a.segment,audienceReason:a.whyNow,qualificationRules:a.qualificationRules||[],sourceTypes:a.sourceTypes||[]})));
     const plannedQueries=(Array.isArray(country.searchQueries)?country.searchQueries:[]).map(query=>({query,audience:"SOP-wide discovery",audienceReason:"Agent-generated country research query",qualificationRules:plan.qualificationRules||[],sourceTypes:[]}));
     const targetedQueries=buyerMode&&country.code==="IN"?buyerIntentQueries(campaign.sop,country):[];
-    const tasksForCountry=[...targetedQueries,...audienceTasks,...plannedQueries];
+    const businessQueries=buyerMode?[]:businessDiscoveryQueries(campaign.sop,country,plan);
+    const tasksForCountry=[...targetedQueries,...businessQueries,...audienceTasks,...plannedQueries];
     if(!tasksForCountry.length)tasksForCountry.push({query:businessSearchQuery(campaign.sop,country.name),audience:"Fallback discovery",audienceReason:"No audience-specific query was returned by the planner.",qualificationRules:plan.qualificationRules||[],sourceTypes:[]});
     const seen=new Set();
-    for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,buyerIntent:buyerMode});}
+    for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,businessType:item.businessType||"",buyerIntent:buyerMode});}
   }
   return tasks.slice(0,120);
 }
@@ -338,7 +382,7 @@ async function processLeadTask(campaign, task) {
     const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
     let u;try{u=new URL(link);}catch{continue;}
     const host=u.hostname.toLowerCase().replace(/^www\./,"");
-    if(privateHost(host)||!/^https?:$/.test(u.protocol)||isGoogleMapsUrl(link))continue;
+    if(privateHost(host)||!/^https?:$/.test(u.protocol)||isGoogleMapsUrl(link)||isNonBusinessResource(item,u))continue;
     const isGov=/\.gov\.|\.gov$|\.gov\.[a-z]{2,}$|\.gouv\.|\.govt\.|\.go\.[a-z]{2,}$/i.test(host);
     if(isGov)continue;
     candidates.push({item,title,link,origin:u.origin});
@@ -346,9 +390,10 @@ async function processLeadTask(campaign, task) {
   const buyerMode=!!task.buyerIntent;
   const enriched=await Promise.all(candidates.map(async x=>buyerMode
     ?({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:{emails:[],phones:[],socials:[]}})
-    :({...x,contacts:await extractPublicContacts(x.link)})));
+    :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
   let found=0;
   for(const x of enriched){
+    if(!buyerMode&&!isBusinessPageEvidence(x.item,x.pageEvidence,task.businessType))continue;
     const combinedEvidence=[x.title,String(x.item.snippet||""),x.pageEvidence||""].join(" ");
     const intentScore=buyerMode?scoreBuyerIntent(combinedEvidence):0;
     if(buyerMode&&intentScore<25)continue;
