@@ -1097,7 +1097,7 @@ const GLOBAL_LEAD_FINDER = {
     operatingSystem: "Web",
     url: "https://flochatbot.com/global-lead-finder",
     description: "Country-based B2B lead research campaigns guided by an ideal customer profile and standard operating procedure, with public-source evidence review and supported Excel exports.",
-    featureList: ["Global B2B lead research campaigns by country", "Business lead discovery by industry and ideal customer profile", "Public business website and contact research with source evidence", "Sales prospecting campaign controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Business lead discovery by industry and target account criteria", "Public business website and contact research with source evidence", "Sales prospecting campaign controls", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
   }],
   body: `
 <style>
