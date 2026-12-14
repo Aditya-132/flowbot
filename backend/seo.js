@@ -10,6 +10,7 @@ const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
 const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
+const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
 const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
@@ -326,7 +327,7 @@ ${crumbs}
 ${page.path !== "/" && page.h1 && !page.body.includes("<h1") ? `<h1>${esc(page.h1)}</h1>` : ""}
 ${page.body}
 ${page.faqs && page.faqs.length ? `<section id="faq"><h2>Frequently asked questions</h2>${faqHtml(page.faqs)}</section>` : ""}
-${CTA_BAND}
+${page.ctaBand || CTA_BAND}
 </main>
 ${page.exitIntent ? EXIT_CTA : ""}
 ${FOOTER}
@@ -1178,7 +1179,7 @@ const GLOBAL_LEAD_FINDER = {
 </div>`,
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
