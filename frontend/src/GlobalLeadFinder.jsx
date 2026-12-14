@@ -93,9 +93,9 @@ export default function GlobalLeadFinder(){
   return <div className="fbw-page" style={{maxWidth:1320}}>
     {quota&&<div style={{...card,marginBottom:14,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
       <div><div style={{fontSize:12,fontWeight:800}}>Your lead credits</div>
-        <div style={{fontSize:11,color:"#66756b",marginTop:4}}>{quota.used} used · {quota.limit} purchased in total</div>
-        <div style={{fontSize:13,fontWeight:850,color:quota.remaining>0?"#176b46":"#a12c24",marginTop:5}}>{quota.remaining} credits available</div></div>
-      <button className="fbw-primary" type="button" onClick={()=>{setPurchaseError("");setPurchaseOpen(true);}}>＋ Purchase more leads</button>
+        {quota.unlimited?<div style={{fontSize:11,color:"#66756b",marginTop:4}}>FlowBot admin account</div>:<div style={{fontSize:11,color:"#66756b",marginTop:4}}>{quota.used} used · {quota.limit} purchased in total</div>}
+        <div style={{fontSize:13,fontWeight:850,color:"#176b46",marginTop:5}}>{quota.unlimited?"Unlimited lead credits":`${quota.remaining} credits available`}</div></div>
+      {!quota.unlimited&&<button className="fbw-primary" type="button" onClick={()=>{setPurchaseError("");setPurchaseOpen(true);}}>＋ Purchase more leads</button>}
     </div>}
     <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(260px,.9fr)",gap:14,alignItems:"start"}}>
       <section style={card}>

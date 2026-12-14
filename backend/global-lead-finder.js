@@ -198,11 +198,24 @@ async function ensureTables() {
 async function event(campaignId, type, message, detail = {}) {
   await store.pool.query("INSERT INTO global_agent_events(campaign_id,event_type,message,detail) VALUES($1,$2,$3,$4)", [campaignId,type,message,JSON.stringify(detail)]);
 }
+function configuredAdminEmails() {
+  return String(process.env.FLOWBOT_ADMIN_EMAILS||process.env.FLOWBOT_ADMIN_EMAIL||"")
+    .split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+}
+async function isAdminUserId(userId, db=store.pool) {
+  const admins=configuredAdminEmails();
+  if(!admins.length)return false;
+  const result=await db.query("SELECT lower(email) AS email FROM users WHERE id=$1",[String(userId)]);
+  return admins.includes(String(result.rows[0]?.email||"").trim().toLowerCase());
+}
 async function getLeadQuota(userId) {
+  if(await isAdminUserId(userId)) {
+    return {plan:"admin",used:0,limit:null,remaining:Number.MAX_SAFE_INTEGER,resetsDaily:false,unlimited:true};
+  }
   await store.pool.query("INSERT INTO global_lead_credit_wallet(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[String(userId)]);
   const result=await store.pool.query("SELECT balance,total_purchased,total_used FROM global_lead_credit_wallet WHERE user_id=$1",[String(userId)]);
   const wallet=result.rows[0]||{balance:0,total_purchased:0,total_used:0};
-  return {plan:"prepaid",used:Number(wallet.total_used||0),limit:Number(wallet.total_purchased||0),remaining:Number(wallet.balance||0),resetsDaily:false};
+  return {plan:"prepaid",used:Number(wallet.total_used||0),limit:Number(wallet.total_purchased||0),remaining:Number(wallet.balance||0),resetsDaily:false,unlimited:false};
 }
 function leadIdentityKey({countryCode,businessName,website,email,phone,sourceUrl,evidence}) {
   if(evidence?.entityType==="individual_buyer_intent")return "buyer:"+(sourceUrl||("name:"+String(countryCode||"")+":"+String(businessName||"")));
@@ -219,12 +232,13 @@ async function saveLeadWithinQuota(campaign, lead) {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[String(campaign.user_id)]);
+    const isAdmin=await isAdminUserId(campaign.user_id,client);
     await client.query("INSERT INTO global_lead_credit_wallet(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[String(campaign.user_id)]);
     const wr=await client.query("SELECT balance,total_purchased,total_used FROM global_lead_credit_wallet WHERE user_id=$1 FOR UPDATE",[String(campaign.user_id)]);
     const wallet=wr.rows[0]||{balance:0,total_purchased:0,total_used:0};
     const usageDate=new Date().toISOString().slice(0,10),leadKey=leadIdentityKey(lead);
     const prior=await client.query("SELECT 1 FROM global_lead_usage WHERE user_id=$1 AND lead_key=$2",[String(campaign.user_id),leadKey]);
-    if(!prior.rowCount&&Number(wallet.balance)<=0){
+    if(!isAdmin&&!prior.rowCount&&Number(wallet.balance)<=0){
       await client.query("COMMIT");
       return {saved:false,quotaReached:true,used:Number(wallet.total_used||0),limit:Number(wallet.total_purchased||0),remaining:0};
     }
@@ -245,15 +259,19 @@ async function saveLeadWithinQuota(campaign, lead) {
     const counted=ledger.rowCount===1;
     let balance=Number(wallet.balance||0),used=Number(wallet.total_used||0);
     if(counted){
-      const debit=await client.query(`
-        UPDATE global_lead_credit_wallet SET balance=balance-1,total_used=total_used+1,updated_at=now()
-        WHERE user_id=$1 AND balance>0 RETURNING balance,total_used
-      `,[String(campaign.user_id)]);
-      if(!debit.rowCount)throw new Error("Lead credits were exhausted while saving a lead.");
-      balance=Number(debit.rows[0].balance);used=Number(debit.rows[0].total_used);
+      if(isAdmin) {
+        used++;
+      } else {
+        const debit=await client.query(`
+          UPDATE global_lead_credit_wallet SET balance=balance-1,total_used=total_used+1,updated_at=now()
+          WHERE user_id=$1 AND balance>0 RETURNING balance,total_used
+        `,[String(campaign.user_id)]);
+        if(!debit.rowCount)throw new Error("Lead credits were exhausted while saving a lead.");
+        balance=Number(debit.rows[0].balance);used=Number(debit.rows[0].total_used);
+      }
     }
     await client.query("COMMIT");
-    return {saved:true,counted,quotaReached:balance<=0,used,limit:Number(wallet.total_purchased||0),remaining:balance};
+    return {saved:true,counted,quotaReached:!isAdmin&&balance<=0,used,limit:isAdmin?null:Number(wallet.total_purchased||0),remaining:isAdmin?Number.MAX_SAFE_INTEGER:balance,unlimited:isAdmin};
   }catch(error){await client.query("ROLLBACK");throw error;}
   finally{client.release();}
 }
