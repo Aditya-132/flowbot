@@ -1101,85 +1101,175 @@ const GLOBAL_LEAD_FINDER = {
   }],
   body: `
 <style>
-.glf-page{--g:#08794c;--ink:#10291c;--muted:#526b5c;color:var(--ink)}
-.glf-hero{background:radial-gradient(circle at 85% 15%,#16865d 0,transparent 30%),linear-gradient(120deg,#082f20,#07583b 68%,#08794c);color:#fff;border-radius:20px;padding:clamp(28px,5vw,58px);margin:24px 0 30px;display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center;overflow:hidden}
-.glf-hero h1{color:#fff;font-size:clamp(32px,5vw,52px);line-height:1.08;letter-spacing:-1.7px;margin:12px 0 16px}
-.glf-hero p{color:#d8eee2;font-size:17px;line-height:1.8;margin:0 0 22px}
-.glf-eyebrow{font-size:10px;font-weight:850;letter-spacing:1.5px;color:#c6f5d8;text-transform:uppercase}
-.glf-cta{display:inline-block;background:#fff;color:#075b3c!important;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:850}
-.glf-cta:hover{background:#e9fff1}
-.glf-preview{border:1px solid #ffffff38;background:#ffffff15;border-radius:16px;padding:16px;box-shadow:0 20px 50px #001c1240}
-.glf-preview-card{background:#fff;color:#17301f;border-radius:11px;padding:15px;margin-top:10px;font-size:12px}
-.glf-preview-card b{display:block;font-size:16px;margin:4px 0 10px}
-.glf-preview-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #e9f0eb;color:#536b5d}
-.glf-pill{background:#e5f8ed;color:#08794c;padding:3px 8px;border-radius:99px;font-weight:800}
-.glf-points{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px;color:#d6f4e0;font-size:11px;font-weight:700}
-.glf-page section{padding:25px 0}
-.glf-page h2{font-size:clamp(24px,3.5vw,34px);letter-spacing:-.7px;margin:8px 0 12px}
-.glf-page h3{font-size:17px;margin:0 0 8px}
-.glf-kicker{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--g);font-weight:900}
-.glf-intro{color:var(--muted);font-size:15px;max-width:780px;line-height:1.8}
-.glf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:20px}
-.glf-card{background:#fff;border:1px solid #e2ede6;border-radius:13px;padding:19px}
-.glf-card p,.glf-step p{color:var(--muted);font-size:14px;line-height:1.75;margin:0}
-.glf-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:#e7f8ee;color:#08794c;font-size:19px;margin-bottom:12px}
-.glf-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
-.glf-step{border:1px solid #e2ede6;background:#fff;border-radius:13px;padding:20px}
-.glf-step b{font-size:10px;color:#08794c;letter-spacing:1px}
-.glf-cols{display:grid;grid-template-columns:1fr 1fr;gap:25px;align-items:center}
-.glf-table{background:#fff;border:1px solid #e2ede6;border-radius:12px;padding:14px}
-.glf-table-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:9px;border-bottom:1px solid #edf2ee;font-size:11px;color:#536b5d}
-.glf-table-row:first-child{background:#eaf7ee;color:#08794c;font-weight:850}
-.glf-search-groups{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}
-.glf-search-group{background:#fff;border:1px solid #e2ede6;border-radius:12px;padding:16px}
-.glf-search-group h3{font-size:13px;color:#08794c}
-.glf-chip{display:inline-block;background:#eff8f2;border:1px solid #e0eee5;border-radius:99px;padding:5px 9px;margin:3px;color:#496456;font-size:11px}
-.glf-faq{background:#fff;border:1px solid #e2ede6;border-radius:11px;padding:14px 17px;margin:9px 0}
-.glf-faq summary{font-weight:750;cursor:pointer}
-.glf-faq p{font-size:14px;color:var(--muted);margin:10px 0 2px}
-.glf-band{background:linear-gradient(120deg,#082f20,#08794c);border-radius:16px;padding:28px;text-align:center;color:#fff;margin:28px 0}
-.glf-band h2{color:#fff}.glf-band p{color:#d8eee2}
-@media(max-width:700px){.glf-hero{grid-template-columns:1fr}.glf-steps,.glf-cols,.glf-search-groups{grid-template-columns:1fr}.glf-preview{max-width:100%}}
+.glf-page{--glf-ink:#10251c;--glf-muted:#63766c;--glf-green:#08794c;--glf-line:#e4ece7;--glf-soft:#f4f8f5;color:var(--glf-ink);font-family:inherit}
+.glf-page *{box-sizing:border-box}
+.glf-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(360px,.98fr);gap:clamp(28px,5vw,64px);align-items:center;min-height:530px;padding:clamp(28px,5vw,66px);margin:24px 0 42px;border:1px solid #e0eae3;border-radius:28px;background:radial-gradient(ellipse at 90% 8%,#d9f4e5 0,transparent 38%),linear-gradient(135deg,#f7fbf8 0%,#edf6f0 55%,#e5f3e9 100%);overflow:hidden}
+.glf-hero:before{content:"";position:absolute;z-index:-1;width:480px;height:480px;border:1px solid #d8e9dd;border-radius:50%;right:-190px;bottom:-300px;box-shadow:0 0 0 38px #ffffff42,0 0 0 78px #ffffff2e}
+.glf-hero-copy{max-width:620px}
+.glf-eyebrow{display:inline-flex;align-items:center;gap:9px;color:#08794c;font-size:11px;font-weight:850;letter-spacing:1.5px;text-transform:uppercase}
+.glf-eyebrow:before{content:"";width:22px;height:2px;border-radius:3px;background:#16a36a}
+.glf-hero h1{max-width:650px;color:#10251c;font-size:clamp(38px,5.2vw,64px);line-height:1.02;letter-spacing:-2.8px;margin:19px 0 18px;font-weight:850}
+.glf-hero h1 span{color:#078653}
+.glf-hero-copy>p{max-width:570px;color:#526b5d;font-size:17px;line-height:1.8;margin:0}
+.glf-hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:28px}
+.glf-cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 21px;border-radius:13px;background:#08794c;color:#fff!important;text-decoration:none!important;font-size:14px;font-weight:800;box-shadow:0 10px 22px #08794c2b;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.glf-cta:hover{background:#066b42;transform:translateY(-2px);box-shadow:0 14px 28px #08794c38}
+.glf-cta-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 17px;border:1px solid #d5e3da;border-radius:13px;background:#ffffffb8;color:#244b36!important;text-decoration:none!important;font-size:13px;font-weight:750}
+.glf-cta-secondary:hover{background:#fff;border-color:#a9cbb6}
+.glf-hero-note{display:flex;align-items:center;gap:9px;margin-top:22px;color:#6b7d73;font-size:11px;line-height:1.5}
+.glf-hero-note strong{color:#365745}
+.glf-live-dot{width:8px;height:8px;border-radius:50%;background:#18a66a;box-shadow:0 0 0 4px #18a66a20;flex:none}
+.glf-product{position:relative;min-width:0;padding:13px;border:1px solid #ffffffc9;border-radius:22px;background:#ffffffa8;box-shadow:0 28px 70px #163e2920,0 4px 14px #163e2910;backdrop-filter:blur(18px);transform:rotateY(-3deg) rotateX(1deg)}
+.glf-product-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 7px 14px}
+.glf-product-brand{display:flex;align-items:center;gap:9px;color:#183c2a;font-size:12px;font-weight:850}
+.glf-product-mark{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#08794c;color:#fff;font-size:14px}
+.glf-product-state{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #d7eee0;border-radius:99px;background:#effaf3;color:#08794c;font-size:9px;font-weight:800}
+.glf-product-state:before{content:"";width:6px;height:6px;border-radius:50%;background:#19a66a}
+.glf-product-window{padding:17px;border:1px solid #e7eee9;border-radius:15px;background:#fff}
+.glf-product-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.glf-product-heading small{display:block;color:#839188;font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.glf-product-heading strong{display:block;margin-top:5px;color:#173c29;font-size:16px;letter-spacing:-.3px}
+.glf-product-heading em{font-style:normal;color:#7c8c82;font-size:10px}
+.glf-progress{height:6px;margin:15px 0 17px;border-radius:20px;background:#edf2ee;overflow:hidden}
+.glf-progress span{display:block;width:68%;height:100%;border-radius:20px;background:linear-gradient(90deg,#0a8755,#6cc995)}
+.glf-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.glf-metric{padding:11px 10px;border:1px solid #edf1ee;border-radius:11px;background:#fbfdfb}
+.glf-metric small{display:block;color:#849188;font-size:9px}
+.glf-metric strong{display:block;margin-top:5px;color:#173c29;font-size:19px;letter-spacing:-.6px}
+.glf-table-preview{margin-top:14px;border:1px solid #e8efea;border-radius:12px;overflow:hidden}
+.glf-table-preview-head,.glf-table-preview-row{display:grid;grid-template-columns:1.35fr .8fr .8fr;gap:8px;align-items:center;padding:10px 12px;font-size:9px}
+.glf-table-preview-head{background:#f7faf8;color:#849188;font-weight:800}
+.glf-table-preview-row{border-top:1px solid #eff3f0;color:#4d6457}
+.glf-company{display:flex;align-items:center;gap:7px;min-width:0;color:#234b35;font-weight:750}
+.glf-company-icon{width:23px;height:23px;display:grid;place-items:center;flex:none;border-radius:7px;background:#e9f6ed;color:#08794c;font-size:10px;font-weight:850}
+.glf-source-tag{display:inline-flex;justify-content:center;padding:4px 6px;border-radius:99px;background:#edf8f1;color:#08794c;font-size:8px;font-weight:800;white-space:nowrap}
+.glf-product-foot{display:flex;justify-content:space-between;gap:10px;padding:12px 5px 2px;color:#829087;font-size:9px}
+.glf-section{padding:34px 0}
+.glf-section-head{max-width:720px;margin-bottom:22px}
+.glf-kicker{color:#078653;font-size:10px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase}
+.glf-page h2{max-width:760px;color:#142c20;font-size:clamp(27px,3.6vw,40px);line-height:1.12;letter-spacing:-1.35px;margin:10px 0 12px}
+.glf-intro{max-width:760px;color:#617469;font-size:15px;line-height:1.8;margin:0}
+.glf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.glf-card{position:relative;min-width:0;padding:22px;border:1px solid var(--glf-line);border-radius:17px;background:#fff;box-shadow:0 4px 14px #183d2907;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.glf-card:hover{transform:translateY(-3px);border-color:#c5dfce;box-shadow:0 14px 30px #183d2910}
+.glf-icon{width:42px;height:42px;display:grid;place-items:center;margin-bottom:17px;border:1px solid #dcefe2;border-radius:13px;background:linear-gradient(145deg,#effaf2,#e2f4e8);color:#08794c;font-size:20px}
+.glf-card h3,.glf-step h3{color:#1b3a29;font-size:16px;line-height:1.35;margin:0 0 8px;letter-spacing:-.2px}
+.glf-card p,.glf-step p{color:#65776c;font-size:13px;line-height:1.75;margin:0}
+.glf-workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.glf-step{position:relative;padding:23px;border:1px solid #e1ebe4;border-radius:17px;background:linear-gradient(145deg,#fff,#f8fbf9)}
+.glf-step-num{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.glf-step-num span:first-child{color:#08794c;font-size:10px;font-weight:900;letter-spacing:1px}
+.glf-step-num span:last-child{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:#e8f6ec;color:#08794c;font-size:14px;font-weight:850}
+.glf-cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,62px);align-items:center}
+.glf-checks{display:grid;gap:13px;margin:22px 0 0;padding:0;list-style:none}
+.glf-checks li{display:flex;align-items:flex-start;gap:11px;color:#536a5c;font-size:13px;line-height:1.7}
+.glf-checks li:before{content:"✓";width:21px;height:21px;display:grid;place-items:center;flex:none;border-radius:7px;background:#e6f6eb;color:#08794c;font-size:11px;font-weight:900}
+.glf-evidence-panel{padding:22px;border:1px solid #e1ebe4;border-radius:20px;background:linear-gradient(145deg,#f8fbf9,#eef6f0);box-shadow:0 16px 36px #163e2909}
+.glf-evidence-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px;color:#234b35;font-size:13px;font-weight:850}
+.glf-evidence-top span{color:#809086;font-size:10px;font-weight:650}
+.glf-record{padding:15px;border:1px solid #e5eee8;border-radius:13px;background:#fff}
+.glf-record-title{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.glf-record-logo{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:#eaf6ee;color:#08794c;font-weight:900}
+.glf-record-title strong{display:block;color:#244a34;font-size:12px}
+.glf-record-title small{display:block;margin-top:3px;color:#87948c;font-size:9px}
+.glf-record-line{display:flex;justify-content:space-between;gap:15px;padding:9px 0;border-top:1px solid #eff3f0;color:#68796f;font-size:10px}
+.glf-record-line b{color:#365744;font-weight:750;text-align:right}
+.glf-band{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:36px 0 18px;padding:clamp(24px,4vw,40px);border-radius:22px;background:radial-gradient(circle at 90% 0,#16865d 0,transparent 35%),linear-gradient(120deg,#082f20,#08794c);color:#fff}
+.glf-band h2{max-width:600px;color:#fff;margin:0 0 9px;font-size:clamp(24px,3vw,34px)}
+.glf-band p{max-width:620px;color:#d7eee1;font-size:14px;line-height:1.7;margin:0}
+.glf-band .glf-cta{flex:none;background:#fff;color:#075b3c!important;box-shadow:none}
+.glf-page a:focus-visible,.glf-page summary:focus-visible{outline:3px solid #84d8a7;outline-offset:3px}
+@media(max-width:900px){.glf-hero{grid-template-columns:1fr;min-height:0}.glf-hero-copy{max-width:760px}.glf-product{max-width:650px;width:100%;margin:0 auto;transform:none}.glf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.glf-band{align-items:flex-start;flex-direction:column}}
+@media(max-width:620px){.glf-hero{padding:26px 20px;border-radius:20px;margin-top:16px;gap:28px}.glf-hero h1{font-size:40px;letter-spacing:-1.8px}.glf-hero-copy>p{font-size:15px}.glf-hero-actions{display:grid;grid-template-columns:1fr}.glf-cta,.glf-cta-secondary{width:100%}.glf-product{padding:9px;border-radius:17px}.glf-product-window{padding:12px}.glf-metric{padding:9px 7px}.glf-metric strong{font-size:17px}.glf-table-preview-head,.glf-table-preview-row{grid-template-columns:1.25fr .75fr .75fr;padding:9px 8px;font-size:8px}.glf-grid,.glf-workflow,.glf-cols{grid-template-columns:1fr}.glf-section{padding:25px 0}.glf-band{padding:25px 20px;border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.glf-card,.glf-cta{transition:none}.glf-card:hover,.glf-cta:hover{transform:none}}
 </style>
 <div class="glf-page">
 <section class="glf-hero">
-  <div><div class="glf-eyebrow">B2B SALES INTELLIGENCE · FLOWBOT</div>
-    <h1>Find better B2B leads across global markets</h1>
-    <p>Turn your ideal customer profile into a focused business lead research campaign. Choose target countries, describe the companies you want to reach, review public-source evidence and organize relevant prospects in one workspace.</p>
-    <a class="glf-cta" href="/app#lead-finder">Start finding business leads →</a>
-    <div class="glf-points"><span>✓ Country-based campaigns</span><span>✓ SOP-guided research</span><span>✓ Excel exports</span></div>
+  <div class="glf-hero-copy">
+    <div class="glf-eyebrow">Global B2B prospect research</div>
+    <h1>Find the right companies.<br><span>Not just more leads.</span></h1>
+    <p>Turn your ideal customer profile into a focused lead research campaign. Choose target countries, define the businesses you want to reach, and keep public-source evidence with every prospect.</p>
+    <div class="glf-hero-actions">
+      <a class="glf-cta" href="/app#lead-finder">Start finding B2B leads <span aria-hidden="true">→</span></a>
+      <a class="glf-cta-secondary" href="#how-it-works">See how it works</a>
+    </div>
+    <div class="glf-hero-note"><span class="glf-live-dot"></span><span><strong>Research with context.</strong> Review sources and validate public contact details before outreach.</span></div>
   </div>
-  <div class="glf-preview" aria-label="Illustration of a business lead research campaign"><div style="font-size:11px;font-weight:800;color:#e6fff0">GLOBAL LEAD RESEARCH</div>
-    <div class="glf-preview-card"><small style="color:#71877a;font-weight:800">CAMPAIGN BRIEF</small><b>Your ideal customer profile</b><div class="glf-preview-row"><span>Target markets</span><strong>India · USA · UK</strong></div><div class="glf-preview-row"><span>Research approach</span><strong>Evidence-led SOP</strong></div><div class="glf-preview-row"><span>Status</span><span class="glf-pill">Ready to run</span></div></div>
-    <div class="glf-preview-card"><small style="color:#71877a;font-weight:800">LEAD RECORD</small><div class="glf-preview-row"><strong>Business profile</strong><span class="glf-pill">Source linked</span></div><div class="glf-preview-row"><span>Website · public contact · evidence</span><strong>↗</strong></div></div>
+  <div class="glf-product" aria-label="Illustrative preview of the FlowBot Global Lead Finder dashboard">
+    <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">F</span> FlowBot <span style="color:#9aa89f;font-weight:600">/ Global Lead Finder</span></div><span class="glf-product-state">Campaign workspace</span></div>
+    <div class="glf-product-window">
+      <div class="glf-product-heading"><div><small>Campaign overview</small><strong>Industrial automation buyers</strong><em>India · United States · United Kingdom</em></div><span class="glf-source-tag">SOP guided</span></div>
+      <div class="glf-progress"><span></span></div>
+      <div class="glf-metrics">
+        <div class="glf-metric"><small>Saved leads</small><strong>128</strong></div>
+        <div class="glf-metric"><small>Countries</small><strong>03</strong></div>
+        <div class="glf-metric"><small>With website</small><strong>86%</strong></div>
+      </div>
+      <div class="glf-table-preview">
+        <div class="glf-table-preview-head"><span>Business</span><span>Market</span><span>Evidence</span></div>
+        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">N</i>Northstar Mfg.</span><span>India</span><span class="glf-source-tag">Website</span></div>
+        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">A</i>Atlas Systems</span><span>United States</span><span class="glf-source-tag">Source</span></div>
+        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">V</i>Vertex Controls</span><span>United Kingdom</span><span class="glf-source-tag">Public page</span></div>
+      </div>
+      <div class="glf-product-foot"><span>Illustrative product preview</span><span>Source-linked research ↗</span></div>
+    </div>
   </div>
 </section>
-<section><div class="glf-kicker">A smarter research workflow</div><h2>A business lead finder built around your ideal customer</h2><p class="glf-intro">A useful lead list starts with a clear definition of who you want to reach. FlowBot helps structure the research brief first, then keeps campaign discovery, evidence and saved prospects together.</p>
-<div class="glf-grid">
-  <article class="glf-card"><div class="glf-icon">◎</div><h3>Country-based lead research</h3><p>Run campaigns for one or more target countries. Specify markets, industries, business types, company size and location preferences.</p></article>
-  <article class="glf-card"><div class="glf-icon">⌕</div><h3>SOP and ICP-led discovery</h3><p>Use a standard operating procedure and ideal customer profile to guide research. Add buying signals, exclusions and the evidence that makes a prospect relevant.</p></article>
-  <article class="glf-card"><div class="glf-icon">▤</div><h3>Public-source lead details</h3><p>Review discovered business names, websites, publicly available contact details, source URLs and research evidence where available.</p></article>
-  <article class="glf-card"><div class="glf-icon">↻</div><h3>Campaign controls</h3><p>Prepare and launch research, check progress, pause a running campaign, resume a paused campaign or stop work while keeping saved leads.</p></article>
-  <article class="glf-card"><div class="glf-icon">⇩</div><h3>Download campaign leads to Excel</h3><p>Download up to 5,000 saved campaign leads to an Excel workbook, including available business contacts, source links, evidence, social profiles and lead scores. Google Maps and buyer-intent datasets have separate export options.</p></article>
-  <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a better research SOP</h3><p>Draft a detailed lead research SOP with the built-in prompt builder, then use those instructions to define a repeatable campaign.</p></article>
-</div></section>
-<section><div class="glf-kicker">From brief to prospects</div><h2>How to find B2B leads with FlowBot</h2><p class="glf-intro">Start with the customer you want, not a generic list. A focused brief makes it easier to judge whether a discovered business belongs in your pipeline.</p>
-<div class="glf-steps"><article class="glf-step"><b>STEP 01</b><h3>Define your target market</h3><p>Enter countries and describe ideal companies, industries, buyer roles, size range, buying triggers and exclusions.</p></article><article class="glf-step"><b>STEP 02</b><h3>Prepare and run the campaign</h3><p>Use your SOP to create a campaign, prepare its research plan and start discovery. Monitor progress from your workspace.</p></article><article class="glf-step"><b>STEP 03</b><h3>Review and export prospects</h3><p>Inspect saved business details and source context. Export supported campaign results to Excel for review and next steps.</p></article></div>
+
+<section class="glf-section">
+  <div class="glf-section-head"><div class="glf-kicker">Built for focused prospecting</div><h2>A lead finder shaped around your ideal customer</h2><p class="glf-intro">Good B2B lead generation starts with a clear target. FlowBot brings your market brief, research workflow and saved prospects into one campaign-led experience.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">◎</div><h3>Research across countries</h3><p>Choose one or more markets and describe the regions, industries, company types and business models you want to explore.</p></article>
+    <article class="glf-card"><div class="glf-icon">⌕</div><h3>ICP and SOP-led discovery</h3><p>Guide research with your ideal customer profile, qualification rules, buying signals and explicit exclusions.</p></article>
+    <article class="glf-card"><div class="glf-icon">↗</div><h3>Public-source context</h3><p>Review discovered business details alongside available website, public contact information, source links and evidence.</p></article>
+    <article class="glf-card"><div class="glf-icon">◷</div><h3>Campaign controls</h3><p>Prepare, start, pause, resume or stop a campaign. Saved leads remain available when you stop research.</p></article>
+    <article class="glf-card"><div class="glf-icon">▤</div><h3>Excel-ready lead lists</h3><p>Export up to 5,000 saved campaign leads with available business details, public contacts, evidence and source links.</p></article>
+    <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a repeatable SOP</h3><p>Use the ChatGPT prompt builder to turn your product, audience and market requirements into a practical research brief.</p></article>
+  </div>
 </section>
-<section class="glf-cols"><div><div class="glf-kicker">Evidence over guesswork</div><h2>Research context matters as much as the contact</h2><p class="glf-intro">A company name alone is not enough to qualify a prospect. Keep the source and evidence close to each lead so your team can review why it was discovered and decide what to do next.</p><ul><li><strong>Business identity:</strong> business name and target country where identified.</li><li><strong>Public contact context:</strong> website, public email or phone when present in available sources.</li><li><strong>Source traceability:</strong> source name, source URL and research evidence for review.</li><li><strong>Lead organization:</strong> saved campaign results, lead score and export workflow.</li></ul></div>
-<div class="glf-table"><strong>Illustrative campaign export</strong><div class="glf-table-row"><span>Business</span><span>Website</span><span>Source</span></div><div class="glf-table-row"><span>Example company</span><span>example.com</span><span>Public page</span></div><div class="glf-table-row"><span>Target account</span><span>company.site</span><span>Directory</span></div><div class="glf-table-row"><span>Potential buyer</span><span>business.co</span><span>Company page</span></div><p style="font-size:11px;color:#82958a;margin:10px 0 0">Illustrative layout only. Actual fields depend on publicly available source data.</p></div>
+
+<section class="glf-section" id="how-it-works">
+  <div class="glf-section-head"><div class="glf-kicker">A clear three-step workflow</div><h2>From customer profile to a reviewable prospect list</h2><p class="glf-intro">Keep the process simple: tell FlowBot what a good-fit company looks like, run the research campaign, then review the evidence before taking the next step.</p></div>
+  <div class="glf-workflow">
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 01 · DEFINE</span><span>01</span></div><h3>Set your target market</h3><p>Choose countries and describe industries, company size, buyer profile, relevant signals and businesses you want to exclude.</p></article>
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 02 · DISCOVER</span><span>02</span></div><h3>Prepare and run research</h3><p>Create a campaign from your brief, prepare its research plan and monitor progress from your workspace.</p></article>
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 03 · REVIEW</span><span>03</span></div><h3>Validate and export</h3><p>Inspect saved business records, open source links, review evidence and download supported campaign results to Excel.</p></article>
+  </div>
 </section>
-<section><div class="glf-kicker">Who uses a lead finder?</div><h2>Find potential customers for the market you serve</h2><p class="glf-intro">Build research campaigns around a specific commercial goal, whether you are entering a new geography or building a focused prospect list for your next sales conversation.</p><div class="glf-grid"><div class="glf-card">B2B sales prospecting</div><div class="glf-card">Startup customer discovery</div><div class="glf-card">Agency client research</div><div class="glf-card">Market expansion research</div><div class="glf-card">Small business lead generation</div><div class="glf-card">Business development</div><div class="glf-card">Industry and account research</div><div class="glf-card">Consultant prospect research</div></div></section>
-<section><div class="glf-kicker">Explore lead research topics</div><h2>From broad lead generation searches to specific buying needs</h2><p class="glf-intro">People search for prospecting tools in different ways. This page explains the core use case behind broad terms as well as detailed searches about finding, qualifying and researching business prospects.</p>
-<div class="glf-search-groups">
-  <div class="glf-search-group"><h3>1–2 word searches</h3><span class="glf-chip">Leads</span><span class="glf-chip">Prospects</span><span class="glf-chip">Lead finder</span></div>
-  <div class="glf-search-group"><h3>3–4 word searches</h3><span class="glf-chip">Global lead finder</span><span class="glf-chip">Business lead finder</span><span class="glf-chip">B2B lead generation</span><span class="glf-chip">Find business leads</span><span class="glf-chip">Lead research tool</span><span class="glf-chip">B2B lead research tool</span></div>
-  <div class="glf-search-group"><h3>5–6 word searches</h3><span class="glf-chip">Find B2B leads online</span><span class="glf-chip">Find business leads online</span><span class="glf-chip">Find companies by country</span><span class="glf-chip">Global B2B lead finder tool</span><span class="glf-chip">Business contact research tool</span><span class="glf-chip">Research leads across target countries</span><span class="glf-chip">Find verified business leads by country</span></div>
-  <div class="glf-search-group"><h3>7–8 word searches</h3><span class="glf-chip">Find B2B prospects for sales outreach</span><span class="glf-chip">Discover companies in your target markets</span><span class="glf-chip">Build a repeatable business lead research process</span><span class="glf-chip">Research companies that fit your ideal customer</span><span class="glf-chip">Find qualified business leads across global markets online</span><span class="glf-chip">Discover companies in your target markets online</span></div>
-  <div class="glf-search-group"><h3>9–10 word searches</h3><span class="glf-chip">Find relevant B2B business leads in multiple countries online</span><span class="glf-chip">Research potential customers for my product or service online</span><span class="glf-chip">Discover companies that match my ideal customer profile today</span><span class="glf-chip">Create a country specific business lead generation campaign online</span><span class="glf-chip">Find relevant B2B business leads in multiple countries online today</span></div>
-</div></section>
-<div class="glf-band"><h2>Ready to research your next market?</h2><p>Define your ideal customer, choose target countries and create a focused business lead research campaign with FlowBot.</p><a class="cta big" href="/app#lead-finder">Open Global Lead Finder →</a></div>
+
+<section class="glf-section glf-cols">
+  <div><div class="glf-kicker">Evidence over guesswork</div><h2>Know why a business made the list</h2><p class="glf-intro">A company name by itself is not enough. Source context helps your team review whether a prospect fits your ICP and decide which records need more validation.</p>
+    <ul class="glf-checks">
+      <li><span><strong>Business identity:</strong> company name and target country where identified.</span></li>
+      <li><span><strong>Public business details:</strong> website, public email or phone when present in available sources.</span></li>
+      <li><span><strong>Traceable research:</strong> source name, source URL and supporting evidence for review.</span></li>
+      <li><span><strong>Organized output:</strong> saved campaign records, lead scores and Excel export.</span></li>
+    </ul>
+  </div>
+  <div class="glf-evidence-panel">
+    <div class="glf-evidence-top">Inside a research record <span>Illustrative example</span></div>
+    <div class="glf-record">
+      <div class="glf-record-title"><span class="glf-record-logo">N</span><div><strong>Northstar Manufacturing</strong><small>Industrial equipment · India</small></div></div>
+      <div class="glf-record-line"><span>Official website</span><b>northstar.example ↗</b></div>
+      <div class="glf-record-line"><span>Public contact</span><b>When available</b></div>
+      <div class="glf-record-line"><span>Research source</span><b>Company website</b></div>
+      <div class="glf-record-line"><span>Evidence status</span><b style="color:#08794c">Ready for review ✓</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="glf-section">
+  <div class="glf-section-head"><div class="glf-kicker">Flexible business research</div><h2>Built for the markets and customers you serve</h2><p class="glf-intro">Use a global B2B lead finder for focused company discovery, sales prospecting and business lead research—not a generic list that ignores your target customer.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><h3>B2B sales teams</h3><p>Research target accounts and organize prospects before sales outreach.</p></article>
+    <article class="glf-card"><h3>Startups and founders</h3><p>Explore potential customer segments and new markets for your offer.</p></article>
+    <article class="glf-card"><h3>Agencies and consultants</h3><p>Build focused business prospect lists around a service niche and ideal client.</p></article>
+  </div>
+</section>
+
+<div class="glf-band"><div><h2>Make your next prospecting campaign more focused.</h2><p>Define your ideal customer, choose your markets and start a source-aware B2B lead research campaign with FlowBot.</p></div><a class="glf-cta" href="/app#lead-finder">Open Global Lead Finder <span aria-hidden="true">→</span></a></div>
 </div>`,
+
 };
 
 const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
