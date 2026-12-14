@@ -931,14 +931,18 @@ router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
     await ensureTables(); const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const [sources,leads,events,mapsExport,quota]=await Promise.all([
+    const page=Math.max(1,Math.min(1000,Number.parseInt(req.query.page,10)||1));
+    const pageSize=200;
+    const offset=(page-1)*pageSize;
+    const [sources,leads,leadCount,events,mapsExport,quota]=await Promise.all([
       store.pool.query("SELECT * FROM global_lead_sources WHERE campaign_id=$1 ORDER BY country_code,name",[c.id]),
-      store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 1000",[c.id]),
-      store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id]),
+      store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT $2 OFFSET $3",[c.id,pageSize,offset]),
+      store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1",[c.id]),
+      store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 30",[c.id]),
       store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id]),
       getLeadQuota(req.user.id)
     ]);
-    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
+    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,leadCount:leadCount.rows[0]?.count||0,leadPage:page,leadPageSize:pageSize,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
   } catch(e){next(e);}
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));

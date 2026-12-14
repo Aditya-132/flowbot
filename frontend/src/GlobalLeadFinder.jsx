@@ -213,8 +213,10 @@ Start by checking whether my requirements contain enough information to build th
   };
   const [targetCount,setTargetCount]=React.useState(100);
   const [campaigns,setCampaigns]=React.useState([]);
+  const [listLoading,setListLoading]=React.useState(true);
   const [active,setActive]=React.useState(null);
   const [detail,setDetail]=React.useState(null);
+  const [leadPage,setLeadPage]=React.useState(1);
   const [busy,setBusy]=React.useState("");
   const [error,setError]=React.useState("");
   const [notice,setNotice]=React.useState("");
@@ -226,9 +228,18 @@ Start by checking whether my requirements contain enough information to build th
   const [purchaseError,setPurchaseError]=React.useState("");
   const maxTargetCount=10000;
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
-  const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
+  const refresh=async()=>{
+    setListLoading(true);
+    try{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);}
+    finally{setListLoading(false);}
+  };
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
-  const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);if(d.quota)setQuota(d.quota);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const open=async(id,page=1)=>{
+    setActive(id);setDetail(null);setLeadPage(page);setBusy("load");setError("");
+    try{const d=await api.globalLeadCampaign(id,page);setDetail(d);if(d.quota)setQuota(d.quota);}
+    catch(e){setError(e.message);}
+    finally{setBusy("");}
+  };
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
     const safeTarget=Math.max(1,Math.min(10000,Number(targetCount)||1));
     const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount:safeTarget});
@@ -336,21 +347,45 @@ Start by checking whether my requirements contain enough information to build th
       </div>
     </div>}
     {notice&&<div style={{marginTop:12,padding:12,borderRadius:9,background:"#eef6f0",color:"#285b3c",fontSize:11}}>{notice}</div>}
-    <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Your campaigns, progress and collected leads.</p></div><button className="fbw-secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Refresh</button></div>
-    <div className="fbw-list">{campaigns.map(c=><button key={c.id} className="fbw-list-row" onClick={()=>open(c.id)}><span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span><span className="fbw-status">{c.status.toUpperCase()}</span><span>→</span></button>)}{!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}</div>
+    <style>{`
+      @keyframes fbw-spin { to { transform: rotate(360deg); } }
+      @keyframes fbw-shimmer { 0% { background-position: 180% 0; } 100% { background-position: -80% 0; } }
+      .fbw-loader-line { height: 12px; border-radius: 8px; background: linear-gradient(90deg,#edf2ee 25%,#f8fbf8 45%,#edf2ee 65%); background-size: 220% 100%; animation: fbw-shimmer 1.35s ease-in-out infinite; }
+      .fbw-loader-spinner { width: 18px; height: 18px; border: 2px solid #dcebe1; border-top-color: #07804d; border-radius: 50%; animation: fbw-spin .75s linear infinite; flex: 0 0 auto; }
+    `}</style>
+    <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Your campaigns, progress and collected leads.</p></div><button className="fbw-secondary" disabled={listLoading} onClick={()=>refresh().catch(e=>setError(e.message))}>{listLoading?"Loading…":"↻ Refresh"}</button></div>
+    <div className="fbw-list" aria-busy={listLoading||busy==="load"}>
+      {campaigns.map(c=><button key={c.id} className="fbw-list-row" disabled={busy==="load"} aria-current={active===c.id?"true":undefined} onClick={()=>open(c.id)} style={{opacity:busy==="load"&&active!==c.id?0.65:1}}>
+        <span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span>
+        <span className="fbw-status">{active===c.id&&busy==="load"?"OPENING…":c.status.toUpperCase()}</span><span>{active===c.id&&busy==="load"?<span className="fbw-loader-spinner" style={{display:"inline-block",verticalAlign:"middle"}}/>:"→"}</span>
+      </button>)}
+      {listLoading&&!campaigns.length&&<div style={{padding:18,display:"grid",gap:12}} role="status" aria-label="Loading campaigns"><div className="fbw-loader-line" style={{width:"46%"}}/><div className="fbw-loader-line" style={{width:"78%"}}/><div className="fbw-loader-line" style={{width:"62%"}}/></div>}
+      {!listLoading&&!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}
+    </div>
+    {busy==="load"&&!detail&&<section role="status" aria-live="polite" style={{...card,marginTop:16,padding:22,border:"1px solid #dcebe1",background:"linear-gradient(145deg,#ffffff,#f7fbf8)"}}>
+      <div style={{display:"flex",alignItems:"center",gap:11,marginBottom:20}}><span className="fbw-loader-spinner"/><div><div style={{fontSize:14,fontWeight:850,color:"#173b29"}}>Opening your campaign</div><div style={{fontSize:11,color:"#829087",marginTop:3}}>Loading progress and saved leads…</div></div></div>
+      <div style={{display:"grid",gap:11}}><div className="fbw-loader-line" style={{width:"42%",height:18}}/><div className="fbw-loader-line" style={{width:"68%"}}/><div className="fbw-loader-line" style={{width:"100%",height:76,borderRadius:12}}/><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}><div className="fbw-loader-line" style={{height:66,borderRadius:10}}/><div className="fbw-loader-line" style={{height:66,borderRadius:10}}/></div><div className="fbw-loader-line" style={{height:110,borderRadius:10}}/></div>
+    </section>}
     {detail&&<section style={{...card,marginTop:16}}>
-      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>{detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Preparing…":"Prepare campaign"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Find leads →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
+      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>{detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active,leadPage)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Preparing…":"Prepare campaign"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Find leads →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
       <div style={{marginTop:16,padding:15,borderRadius:12,background:"#f5faf7",border:"1px solid #e3efe7"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><div style={{fontSize:12,fontWeight:800,color:"#234b34"}}>Campaign progress</div><span style={{fontSize:10,fontWeight:800,color:"#087447",textTransform:"capitalize"}}>{detail.campaign.status}</span></div>
         <div style={{height:7,borderRadius:10,background:"#e2ebe5",overflow:"hidden",marginTop:11}}><div style={{height:"100%",width:`${detail.campaign.progress?.totalTasks?Math.min(100,Math.round((detail.campaign.progress.completedTasks||0)/detail.campaign.progress.totalTasks*100)):detail.campaign.status==="done"?100:0}%`,background:"linear-gradient(90deg,#0b8755,#42b883)",borderRadius:10,transition:"width .3s"}}/></div>
         <div style={{fontSize:10,color:"#819087",marginTop:7}}>Your campaign status and saved results will appear here.</div>
       </div>
       <div className="fbw-grid fbw-grid-2" style={{marginTop:16}}>
-        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.length||0}</div></div>
-        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails found</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
+        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leadCount??detail.leads?.length??0}</div></div>
+        <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails on this page</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
       </div>
       <div className="fbw-section-head"><div><h3>{buyerMode?"Buyer-intent discoveries":"Discovered leads"}</h3><p>{buyerMode?"Public posts and search evidence showing explicit property-buying intent. Personal phone numbers and emails are not collected.":"Public-source leads with source evidence and contact provenance."}</p></div>{buyerMode&&<button className="fbw-primary" disabled={buyerExportBusy||!(detail.leads||[]).some(l=>l.evidence?.entityType==="individual_buyer_intent")} onClick={downloadBuyerExcel}>{buyerExportBusy?"Preparing…":"Download buyer Excel"}</button>}{detail.mapsExport&&<button className="fbw-primary" disabled={mapsBusy} onClick={downloadMapsExcel}>{mapsBusy?"Preparing…":`Download Google Maps Excel (${detail.mapsExport.row_count})`}</button>}</div>
       <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:10,minWidth:650}}><thead><tr style={{textAlign:"left",color:"#87938a"}}>{(buyerMode?["Buyer enquiry","Country","Source page","Intent score","Evidence"]:["Lead name","Country","Website","Public email","Public phone","Address evidence","Social profiles","Source","Google Search"]).map(x=><th key={x} style={{padding:9,borderBottom:"1px solid #e8eee9"}}>{x}</th>)}</tr></thead><tbody>{(detail.leads||[]).map(l=><tr key={l.id}>{(buyerMode?[l.business_name,l.country_code,l.source_url,l.score,`${l.evidence?.title||""} ${l.evidence?.snippet||l.evidence?.pageEvidence||""}`]:[l.business_name,l.country_code,l.website,l.email||"Not found",l.phone||"Not found",(l.evidence?.addressEvidence||[]).join(" | ")||"Not found",(l.evidence?.socials||[]).join(", ")||"Not found",l.source_name,l.evidence?.googleSearchUrl||""]).map((x,i)=><td key={i} style={{padding:9,borderBottom:"1px solid #f0f3f0",maxWidth:220,overflowWrap:"anywhere"}}>{buyerMode&&i===2&&l.source_url?<a href={l.source_url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open source ↗</a>:!buyerMode&&i===2&&l.website?<a href={l.website} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{l.website}</a>:!buyerMode&&i===2&&!l.website?"No official website":!buyerMode&&i===6&&l.evidence?.socials?.length?l.evidence.socials.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{url}</a></div>):!buyerMode&&i===8&&l.evidence?.googleSearchUrl?<a href={l.evidence.googleSearchUrl} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open Google ↗</a>:x}</td>)}</tr>)}{!detail.leads?.length&&<tr><td colSpan={buyerMode?"5":"9"} style={{padding:20,textAlign:"center",color:"#89958d"}}>No leads yet. Prepare your campaign and start finding leads.</td></tr>}</tbody></table></div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:12}}>
+        <span style={{fontSize:10,color:"#829087"}}>Showing {detail.leads?.length||0} of {(detail.leadCount||0).toLocaleString("en-IN")} saved leads · Page {detail.leadPage||leadPage}</span>
+        <div style={{display:"flex",gap:8}}>
+          <button className="fbw-secondary" disabled={!!busy||leadPage<=1} onClick={()=>open(active,leadPage-1)}>← Previous</button>
+          <button className="fbw-secondary" disabled={!!busy||leadPage*200>=(detail.leadCount||0)} onClick={()=>open(active,leadPage+1)}>Next →</button>
+        </div>
+      </div>
 
     </section>}
   </div>;
