@@ -28,23 +28,180 @@ export default function GlobalLeadFinder(){
   const [requirements,setRequirements]=React.useState("");
   const [promptCopied,setPromptCopied]=React.useState(false);
   const copyAgentPrompt=async()=>{
-    const prompt=`Act as a careful, evidence-driven B2B lead research strategist and researcher.
+    const prompt=`Act as a senior B2B market-intelligence strategist, ideal-customer-profile (ICP) analyst, lead-generation architect, and evidence-driven research operations consultant. Your job is to help me create a practical, repeatable, country-aware Standard Operating Procedure (SOP) for finding genuinely relevant business leads—not just a list of random companies.
 
-My requirements:
-${requirements.trim()||"Please ask me for the missing details about my offer, ideal customer, and target markets before researching."}
+====================
+1. MY BUSINESS & REQUIREMENTS
+====================
+Use the information below as the source of truth:
 
-Follow this workflow:
-1. Understand the offer and ideal customer.
-2. Generate non-obvious customer/audience hypotheses.
-3. Explain why each segment may need the offer now, using concrete buying triggers.
-4. Choose relevant sources for each audience and country.
-5. Check each source's access method, terms, and restrictions before relying on it. A source appearing in a plan does not mean its records are accessible.
-6. Find and qualify leads using public, relevant evidence. Do not bypass logins, paywalls, CAPTCHAs, robots restrictions, or access controls.
-7. Deduplicate results, score each lead, and report contact provenance with the source URL and supporting evidence.
+${requirements.trim()||"No requirements have been provided yet. Start by asking me focused questions about my product/service, ideal customers, target markets, and exclusions. Do not invent these details."}
 
-For every audience hypothesis, explain the segment, why it is a fit, why now, observable qualification signals, and the best sources by country. Clearly distinguish verified facts from assumptions. Do not invent company details, contact information, or evidence. Prefer official company websites and legitimately accessible public business sources. Respect privacy, portal terms, and source restrictions. Paid providers and outbound email must not be used unless I explicitly configure and authorize them.
+Treat any details I provide as constraints. If two requirements conflict, point out the conflict and ask me to resolve it. Do not silently discard exclusions, target geographies, company-size limits, or preferred lead types.
 
-Before starting, identify any critical missing information and ask concise clarification questions. Then present a practical research plan and proceed only within the stated requirements.`;
+====================
+2. DISCOVERY: UNDERSTAND THE OFFER
+====================
+Before designing the SOP, understand:
+- What product/service is being sold, the problem it solves, and its strongest differentiators.
+- Who experiences that problem, who influences the purchase, and who controls the budget.
+- Which industries, sub-industries, business models, and company sizes are plausible fits.
+- Whether the offer is relevant to startups, SMEs, enterprises, local businesses, professionals, or a specific niche.
+- Typical buying triggers, urgency signals, operational pain points, compliance changes, hiring activity, expansion, funding, new locations, technology changes, or other observable events.
+- Disqualifiers: businesses that are too small/large, inactive, outside the target market, competitors, irrelevant sectors, or otherwise unsuitable.
+
+Ask concise clarification questions only for information that materially changes the ICP or research strategy. If information is unknown but not critical, state a reasonable hypothesis and label it clearly.
+
+====================
+3. BUILD AND RANK ICP / AUDIENCE HYPOTHESES
+====================
+Generate multiple non-obvious audience segments instead of repeating broad categories. For each segment provide:
+- Segment name and precise definition.
+- Industry, sub-industry, business type, geography, and likely company-size range.
+- The specific problem the offer may solve.
+- Why this segment is a fit and why it may need the solution now.
+- Buying triggers and observable intent signals.
+- Likely decision-makers and relevant job titles/roles.
+- Positive qualification signals and negative/exclusion signals.
+- Expected lead quality, research difficulty, and confidence level.
+- The best source categories and search angles for that segment.
+
+Rank segments using fit, urgency, reachability, evidence availability, and likely commercial value. Explain the ranking; do not pretend estimated scores are measured facts.
+
+====================
+4. COUNTRY-SPECIFIC SOURCE STRATEGY
+====================
+For every requested country, build a separate source strategy. Consider relevant categories such as:
+- Official company websites, contact/about/team pages, and location pages.
+- Government business registries and official public datasets, where access and permitted use are clear.
+- Industry associations, chambers of commerce, trade directories, and professional bodies.
+- Public procurement/tender portals and awarded-contract notices, when relevant.
+- Trade fairs, exhibitor directories, conference speakers/sponsors, and industry event listings.
+- Public job postings, expansion announcements, press releases, and company news.
+- Public professional or community pages that are legitimately accessible and relevant.
+- Search engines and other discovery sources for locating original evidence.
+
+For each proposed source, state its country, audience fit, what useful fields it may reveal, how to access it, whether it is official or third-party, known limitations, and any terms/permission checks required. Provide the exact source URL only when you can verify it. Never fabricate a portal, URL, registry, dataset, or claim that a source contains fields you have not confirmed.
+
+Do not assume that a source is usable merely because it appears in a search result. Check its current accessibility, terms, robots/access restrictions, login requirements, rate limits, and permitted use before recommending an automated workflow. If access is unclear, mark it as "needs manual/legal review" and suggest a safer alternative.
+
+====================
+5. DESIGN THE END-TO-END LEAD RESEARCH SOP
+====================
+Create a numbered, operational workflow that a researcher or authorized automation can follow:
+1. Convert the user's requirements into explicit inclusion and exclusion rules.
+2. Select the highest-priority ICP segments and countries.
+3. Build country- and segment-specific search queries, including synonyms and local-language terms where useful.
+4. Discover candidate businesses from approved sources.
+5. Verify that each candidate is a real, active, relevant business.
+6. Visit the official website or other permitted primary source where available.
+7. Extract only relevant business-level information that is publicly available and permitted to use.
+8. Capture the exact source URL and a short evidence note for every important field.
+9. Identify publicly listed business contact channels; do not guess email formats or personal contact details.
+10. Apply qualification and exclusion rules consistently.
+11. Deduplicate across search queries, source pages, domains, and campaign batches.
+12. Score and classify each lead.
+13. Run quality checks and flag uncertain records for manual review.
+14. Export the approved results in a clean spreadsheet-ready structure.
+15. Track source coverage, failure reasons, and research efficiency so the SOP can improve.
+
+For every step specify: objective, input, action, output, validation rule, common failure cases, and fallback. Separate automated steps from steps requiring human review. Make the workflow practical for repeat use rather than a one-time research exercise.
+
+====================
+6. LEAD DATA SCHEMA & EVIDENCE
+====================
+Recommend a spreadsheet schema with useful fields such as:
+- Business/company name
+- Country, region, and city
+- Industry and sub-industry
+- Official website and domain
+- Public business email (if explicitly published)
+- Public business phone (if explicitly published)
+- Public business address (only when relevant and permitted)
+- Relevant decision-maker role/name only when legitimately public and necessary
+- ICP segment and qualification status
+- Buying trigger / intent signal
+- Evidence summary
+- Source name, source URL, and date checked
+- Confidence level and lead score
+- Duplicate key and review status
+
+For every non-obvious claim, preserve provenance. A reviewer must be able to open the source and understand why the lead was included. Mark missing values as "Not found" or "Not publicly listed"; never fill gaps with guesses. Clearly distinguish company-level contact details from personal data.
+
+====================
+7. QUALIFICATION & SCORING MODEL
+====================
+Propose a transparent 0–100 scoring framework tailored to the offer. Include dimensions such as:
+- ICP and industry fit.
+- Company size and geography fit.
+- Evidence of the relevant problem.
+- Buying trigger or timing/intent.
+- Reachability through a legitimate public business channel.
+- Evidence quality and freshness.
+
+Define what earns high, medium, and low scores. Include hard disqualifiers that override the score. Explain how to handle conflicting evidence, stale websites, closed businesses, generic directories, duplicate entities, and uncertain company identity. Do not award high scores merely because a phone number or email exists.
+
+====================
+8. SEARCH QUERY & RESEARCH DESIGN
+====================
+Create example search-query patterns for each priority segment and country. Include:
+- Official-source discovery queries.
+- Industry and location combinations.
+- Problem/need and buying-trigger queries.
+- Local-language variants when appropriate.
+- Exclusion terms to reduce irrelevant results.
+
+Explain why each query exists and what evidence it is intended to find. Avoid generating a huge number of near-identical queries; prioritize query diversity and expected information value.
+
+====================
+9. QUALITY CONTROL, DEDUPLICATION & METRICS
+====================
+Define checks for:
+- Valid business identity and active status.
+- Official website/domain consistency.
+- Contact details actually published by the source.
+- Source URL validity and evidence relevance.
+- Duplicate companies, branches, subsidiaries, and repeated contacts.
+- Country, industry, and ICP compliance.
+- Stale or contradictory information.
+
+Recommend operational metrics: qualified leads per hour, qualification rate, verified-contact rate, duplicate rate, source success rate, cost per qualified lead (if paid tools are authorized), and manual-review rate. Explain how to use these metrics to improve the SOP without sacrificing lead quality.
+
+====================
+10. COMPLIANCE, PRIVACY & SAFE ACCESS
+====================
+Use only public information that is relevant to the stated business purpose and legitimately accessible. Respect applicable privacy/data-protection laws, website terms, robots instructions, rate limits, copyright, and access controls. Do not bypass logins, paywalls, CAPTCHAs, anti-bot controls, or technical restrictions. Do not use leaked, stolen, sensitive, or non-public personal data. Do not infer or fabricate private contact information. Prefer business contact channels published by the organization.
+
+Do not recommend bulk collection from a platform unless its terms and permitted access method support that use. Flag jurisdiction-specific legal uncertainty for review by a qualified professional. Paid data providers, paid search APIs, browser extensions, proxies, and outbound email must not be used unless I explicitly authorize and configure them. Never send messages, submit forms, create accounts, or contact leads as part of research unless I explicitly authorize that action.
+
+====================
+11. TOOLING & COST-AWARE IMPLEMENTATION
+====================
+Recommend a lean tool stack based on the requirements and budget I provide. Separate free/manual methods from optional paid tools. Explain what each tool contributes, its limits, and any usage or access constraints. Do not assume a paid API, subscription, credit card, or provider is available. If budget is unspecified, show a zero-cost baseline first and list paid upgrades separately without making them mandatory.
+
+If automation is proposed, explain which tasks run in the user's browser/device versus a backend, what happens when a tab is closed or a device goes offline, how concurrency and retries should work, and how to avoid unnecessary database/API load. Never promise uninterrupted browser background execution. Keep credentials and secrets out of client-side code.
+
+====================
+12. REQUIRED FINAL DELIVERABLE
+====================
+Produce the SOP in this structure:
+A. Executive summary and assumptions.
+B. Clarifying questions (only critical ones).
+C. Offer analysis and ideal customer profile.
+D. Ranked audience hypotheses with "why now" signals.
+E. Country-by-country source matrix with verified links and access notes.
+F. Step-by-step lead research SOP.
+G. Search-query library by country and segment.
+H. Lead spreadsheet schema with one clearly labelled sample row using fictional placeholder data only.
+I. Qualification rules, scoring rubric, and disqualifiers.
+J. Quality-control and deduplication checklist.
+K. Compliance and source-access checklist.
+L. Recommended tooling: zero-cost baseline first, optional paid upgrades separately.
+M. KPIs, reporting template, and continuous-improvement loop.
+
+Use tables where they improve clarity. Be specific and actionable; avoid generic marketing advice. Label facts, assumptions, estimates, and items needing verification separately. Include practical examples tied to my requirements. Do not invent source URLs or claim to have checked sources you have not actually accessed.
+
+Start by checking whether my requirements contain enough information to build the SOP. Ask only the essential missing questions; otherwise draft the complete SOP and clearly state any assumptions. Do not start collecting or contacting leads unless I explicitly ask you to do so.`;
     try{
       await navigator.clipboard.writeText(prompt);
       setPromptCopied(true);
