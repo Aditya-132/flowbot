@@ -1,5 +1,6 @@
 import React from "react";
-import { api } from "./api.js";
+import { api, getToken, setToken } from "./api.js";
+import AuthPage from "./Auth.jsx";
 
 const RAZORPAY_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
 function loadRazorpay() {
@@ -23,6 +24,8 @@ function loadRazorpay() {
 const card={background:"#fff",border:"1px solid #e5ebe6",borderRadius:14,padding:18};
 const field={width:"100%",boxSizing:"border-box",border:"1px solid #dce5df",borderRadius:9,padding:"11px 12px",font:"12px/1.5 inherit",color:"#24382b",background:"#fff"};
 export default function GlobalLeadFinder(){
+  const [user,setUser]=React.useState(null);
+  const [authOpen,setAuthOpen]=React.useState(false);
   const [countries,setCountries]=React.useState("India, United States, United Kingdom, Germany");
   const [sop,setSop]=React.useState("");
   const [requirements,setRequirements]=React.useState("");
@@ -233,7 +236,48 @@ Start by checking whether my requirements contain enough information to build th
     try{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);}
     finally{setListLoading(false);}
   };
-  React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  React.useEffect(()=>{
+    let mounted=true;
+    if(!getToken()){
+      setListLoading(false);
+      setError("Login required to access your campaigns.");
+      return ()=>{mounted=false;};
+    }
+    api.me()
+      .then(d=>{
+        if(!mounted)return;
+        setUser(d.user||null);
+        refresh().catch(e=>{
+          if(mounted)setError(e.message);
+        });
+      })
+      .catch(()=>{
+        if(!mounted)return;
+        setToken(null);
+        setUser(null);
+        setListLoading(false);
+        setError("Login required to access your campaigns.");
+      });
+    return ()=>{mounted=false;};
+  },[]);
+  const handleAuth=(signedInUser)=>{
+    setUser(signedInUser);
+    setAuthOpen(false);
+    setError("");
+    refresh().catch(e=>setError(e.message));
+  };
+  const handleLogout=async()=>{
+    try{await api.logout();}catch{}
+    setToken(null);
+    setUser(null);
+    setCampaigns([]);
+    setQuota(null);
+    setActive(null);
+    setDetail(null);
+    setListLoading(false);
+    setError("Login required to access your campaigns.");
+    setNotice("You have been logged out.");
+  };
   const open=async(id,page=1)=>{
     setActive(id);setDetail(null);setLeadPage(page);setBusy("load");setError("");
     try{const d=await api.globalLeadCampaign(id,page);setDetail(d);if(d.quota)setQuota(d.quota);}
@@ -290,10 +334,21 @@ Start by checking whether my requirements contain enough information to build th
   return <div className="fbw-page" style={{maxWidth:1320,margin:"0 auto",paddingBottom:36}}>
     <div style={{position:"relative",overflow:"hidden",borderRadius:20,padding:"26px 28px",marginBottom:18,background:"linear-gradient(120deg,#073b2b 0%,#0b6546 58%,#13845a 100%)",color:"#fff",boxShadow:"0 12px 32px rgba(8,75,49,.16)"}}>
       <div style={{position:"absolute",width:220,height:220,borderRadius:"50%",right:-55,top:-105,background:"rgba(255,255,255,.08)"}}/>
-      <div style={{position:"relative",maxWidth:720}}>
-        <div style={{fontSize:10,fontWeight:850,letterSpacing:1.5,textTransform:"uppercase",color:"#b7e6cf"}}>FLOWBOT · LEAD GENERATION</div>
-        <h1 style={{fontSize:26,lineHeight:1.2,fontWeight:900,letterSpacing:-.6,margin:"9px 0 7px"}}>Find the right businesses. Grow with confidence.</h1>
-        <p style={{fontSize:12,lineHeight:1.7,color:"#d8eee2",margin:0,maxWidth:590}}>Create a campaign around your ideal customers, discover relevant businesses, and export the leads you need — all in one place.</p>
+      <div style={{position:"relative",display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:18,flexWrap:"wrap"}}>
+        <div style={{maxWidth:720,flex:"1 1 420px"}}>
+          <div style={{fontSize:10,fontWeight:850,letterSpacing:1.5,textTransform:"uppercase",color:"#b7e6cf"}}>FLOWBOT · LEAD GENERATION</div>
+          <h1 style={{fontSize:26,lineHeight:1.2,fontWeight:900,letterSpacing:-.6,margin:"9px 0 7px"}}>Find the right businesses. Grow with confidence.</h1>
+          <p style={{fontSize:12,lineHeight:1.7,color:"#d8eee2",margin:0,maxWidth:590}}>Create a campaign around your ideal customers, discover relevant businesses, and export the leads you need — all in one place.</p>
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",marginLeft:"auto"}}>
+          {user&&!/login required|unauthorized|authentication required/i.test(error)?<>
+            <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 11px",borderRadius:12,border:"1px solid rgba(255,255,255,.2)",background:"rgba(255,255,255,.1)",maxWidth:220}}>
+              <span style={{width:8,height:8,borderRadius:"50%",background:"#86efac",boxShadow:"0 0 0 3px rgba(134,239,172,.15)"}}/>
+              <span style={{fontSize:11,fontWeight:750,color:"#f0fff5",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user.name||user.email||"Signed in"}</span>
+            </div>
+            <button type="button" onClick={handleLogout} style={{border:"1px solid rgba(255,255,255,.32)",background:"rgba(255,255,255,.12)",color:"#fff",borderRadius:11,padding:"10px 14px",fontSize:11,fontWeight:800,cursor:"pointer"}}>↪ Log out</button>
+          </>:<button type="button" onClick={()=>setAuthOpen(true)} style={{display:"inline-flex",alignItems:"center",gap:8,border:"1px solid rgba(255,255,255,.28)",background:"#fff",color:"#075b3c",borderRadius:11,padding:"11px 17px",fontSize:12,fontWeight:900,boxShadow:"0 8px 20px rgba(0,0,0,.12)",cursor:"pointer"}}><span>Log in</span><span aria-hidden="true">→</span></button>}
+        </div>
       </div>
     </div>
     {quota&&<div style={{...card,marginBottom:16,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap",boxShadow:"0 4px 18px rgba(20,50,30,.04)"}}>
@@ -325,7 +380,11 @@ Start by checking whether my requirements contain enough information to build th
         <p style={{fontSize:10,color:"#89958d",lineHeight:1.6,margin:"10px 0 0"}}>The prompt asks ChatGPT to understand your offer, generate non-obvious audience hypotheses, explain timing, select country-specific sources, check access restrictions, qualify leads using public evidence, and report deduplicated results with contact provenance. Paid providers and outbound email require explicit configuration.</p>
       </section>
     </div>
-    {error&&<div role="alert" style={{marginTop:12,padding:12,borderRadius:9,background:"#fff1f0",color:"#a12c24",fontSize:11}}>{error}</div>}
+    {error&&<div role="alert" style={{marginTop:12,padding:13,borderRadius:11,background:/login required|unauthorized|authentication required/i.test(error)?"#fff8e8":"#fff1f0",border:"1px solid "+(/login required|unauthorized|authentication required/i.test(error)?"#f3dfad":"#f5d2ce"),color:/login required|unauthorized|authentication required/i.test(error)?"#805b12":"#a12c24",fontSize:11,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+      <span>{error}</span>
+      {/login required|unauthorized|authentication required/i.test(error)&&<button type="button" onClick={()=>setAuthOpen(true)} style={{border:0,borderRadius:8,background:"#0b7650",color:"#fff",padding:"9px 14px",fontSize:11,fontWeight:850,cursor:"pointer"}}>Log in to continue →</button>}
+    </div>}
+    {authOpen&&<AuthPage modal onAuth={handleAuth} onClose={()=>setAuthOpen(false)}/>} 
     {purchaseOpen&&<div role="dialog" aria-modal="true" aria-label="Purchase more leads" onClick={e=>{if(e.target===e.currentTarget&&!purchaseBusy)setPurchaseOpen(false);}} style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.58)",display:"grid",placeItems:"center",padding:16}}>
       <div style={{width:"min(620px,100%)",background:"#fff",borderRadius:18,padding:22,boxShadow:"0 24px 80px #0003",maxHeight:"90vh",overflowY:"auto"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
