@@ -9,7 +9,7 @@
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
-const LASTMOD = "2026-12-05"; // bump when page copy changes
+const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -175,6 +175,7 @@ const NAV = `
   <a href="/whatsapp-bot-for-restaurants">Use cases</a>
   <a href="/how-to-make-a-whatsapp-bot">Guide</a>
   <a href="/docs">Docs</a>
+  <a href="/global-lead-finder">Lead Finder</a>
   <a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Help</a>
   <a class="cta" href="/app">Open the builder</a>
 </nav>`;
@@ -226,6 +227,7 @@ const FOOTER = `
       <ul>
         <li><a href="/app">Open the builder (free)</a></li>
         <li><a href="/docs/blocks">Block reference</a></li>
+        <li><a href="/global-lead-finder">Global Lead Finder</a></li>
         <li><a href="/shopify-whatsapp-integration">Shopify integration</a></li>
         <li><a href="/#faq">FAQ</a></li>
       </ul>
@@ -271,6 +273,7 @@ function renderPage(page) {
   const jsonLd = [];
   if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd, videoJsonLd);
   else jsonLd.push(breadcrumbJsonLd(page), orgJsonLd);
+  if (page.schema) jsonLd.push(...page.schema);
   if (page.faqs && page.faqs.length) jsonLd.push(faqJsonLd(page.faqs));
 
   const crumbs =
@@ -1056,7 +1059,121 @@ const DEVELOPERS = {
   ],
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
+// Country-based B2B prospect research landing page.
+const GLOBAL_LEAD_FINDER = {
+  path: "/global-lead-finder",
+  crumb: "Global Lead Finder",
+  priority: "0.95",
+  changefreq: "weekly",
+  title: "Global Lead Finder | B2B Business Lead Generation Tool — FlowBot",
+  desc: "Find and research B2B business leads across countries with FlowBot Global Lead Finder. Define ideal customers, launch research campaigns, review public-source evidence and export leads.",
+  h1: "Find better B2B leads across global markets",
+  faqs: [
+    { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. FlowBot Global Lead Finder turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
+    { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. FlowBot uses that brief to prepare a campaign and research relevant public business information." },
+    { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
+    { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
+    { q: "Can I export my B2B leads to Excel?", a: "FlowBot supports Excel exports for specialized research datasets such as Google Maps and buyer-intent research where those campaign data are available. General campaign lead export is a separate product workflow." },
+    { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
+    { q: "Does FlowBot guarantee verified email addresses?", a: "No. FlowBot does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
+    { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Global Lead Finder workspace. Saved leads remain available when research is stopped." },
+    { q: "Is Global Lead Finder suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
+    { q: "How much does Global Lead Finder cost?", a: "FlowBot uses prepaid lead credits for Global Lead Finder. Available credit packs and current pricing are shown inside the product before purchase." },
+  ],
+  schema: [{
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "FlowBot Global Lead Finder",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: "https://flochatbot.com/global-lead-finder",
+    description: "Country-based B2B lead research campaigns guided by an ideal customer profile and standard operating procedure, with public-source evidence review and supported Excel exports.",
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Excel exports for supported research datasets"]
+  }],
+  body: `
+<style>
+.glf-page{--g:#08794c;--ink:#10291c;--muted:#526b5c;color:var(--ink)}
+.glf-hero{background:radial-gradient(circle at 85% 15%,#16865d 0,transparent 30%),linear-gradient(120deg,#082f20,#07583b 68%,#08794c);color:#fff;border-radius:20px;padding:clamp(28px,5vw,58px);margin:24px 0 30px;display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center;overflow:hidden}
+.glf-hero h1{color:#fff;font-size:clamp(32px,5vw,52px);line-height:1.08;letter-spacing:-1.7px;margin:12px 0 16px}
+.glf-hero p{color:#d8eee2;font-size:17px;line-height:1.8;margin:0 0 22px}
+.glf-eyebrow{font-size:10px;font-weight:850;letter-spacing:1.5px;color:#c6f5d8;text-transform:uppercase}
+.glf-cta{display:inline-block;background:#fff;color:#075b3c!important;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:850}
+.glf-cta:hover{background:#e9fff1}
+.glf-preview{border:1px solid #ffffff38;background:#ffffff15;border-radius:16px;padding:16px;box-shadow:0 20px 50px #001c1240}
+.glf-preview-card{background:#fff;color:#17301f;border-radius:11px;padding:15px;margin-top:10px;font-size:12px}
+.glf-preview-card b{display:block;font-size:16px;margin:4px 0 10px}
+.glf-preview-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #e9f0eb;color:#536b5d}
+.glf-pill{background:#e5f8ed;color:#08794c;padding:3px 8px;border-radius:99px;font-weight:800}
+.glf-points{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px;color:#d6f4e0;font-size:11px;font-weight:700}
+.glf-page section{padding:25px 0}
+.glf-page h2{font-size:clamp(24px,3.5vw,34px);letter-spacing:-.7px;margin:8px 0 12px}
+.glf-page h3{font-size:17px;margin:0 0 8px}
+.glf-kicker{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--g);font-weight:900}
+.glf-intro{color:var(--muted);font-size:15px;max-width:780px;line-height:1.8}
+.glf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:20px}
+.glf-card{background:#fff;border:1px solid #e2ede6;border-radius:13px;padding:19px}
+.glf-card p,.glf-step p{color:var(--muted);font-size:14px;line-height:1.75;margin:0}
+.glf-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:#e7f8ee;color:#08794c;font-size:19px;margin-bottom:12px}
+.glf-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
+.glf-step{border:1px solid #e2ede6;background:#fff;border-radius:13px;padding:20px}
+.glf-step b{font-size:10px;color:#08794c;letter-spacing:1px}
+.glf-cols{display:grid;grid-template-columns:1fr 1fr;gap:25px;align-items:center}
+.glf-table{background:#fff;border:1px solid #e2ede6;border-radius:12px;padding:14px}
+.glf-table-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:9px;border-bottom:1px solid #edf2ee;font-size:11px;color:#536b5d}
+.glf-table-row:first-child{background:#eaf7ee;color:#08794c;font-weight:850}
+.glf-search-groups{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}
+.glf-search-group{background:#fff;border:1px solid #e2ede6;border-radius:12px;padding:16px}
+.glf-search-group h3{font-size:13px;color:#08794c}
+.glf-chip{display:inline-block;background:#eff8f2;border:1px solid #e0eee5;border-radius:99px;padding:5px 9px;margin:3px;color:#496456;font-size:11px}
+.glf-faq{background:#fff;border:1px solid #e2ede6;border-radius:11px;padding:14px 17px;margin:9px 0}
+.glf-faq summary{font-weight:750;cursor:pointer}
+.glf-faq p{font-size:14px;color:var(--muted);margin:10px 0 2px}
+.glf-band{background:linear-gradient(120deg,#082f20,#08794c);border-radius:16px;padding:28px;text-align:center;color:#fff;margin:28px 0}
+.glf-band h2{color:#fff}.glf-band p{color:#d8eee2}
+@media(max-width:700px){.glf-hero{grid-template-columns:1fr}.glf-steps,.glf-cols,.glf-search-groups{grid-template-columns:1fr}.glf-preview{max-width:100%}}
+</style>
+<div class="glf-page">
+<section class="glf-hero">
+  <div><div class="glf-eyebrow">B2B SALES INTELLIGENCE · FLOWBOT</div>
+    <h1>Find better B2B leads across global markets</h1>
+    <p>Turn your ideal customer profile into a focused business lead research campaign. Choose target countries, describe the companies you want to reach, review public-source evidence and organize relevant prospects in one workspace.</p>
+    <a class="glf-cta" href="/app#lead-finder">Start finding business leads →</a>
+    <div class="glf-points"><span>✓ Country-based campaigns</span><span>✓ SOP-guided research</span><span>✓ Excel exports</span></div>
+  </div>
+  <div class="glf-preview" aria-label="Illustration of a business lead research campaign"><div style="font-size:11px;font-weight:800;color:#e6fff0">GLOBAL LEAD RESEARCH</div>
+    <div class="glf-preview-card"><small style="color:#71877a;font-weight:800">CAMPAIGN BRIEF</small><b>Your ideal customer profile</b><div class="glf-preview-row"><span>Target markets</span><strong>India · USA · UK</strong></div><div class="glf-preview-row"><span>Research approach</span><strong>Evidence-led SOP</strong></div><div class="glf-preview-row"><span>Status</span><span class="glf-pill">Ready to run</span></div></div>
+    <div class="glf-preview-card"><small style="color:#71877a;font-weight:800">LEAD RECORD</small><div class="glf-preview-row"><strong>Business profile</strong><span class="glf-pill">Source linked</span></div><div class="glf-preview-row"><span>Website · public contact · evidence</span><strong>↗</strong></div></div>
+  </div>
+</section>
+<section><div class="glf-kicker">A smarter research workflow</div><h2>A business lead finder built around your ideal customer</h2><p class="glf-intro">A useful lead list starts with a clear definition of who you want to reach. FlowBot helps structure the research brief first, then keeps campaign discovery, evidence and saved prospects together.</p>
+<div class="glf-grid">
+  <article class="glf-card"><div class="glf-icon">◎</div><h3>Country-based lead research</h3><p>Run campaigns for one or more target countries. Specify markets, industries, business types, company size and location preferences.</p></article>
+  <article class="glf-card"><div class="glf-icon">⌕</div><h3>SOP and ICP-led discovery</h3><p>Use a standard operating procedure and ideal customer profile to guide research. Add buying signals, exclusions and the evidence that makes a prospect relevant.</p></article>
+  <article class="glf-card"><div class="glf-icon">▤</div><h3>Public-source lead details</h3><p>Review discovered business names, websites, publicly available contact details, source URLs and research evidence where available.</p></article>
+  <article class="glf-card"><div class="glf-icon">↻</div><h3>Campaign controls</h3><p>Prepare and launch research, check progress, pause a running campaign, resume a paused campaign or stop work while keeping saved leads.</p></article>
+  <article class="glf-card"><div class="glf-icon">⇩</div><h3>Export supported research datasets</h3><p>Take supported research datasets into your sales workflow with Excel exports for Google Maps and buyer-intent data where available.</p></article>
+  <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a better research SOP</h3><p>Draft a detailed lead research SOP with the built-in prompt builder, then use those instructions to define a repeatable campaign.</p></article>
+</div></section>
+<section><div class="glf-kicker">From brief to prospects</div><h2>How to find B2B leads with FlowBot</h2><p class="glf-intro">Start with the customer you want, not a generic list. A focused brief makes it easier to judge whether a discovered business belongs in your pipeline.</p>
+<div class="glf-steps"><article class="glf-step"><b>STEP 01</b><h3>Define your target market</h3><p>Enter countries and describe ideal companies, industries, buyer roles, size range, buying triggers and exclusions.</p></article><article class="glf-step"><b>STEP 02</b><h3>Prepare and run the campaign</h3><p>Use your SOP to create a campaign, prepare its research plan and start discovery. Monitor progress from your workspace.</p></article><article class="glf-step"><b>STEP 03</b><h3>Review and export prospects</h3><p>Inspect saved business details and source context. Export supported campaign results to Excel for review and next steps.</p></article></div>
+</section>
+<section class="glf-cols"><div><div class="glf-kicker">Evidence over guesswork</div><h2>Research context matters as much as the contact</h2><p class="glf-intro">A company name alone is not enough to qualify a prospect. Keep the source and evidence close to each lead so your team can review why it was discovered and decide what to do next.</p><ul><li><strong>Business identity:</strong> business name and target country where identified.</li><li><strong>Public contact context:</strong> website, public email or phone when present in available sources.</li><li><strong>Source traceability:</strong> source name, source URL and research evidence for review.</li><li><strong>Lead organization:</strong> saved campaign results, lead score and export workflow.</li></ul></div>
+<div class="glf-table"><strong>Illustrative campaign export</strong><div class="glf-table-row"><span>Business</span><span>Website</span><span>Source</span></div><div class="glf-table-row"><span>Example company</span><span>example.com</span><span>Public page</span></div><div class="glf-table-row"><span>Target account</span><span>company.site</span><span>Directory</span></div><div class="glf-table-row"><span>Potential buyer</span><span>business.co</span><span>Company page</span></div><p style="font-size:11px;color:#82958a;margin:10px 0 0">Illustrative layout only. Actual fields depend on publicly available source data.</p></div>
+</section>
+<section><div class="glf-kicker">Who uses a lead finder?</div><h2>Find potential customers for the market you serve</h2><p class="glf-intro">Build research campaigns around a specific commercial goal, whether you are entering a new geography or building a focused prospect list for your next sales conversation.</p><div class="glf-grid"><div class="glf-card">B2B sales prospecting</div><div class="glf-card">Startup customer discovery</div><div class="glf-card">Agency client research</div><div class="glf-card">Market expansion research</div><div class="glf-card">Small business lead generation</div><div class="glf-card">Business development</div><div class="glf-card">Industry and account research</div><div class="glf-card">Consultant prospect research</div></div></section>
+<section><div class="glf-kicker">Explore lead research topics</div><h2>From broad lead generation searches to specific buying needs</h2><p class="glf-intro">People search for prospecting tools in different ways. This page explains the core use case behind broad terms as well as detailed searches about finding, qualifying and researching business prospects.</p>
+<div class="glf-search-groups">
+  <div class="glf-search-group"><h3>1–2 word searches</h3><span class="glf-chip">Leads</span><span class="glf-chip">Prospects</span><span class="glf-chip">Lead finder</span></div>
+  <div class="glf-search-group"><h3>3–4 word searches</h3><span class="glf-chip">Global lead finder</span><span class="glf-chip">Business lead finder</span><span class="glf-chip">B2B lead generation</span><span class="glf-chip">Find business leads</span><span class="glf-chip">Lead research tool</span><span class="glf-chip">B2B lead research tool</span></div>
+  <div class="glf-search-group"><h3>5–6 word searches</h3><span class="glf-chip">Find B2B leads online</span><span class="glf-chip">Find business leads online</span><span class="glf-chip">Find companies by country</span><span class="glf-chip">Global B2B lead finder tool</span><span class="glf-chip">Business contact research tool</span><span class="glf-chip">Research leads across target countries</span><span class="glf-chip">Find verified business leads by country</span></div>
+  <div class="glf-search-group"><h3>7–8 word searches</h3><span class="glf-chip">Find B2B prospects for sales outreach</span><span class="glf-chip">Discover companies in your target markets</span><span class="glf-chip">Build a repeatable business lead research process</span><span class="glf-chip">Research companies that fit your ideal customer</span><span class="glf-chip">Find qualified business leads across global markets online</span><span class="glf-chip">Discover companies in your target markets online</span></div>
+  <div class="glf-search-group"><h3>9–10 word searches</h3><span class="glf-chip">Find relevant B2B business leads in multiple countries online</span><span class="glf-chip">Research potential customers for my product or service online</span><span class="glf-chip">Discover companies that match my ideal customer profile today</span><span class="glf-chip">Create a country specific business lead generation campaign online</span><span class="glf-chip">Find relevant B2B business leads in multiple countries online today</span></div>
+</div></section>
+<div class="glf-band"><h2>Ready to research your next market?</h2><p>Define your ideal customer, choose target countries and create a focused business lead research campaign with FlowBot.</p><a class="cta big" href="/app#lead-finder">Open Global Lead Finder →</a></div>
+</div>`,
+};
+
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
