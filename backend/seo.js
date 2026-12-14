@@ -355,7 +355,7 @@ const HOME = {
     <h1>Build a WhatsApp chatbot visually — free, no code</h1>
     <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
     <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
-    <a class="cta big" href="/app">Open the free builder</a>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a class="cta big" href="/app">Open the free builder</a><a class="cta big" href="/global-lead-finder" style="background:#0b7a4b;color:#fff">Find B2B leads</a></div>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
   <div class="videowrap">
