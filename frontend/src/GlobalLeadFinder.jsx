@@ -224,6 +224,7 @@ Start by checking whether my requirements contain enough information to build th
   const [error,setError]=React.useState("");
   const [notice,setNotice]=React.useState("");
   const [mapsBusy,setMapsBusy]=React.useState(false);
+  const [leadsExportBusy,setLeadsExportBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
   const [quota,setQuota]=React.useState(null);
   const [purchaseOpen,setPurchaseOpen]=React.useState(false);
@@ -296,6 +297,16 @@ Start by checking whether my requirements contain enough information to build th
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Buyer-intent Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setBuyerExportBusy(false);}};
+  const downloadLeadsExcel=async()=>{
+    setLeadsExportBusy(true);setError("");
+    try{
+      const blob=await api.downloadGlobalLeadExcel(active);
+      const url=window.URL.createObjectURL(blob);const a=document.createElement("a");
+      a.href=url;a.download="flowbot-campaign-leads.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
+      setNotice("Campaign leads Excel workbook downloaded.");
+    }catch(e){setError(e.message);}
+    finally{setLeadsExportBusy(false);}
+  };
   const downloadMapsExcel=async()=>{setMapsBusy(true);setError("");try{
     const blob=await api.downloadGoogleMapsExcel(active);
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
@@ -457,7 +468,7 @@ Start by checking whether my requirements contain enough information to build th
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leadCount??detail.leads?.length??0}</div></div>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails on this page</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
       </div>
-      <div className="fbw-section-head"><div><h3>{buyerMode?"Buyer-intent discoveries":"Discovered leads"}</h3><p>{buyerMode?"Public posts and search evidence showing explicit property-buying intent. Personal phone numbers and emails are not collected.":"Public-source leads with source evidence and contact provenance."}</p></div>{buyerMode&&<button className="fbw-primary" disabled={buyerExportBusy||!(detail.leads||[]).some(l=>l.evidence?.entityType==="individual_buyer_intent")} onClick={downloadBuyerExcel}>{buyerExportBusy?"Preparing…":"Download buyer Excel"}</button>}{detail.mapsExport&&<button className="fbw-primary" disabled={mapsBusy} onClick={downloadMapsExcel}>{mapsBusy?"Preparing…":`Download Google Maps Excel (${detail.mapsExport.row_count})`}</button>}</div>
+      <div className="fbw-section-head"><div><h3>{buyerMode?"Buyer-intent discoveries":"Discovered leads"}</h3><p>{buyerMode?"Public posts and search evidence showing explicit property-buying intent. Personal phone numbers and emails are not collected.":"Public-source leads with source evidence and contact provenance."}</p></div>{!buyerMode&&<button className="fbw-primary" disabled={leadsExportBusy||!(detail.leadCount||0)} onClick={downloadLeadsExcel}>{leadsExportBusy?"Preparing…":"↓ Download Excel"}</button>}{buyerMode&&<button className="fbw-primary" disabled={buyerExportBusy||!(detail.leads||[]).some(l=>l.evidence?.entityType==="individual_buyer_intent")} onClick={downloadBuyerExcel}>{buyerExportBusy?"Preparing…":"Download buyer Excel"}</button>}{detail.mapsExport&&<button className="fbw-primary" disabled={mapsBusy} onClick={downloadMapsExcel}>{mapsBusy?"Preparing…":`Download Google Maps Excel (${detail.mapsExport.row_count})`}</button>}</div>
       <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:10,minWidth:650}}><thead><tr style={{textAlign:"left",color:"#87938a"}}>{(buyerMode?["Buyer enquiry","Country","Source page","Intent score","Evidence"]:["Lead name","Country","Website","Public email","Public phone","Address evidence","Social profiles","Source","Google Search"]).map(x=><th key={x} style={{padding:9,borderBottom:"1px solid #e8eee9"}}>{x}</th>)}</tr></thead><tbody>{(detail.leads||[]).map(l=><tr key={l.id}>{(buyerMode?[l.business_name,l.country_code,l.source_url,l.score,`${l.evidence?.title||""} ${l.evidence?.snippet||l.evidence?.pageEvidence||""}`]:[l.business_name,l.country_code,l.website,l.email||"Not found",l.phone||"Not found",(l.evidence?.addressEvidence||[]).join(" | ")||"Not found",(l.evidence?.socials||[]).join(", ")||"Not found",l.source_name,l.evidence?.googleSearchUrl||""]).map((x,i)=><td key={i} style={{padding:9,borderBottom:"1px solid #f0f3f0",maxWidth:220,overflowWrap:"anywhere"}}>{buyerMode&&i===2&&l.source_url?<a href={l.source_url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open source ↗</a>:!buyerMode&&i===2&&l.website?<a href={l.website} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{l.website}</a>:!buyerMode&&i===2&&!l.website?"No official website":!buyerMode&&i===6&&l.evidence?.socials?.length?l.evidence.socials.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{url}</a></div>):!buyerMode&&i===8&&l.evidence?.googleSearchUrl?<a href={l.evidence.googleSearchUrl} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open Google ↗</a>:x}</td>)}</tr>)}{!detail.leads?.length&&<tr><td colSpan={buyerMode?"5":"9"} style={{padding:20,textAlign:"center",color:"#89958d"}}>No leads yet. Prepare your campaign and start finding leads.</td></tr>}</tbody></table></div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:12}}>
         <span style={{fontSize:10,color:"#829087"}}>Showing {detail.leads?.length||0} of {(detail.leadCount||0).toLocaleString("en-IN")} saved leads · Page {detail.leadPage||leadPage}</span>
