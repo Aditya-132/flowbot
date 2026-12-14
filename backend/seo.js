@@ -1195,37 +1195,73 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 @media(max-width:900px){.glf-hero{grid-template-columns:1fr;min-height:0}.glf-hero-copy{max-width:760px}.glf-product{max-width:650px;width:100%;margin:0 auto;transform:none}.glf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.glf-band{align-items:flex-start;flex-direction:column}}
 @media(max-width:620px){.glf-hero{padding:26px 20px;border-radius:20px;margin-top:16px;gap:28px}.glf-hero h1{font-size:40px;letter-spacing:-1.8px}.glf-hero-copy>p{font-size:15px}.glf-hero-actions{display:grid;grid-template-columns:1fr}.glf-cta,.glf-cta-secondary{width:100%}.glf-product{padding:9px;border-radius:17px}.glf-product-window{padding:12px}.glf-metric{padding:9px 7px}.glf-metric strong{font-size:17px}.glf-table-preview-head,.glf-table-preview-row{grid-template-columns:1.25fr .75fr .75fr;padding:9px 8px;font-size:8px}.glf-grid,.glf-workflow,.glf-cols{grid-template-columns:1fr}.glf-section{padding:25px 0}.glf-band{padding:25px 20px;border-radius:18px}}
 @media(prefers-reduced-motion:reduce){.glf-card,.glf-cta{transition:none}.glf-card:hover,.glf-cta:hover{transform:none}}
+
+/* High-impact conversion hero */
+.glf-hero-bold{grid-template-columns:minmax(0,1.02fr) minmax(460px,.98fr);min-height:610px;padding:clamp(34px,5vw,76px);border:0;border-radius:30px;background:radial-gradient(ellipse at 78% 45%,#176b49 0,transparent 42%),linear-gradient(120deg,#071f16 0%,#0a3826 55%,#0b4930 100%);box-shadow:0 28px 70px #0b38231c}
+.glf-hero-bold:before{width:620px;height:620px;right:-190px;bottom:-420px;border-color:#ffffff20;box-shadow:0 0 0 48px #ffffff08,0 0 0 100px #ffffff06}
+.glf-hero-bold .glf-hero-copy{position:relative;z-index:2;max-width:760px}
+.glf-hero-bold .glf-eyebrow{color:#a9f36b;letter-spacing:1.8px}
+.glf-eyebrow-pulse{width:8px;height:8px;border-radius:50%;background:#b9f66b;box-shadow:0 0 0 5px #b9f66b20}
+.glf-hero-bold h1{max-width:760px;color:#fff;font-size:clamp(44px,5.6vw,76px);line-height:.99;letter-spacing:-3.8px;margin:24px 0 22px}
+.glf-hero-bold h1 span{color:#baf56d}
+.glf-hero-bold .glf-hero-copy>p{max-width:620px;color:#d0e5d8;font-size:clamp(16px,1.35vw,19px);line-height:1.75}
+.glf-hero-bold .glf-hero-actions{gap:14px;margin-top:34px}
+.glf-hero-bold .glf-cta-primary{min-height:64px;padding:0 13px 0 25px;border:1px solid #d5ff9b;border-radius:15px;background:#c5ff73;color:#102718!important;font-size:16px;box-shadow:0 12px 32px #a8ed5a35,0 0 0 6px #c5ff7315}
+.glf-hero-bold .glf-cta-primary:hover{background:#d5ff98;transform:translateY(-3px);box-shadow:0 18px 38px #a8ed5a48,0 0 0 7px #c5ff731b}
+.glf-cta-arrow{display:grid;place-items:center;width:38px;height:38px;margin-left:9px;border-radius:11px;background:#173b25;color:#d4ff9b;font-size:20px}
+.glf-hero-bold .glf-cta-secondary-dark{min-height:60px;padding:0 20px;border:1px solid #ffffff38;border-radius:14px;background:#ffffff0b;color:#f1fff5!important}
+.glf-hero-bold .glf-cta-secondary-dark:hover{background:#ffffff17;border-color:#ffffff75}
+.glf-hero-proof{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:30px;color:#c3d9cb;font-size:12px;font-weight:650}
+.glf-hero-proof span{display:inline-flex;align-items:center;gap:7px}
+.glf-hero-proof b{color:#baf56d;font-size:14px}
+.glf-visual-wrap{position:relative;isolation:isolate;min-width:0;padding:30px 8px}
+.glf-visual-orbit{position:absolute;z-index:-1;border:1px solid #baf56d26;border-radius:50%;pointer-events:none}
+.glf-orbit-one{width:520px;height:520px;max-width:100%;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 36px #baf56d08,0 0 0 78px #baf56d05}
+.glf-orbit-two{width:390px;height:390px;top:50%;left:50%;transform:translate(-50%,-50%);border-style:dashed;border-color:#baf56d32}
+.glf-visual-wrap .glf-product{z-index:1;width:100%;transform:rotateY(-4deg) rotateX(2deg);box-shadow:0 32px 90px #00000055,0 0 0 1px #ffffff18}
+.glf-floating-label{position:absolute;z-index:3;display:flex;align-items:center;gap:9px;padding:11px 15px;border:1px solid #ffffff2c;border-radius:12px;background:#123d2b;color:#eaffef;box-shadow:0 12px 30px #00170e55;font-size:10px;font-weight:850;letter-spacing:.7px}
+.glf-floating-top{top:0;right:-4px}.glf-floating-top span{color:#c5ff73;font-size:16px}
+.glf-floating-bottom{bottom:0;left:-10px;color:#e5f7e9;letter-spacing:0;text-transform:none;font-size:11px}
+.glf-floating-check{display:grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#c5ff73;color:#173b25;font-size:12px}
+@media(max-width:900px){.glf-hero-bold{grid-template-columns:1fr;gap:25px;min-height:0}.glf-hero-bold .glf-hero-copy{max-width:780px}.glf-visual-wrap{width:min(100%,700px);margin:0 auto}.glf-floating-top{right:0}.glf-floating-bottom{left:0}}
+@media(max-width:620px){.glf-hero-bold{padding:30px 22px;margin-top:16px;border-radius:22px;gap:25px}.glf-hero-bold h1{font-size:clamp(42px,12vw,56px);letter-spacing:-2.8px}.glf-hero-bold .glf-hero-actions{display:grid;grid-template-columns:1fr}.glf-hero-bold .glf-cta-primary,.glf-hero-bold .glf-cta-secondary-dark{width:100%}.glf-hero-proof{display:grid;gap:9px;margin-top:23px}.glf-visual-wrap{padding:25px 0}.glf-visual-wrap .glf-product{transform:none}.glf-floating-label{font-size:8px;padding:8px 10px}.glf-floating-bottom{bottom:0}.glf-floating-top{top:0}}
+@media(prefers-reduced-motion:reduce){.glf-hero-bold .glf-cta-primary{transition:none}}
 </style>
 <div class="glf-page">
-<section class="glf-hero">
+<section class="glf-hero glf-hero-bold">
   <div class="glf-hero-copy">
-    <div class="glf-eyebrow">Global B2B prospect research</div>
-    <h1>Find the right companies.<br><span>Not just more leads.</span></h1>
-    <p>Turn your ideal customer profile into a focused lead research campaign. Choose target countries, define the businesses you want to reach, and keep public-source evidence with every prospect.</p>
+    <div class="glf-eyebrow"><span class="glf-eyebrow-pulse"></span> GLOBAL B2B LEAD RESEARCH</div>
+    <h1>Find companies.<br><span>Open new markets.</span></h1>
+    <p>Tell FlowBot who your ideal customers are. Build a focused research campaign across countries, discover relevant businesses and review the public sources behind each lead.</p>
     <div class="glf-hero-actions">
-      <a class="glf-cta" href="/app#lead-finder">Start finding B2B leads <span aria-hidden="true">→</span></a>
-      <a class="glf-cta-secondary" href="#how-it-works">See how it works</a>
+      <a class="glf-cta glf-cta-primary" href="/app#lead-finder">Start finding leads <span class="glf-cta-arrow" aria-hidden="true">↗</span></a>
+      <a class="glf-cta-secondary glf-cta-secondary-dark" href="#how-it-works">Explore how it works <span aria-hidden="true">↓</span></a>
     </div>
-    <div class="glf-hero-note"><span class="glf-live-dot"></span><span><strong>Research with context.</strong> Review sources and validate public contact details before outreach.</span></div>
+    <div class="glf-hero-proof"><span><b>✓</b> ICP-guided research</span><span><b>✓</b> Source-linked records</span><span><b>✓</b> Excel export</span></div>
   </div>
-  <div class="glf-product" aria-label="Illustrative preview of the FlowBot Global Lead Finder dashboard">
-    <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">F</span> FlowBot <span style="color:#9aa89f;font-weight:600">/ Global Lead Finder</span></div><span class="glf-product-state">Campaign workspace</span></div>
-    <div class="glf-product-window">
-      <div class="glf-product-heading"><div><small>Campaign overview</small><strong>Industrial automation buyers</strong><em>India · United States · United Kingdom</em></div><span class="glf-source-tag">SOP guided</span></div>
-      <div class="glf-progress"><span></span></div>
-      <div class="glf-metrics">
-        <div class="glf-metric"><small>Saved leads</small><strong>128</strong></div>
-        <div class="glf-metric"><small>Countries</small><strong>03</strong></div>
-        <div class="glf-metric"><small>With website</small><strong>86%</strong></div>
+  <div class="glf-visual-wrap">
+    <div class="glf-visual-orbit glf-orbit-one"></div><div class="glf-visual-orbit glf-orbit-two"></div>
+    <div class="glf-floating-label glf-floating-top"><span>✦</span> YOUR NEXT MARKET, MAPPED</div>
+    <div class="glf-product" aria-label="Illustrative preview of the FlowBot Global Lead Finder dashboard">
+      <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">F</span> FlowBot <span style="color:#9aa89f;font-weight:600">/ Global Lead Finder</span></div><span class="glf-product-state">Campaign workspace</span></div>
+      <div class="glf-product-window">
+        <div class="glf-product-heading"><div><small>Campaign overview</small><strong>Industrial automation buyers</strong><em>India · United States · United Kingdom</em></div><span class="glf-source-tag">SOP guided</span></div>
+        <div class="glf-progress"><span></span></div>
+        <div class="glf-metrics">
+          <div class="glf-metric"><small>Saved leads</small><strong>128</strong></div>
+          <div class="glf-metric"><small>Countries</small><strong>03</strong></div>
+          <div class="glf-metric"><small>With website</small><strong>86%</strong></div>
+        </div>
+        <div class="glf-table-preview">
+          <div class="glf-table-preview-head"><span>Business</span><span>Market</span><span>Evidence</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">N</i>Northstar Mfg.</span><span>India</span><span class="glf-source-tag">Website</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">A</i>Atlas Systems</span><span>United States</span><span class="glf-source-tag">Source</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">V</i>Vertex Controls</span><span>United Kingdom</span><span class="glf-source-tag">Public page</span></div>
+        </div>
+        <div class="glf-product-foot"><span>Illustrative product preview</span><span>Source-linked research ↗</span></div>
       </div>
-      <div class="glf-table-preview">
-        <div class="glf-table-preview-head"><span>Business</span><span>Market</span><span>Evidence</span></div>
-        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">N</i>Northstar Mfg.</span><span>India</span><span class="glf-source-tag">Website</span></div>
-        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">A</i>Atlas Systems</span><span>United States</span><span class="glf-source-tag">Source</span></div>
-        <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">V</i>Vertex Controls</span><span>United Kingdom</span><span class="glf-source-tag">Public page</span></div>
-      </div>
-      <div class="glf-product-foot"><span>Illustrative product preview</span><span>Source-linked research ↗</span></div>
     </div>
+    <div class="glf-floating-label glf-floating-bottom"><span class="glf-floating-check">✓</span> Every lead has context to review</div>
   </div>
 </section>
 
