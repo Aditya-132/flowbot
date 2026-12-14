@@ -122,6 +122,10 @@ export const api = {
   resumeGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/resume`, "POST", {}).then(j),
   cancelGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/cancel`, "POST", {}).then(j),
   globalLeadCampaign: (id, page = 1) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}?page=${Math.max(1, Number(page) || 1)}`).then(j),
+  downloadGlobalLeadExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/leads-export`).then(async (response) => {
+    if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Lead Excel download failed."); }
+    return response.blob();
+  }),
   downloadBuyerIntentExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/buyer-export`).then(async (response) => {
     if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Buyer Excel download failed."); }
     return response.blob();
