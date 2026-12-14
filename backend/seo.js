@@ -9,6 +9,8 @@
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
+const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
+const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
 const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
@@ -211,6 +213,9 @@ const FOOTER = `
         <li><a href="/chatbot-flow-builder">Chatbot flow builder</a></li>
         <li><a href="/whatsapp-bot-templates">Free templates</a></li>
         <li><a href="/export-whatsapp-bot-code">Export bot code</a></li>
+        <li><a href="/b2b-lead-generation-playbook">B2B lead generation playbook</a></li>
+        <li><a href="/how-to-find-b2b-leads-without-buying-a-database">Find B2B leads without a database</a></li>
+        <li><a href="/b2b-lead-research-sop-template">Lead research SOP template</a></li>
         <li><a href="/whatsapp-bot-comparisons">Compare vs Wati, AiSensy…</a></li>
       </ul>
     </div>
@@ -325,7 +330,7 @@ ${crumbs}
 ${page.path !== "/" && page.h1 && !page.body.includes("<h1") ? `<h1>${esc(page.h1)}</h1>` : ""}
 ${page.body}
 ${page.faqs && page.faqs.length ? `<section id="faq"><h2>Frequently asked questions</h2>${faqHtml(page.faqs)}</section>` : ""}
-${CTA_BAND}
+${page.ctaBand || CTA_BAND}
 </main>
 ${page.exitIntent ? EXIT_CTA : ""}
 ${FOOTER}
@@ -350,7 +355,7 @@ const HOME = {
     <h1>Build a WhatsApp chatbot visually — free, no code</h1>
     <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
     <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
-    <a class="cta big" href="/app">Open the free builder</a>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a class="cta big" href="/app">Open the free builder</a><a class="cta big" href="/global-lead-finder" style="background:#0b7a4b;color:#fff">Find B2B leads</a></div>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
   <div class="videowrap">
@@ -1065,13 +1070,17 @@ const GLOBAL_LEAD_FINDER = {
   crumb: "Global Lead Finder",
   priority: "0.95",
   changefreq: "weekly",
-  title: "Global Lead Finder | B2B Business Lead Generation Tool — FlowBot",
-  desc: "Find and research B2B business leads across countries with FlowBot Global Lead Finder. Define ideal customers, launch research campaigns, review public-source evidence and export leads.",
+  title: "Global Lead Finder & B2B Lead Generation Tool | FlowBot",
+  desc: "Find B2B leads, research target companies and build sales prospect lists across countries. Use FlowBot to discover public business details, review sources and export campaign leads to Excel.",
   h1: "Find better B2B leads across global markets",
   faqs: [
     { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. FlowBot Global Lead Finder turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
     { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. FlowBot uses that brief to prepare a campaign and research relevant public business information." },
     { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
+    { q: "How do I find B2B leads in India or another country?", a: "Choose India or another supported target country in your campaign brief, then define the industries, company types, regions and ideal customer profile you want to research. Results depend on available public sources and the detail in your brief." },
+    { q: "Can I find leads for a specific industry or niche?", a: "Yes. Describe the industry, niche, company size, location, business model and buyer profile in your campaign requirements. A focused ideal customer profile helps the research process prioritize more relevant companies." },
+    { q: "Can I build a prospect list for my agency or startup?", a: "Agencies, startups, consultants and B2B sales teams can define their target customer profile and use a campaign to research potential business accounts. Review source evidence and validate contact details before outreach." },
+    { q: "Is FlowBot a prebuilt B2B contact database?", a: "No. Global Lead Finder runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
     { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
     { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
     { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
@@ -1173,7 +1182,7 @@ const GLOBAL_LEAD_FINDER = {
 </div>`,
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 

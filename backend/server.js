@@ -2189,7 +2189,35 @@ app.use((req, res, next) => {
 
 app.get("/robots.txt", (_req, res) => {
   res.type("text/plain").send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /meta/\nDisallow: /green/\nDisallow: /whapi/\nDisallow: /whatsapp/\n\nSitemap: ${seo.CANONICAL}/sitemap.xml\n`
+    `# Public website and SEO content
+User-agent: *
+Allow: /
+
+# Explicitly allow the Global Lead Finder landing pages and research guides
+Allow: /global-lead-finder
+Allow: /global-b2b-lead-finder
+Allow: /b2b-lead-generation-software
+Allow: /company-discovery
+Allow: /sales-prospecting
+Allow: /business-lead-research
+Allow: /lead-research-sop-workflow
+Allow: /business-contact-research
+Allow: /excel-lead-export
+Allow: /industry-lead-generation
+Allow: /international-market-research
+Allow: /b2b-lead-generation-playbook
+Allow: /how-to-find-b2b-leads-without-buying-a-database
+Allow: /b2b-lead-research-sop-template
+
+# Private APIs and provider webhook endpoints are not for search indexing
+Disallow: /api/
+Disallow: /meta/
+Disallow: /green/
+Disallow: /whapi/
+Disallow: /whatsapp/
+
+Sitemap: ${seo.CANONICAL}/sitemap.xml
+`
   );
 });
 
