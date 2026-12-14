@@ -1082,7 +1082,7 @@ const GLOBAL_LEAD_FINDER = {
     { q: "Can I build a prospect list for my agency or startup?", a: "Agencies, startups, consultants and B2B sales teams can define their target customer profile and use a campaign to research potential business accounts. Review source evidence and validate contact details before outreach." },
     { q: "Is FlowBot a prebuilt B2B contact database?", a: "No. Global Lead Finder runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
     { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
-    { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, available public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
+    { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
     { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
     { q: "Does FlowBot guarantee verified email addresses?", a: "No. FlowBot does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
     { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Global Lead Finder workspace. Saved leads remain available when research is stopped." },
@@ -1097,7 +1097,7 @@ const GLOBAL_LEAD_FINDER = {
     operatingSystem: "Web",
     url: "https://flochatbot.com/global-lead-finder",
     description: "Country-based B2B lead research campaigns guided by an ideal customer profile and standard operating procedure, with public-source evidence review and supported Excel exports.",
-    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Business lead discovery by industry and target account criteria", "Public business website and contact research with source evidence", "Sales prospecting campaign controls", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
   }],
   body: `
 <style>
