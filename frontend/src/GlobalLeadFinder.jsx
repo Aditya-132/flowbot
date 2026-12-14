@@ -224,6 +224,7 @@ Start by checking whether my requirements contain enough information to build th
   const [error,setError]=React.useState("");
   const [notice,setNotice]=React.useState("");
   const [mapsBusy,setMapsBusy]=React.useState(false);
+  const [leadsExportBusy,setLeadsExportBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
   const [quota,setQuota]=React.useState(null);
   const [purchaseOpen,setPurchaseOpen]=React.useState(false);
@@ -296,6 +297,16 @@ Start by checking whether my requirements contain enough information to build th
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Buyer-intent Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setBuyerExportBusy(false);}};
+  const downloadLeadsExcel=async()=>{
+    setLeadsExportBusy(true);setError("");
+    try{
+      const blob=await api.downloadGlobalLeadExcel(active);
+      const url=window.URL.createObjectURL(blob);const a=document.createElement("a");
+      a.href=url;a.download="flowbot-campaign-leads.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
+      setNotice("Campaign leads Excel workbook downloaded.");
+    }catch(e){setError(e.message);}
+    finally{setLeadsExportBusy(false);}
+  };
   const downloadMapsExcel=async()=>{setMapsBusy(true);setError("");try{
     const blob=await api.downloadGoogleMapsExcel(active);
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
@@ -340,14 +351,21 @@ Start by checking whether my requirements contain enough information to build th
           <h1 style={{fontSize:26,lineHeight:1.2,fontWeight:900,letterSpacing:-.6,margin:"9px 0 7px"}}>Find the right businesses. Grow with confidence.</h1>
           <p style={{fontSize:12,lineHeight:1.7,color:"#d8eee2",margin:0,maxWidth:590}}>Create a campaign around your ideal customers, discover relevant businesses, and export the leads you need — all in one place.</p>
         </div>
-        <div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",marginLeft:"auto"}}>
+        <div className="fbw-auth-actions">
           {user&&!/login required|unauthorized|authentication required/i.test(error)?<>
-            <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 11px",borderRadius:12,border:"1px solid rgba(255,255,255,.2)",background:"rgba(255,255,255,.1)",maxWidth:220}}>
-              <span style={{width:8,height:8,borderRadius:"50%",background:"#86efac",boxShadow:"0 0 0 3px rgba(134,239,172,.15)"}}/>
-              <span style={{fontSize:11,fontWeight:750,color:"#f0fff5",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user.name||user.email||"Signed in"}</span>
+            <div className="fbw-account-pill" title={user.email||user.name||"Signed in"}>
+              <span className="fbw-account-avatar">{(user.name||user.email||"U").trim().charAt(0).toUpperCase()}</span>
+              <span className="fbw-account-copy">
+                <span className="fbw-account-caption">SIGNED IN</span>
+                <span className="fbw-account-name">{user.name||user.email||"Your account"}</span>
+              </span>
+              <span className="fbw-online-indicator" aria-label="Online"/>
             </div>
-            <button type="button" onClick={handleLogout} style={{border:"1px solid rgba(255,255,255,.32)",background:"rgba(255,255,255,.12)",color:"#fff",borderRadius:11,padding:"10px 14px",fontSize:11,fontWeight:800,cursor:"pointer"}}>↪ Log out</button>
-          </>:<button type="button" onClick={()=>setAuthOpen(true)} style={{display:"inline-flex",alignItems:"center",gap:8,border:"1px solid rgba(255,255,255,.28)",background:"#fff",color:"#075b3c",borderRadius:11,padding:"11px 17px",fontSize:12,fontWeight:900,boxShadow:"0 8px 20px rgba(0,0,0,.12)",cursor:"pointer"}}><span>Log in</span><span aria-hidden="true">→</span></button>}
+            <button type="button" className="fbw-logout-button" onClick={handleLogout}>
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none"><path d="M8 3.5H4.75A1.75 1.75 0 0 0 3 5.25v9.5c0 .97.78 1.75 1.75 1.75H8M11.5 6l4 4-4 4M15.5 10h-8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>Log out</span>
+            </button>
+          </>:<button type="button" className="fbw-login-button" onClick={()=>setAuthOpen(true)}><span>Log in</span><span aria-hidden="true">→</span></button>}
         </div>
       </div>
     </div>
@@ -407,6 +425,20 @@ Start by checking whether my requirements contain enough information to build th
     </div>}
     {notice&&<div style={{marginTop:12,padding:12,borderRadius:9,background:"#eef6f0",color:"#285b3c",fontSize:11}}>{notice}</div>}
     <style>{`
+      .fbw-auth-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-left:auto; }
+      .fbw-account-pill { display:flex; align-items:center; gap:10px; min-width:0; max-width:230px; padding:7px 13px 7px 8px; border:1px solid rgba(255,255,255,.24); border-radius:15px; background:linear-gradient(135deg,rgba(255,255,255,.17),rgba(255,255,255,.08)); box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 8px 22px rgba(0,0,0,.08); backdrop-filter:blur(14px); }
+      .fbw-account-avatar { width:32px; height:32px; flex:0 0 32px; display:grid; place-items:center; border-radius:11px; color:#075b3c; background:linear-gradient(145deg,#eafff1,#a7f3c5); font-size:13px; font-weight:900; box-shadow:0 2px 8px rgba(0,0,0,.12); }
+      .fbw-account-copy { display:flex; flex-direction:column; gap:2px; min-width:0; }
+      .fbw-account-caption { color:rgba(231,255,240,.72); font-size:8px; font-weight:850; letter-spacing:1.25px; line-height:1; }
+      .fbw-account-name { overflow:hidden; color:#fff; font-size:11px; font-weight:800; text-overflow:ellipsis; white-space:nowrap; }
+      .fbw-online-indicator { width:7px; height:7px; flex:0 0 7px; margin-left:3px; border-radius:50%; background:#86efac; box-shadow:0 0 0 4px rgba(134,239,172,.14),0 0 12px rgba(134,239,172,.7); }
+      .fbw-logout-button,.fbw-login-button { min-height:42px; display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:0 16px; border-radius:13px; font:800 11px/1 inherit; letter-spacing:.1px; cursor:pointer; transition:transform .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease; }
+      .fbw-logout-button { border:1px solid rgba(255,255,255,.34); color:#fff; background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.09)); box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 7px 18px rgba(0,0,0,.1); backdrop-filter:blur(12px); }
+      .fbw-logout-button:hover { transform:translateY(-2px); border-color:rgba(255,255,255,.58); background:rgba(255,255,255,.22); box-shadow:0 11px 24px rgba(0,0,0,.16); }
+      .fbw-login-button { border:1px solid rgba(255,255,255,.7); color:#075b3c; background:linear-gradient(135deg,#fff,#e9fff1); box-shadow:0 9px 24px rgba(0,0,0,.15),inset 0 1px 0 #fff; }
+      .fbw-login-button:hover { transform:translateY(-2px); background:#fff; box-shadow:0 13px 28px rgba(0,0,0,.2); }
+      .fbw-logout-button:focus-visible,.fbw-login-button:focus-visible { outline:3px solid rgba(187,247,208,.8); outline-offset:3px; }
+      @media (max-width:560px) { .fbw-auth-actions { width:100%; justify-content:flex-start; margin-left:0; } .fbw-account-pill { max-width:min(230px,calc(100vw - 190px)); } }
       @keyframes fbw-spin { to { transform: rotate(360deg); } }
       @keyframes fbw-shimmer { 0% { background-position: 180% 0; } 100% { background-position: -80% 0; } }
       .fbw-loader-line { height: 12px; border-radius: 8px; background: linear-gradient(90deg,#edf2ee 25%,#f8fbf8 45%,#edf2ee 65%); background-size: 220% 100%; animation: fbw-shimmer 1.35s ease-in-out infinite; }
@@ -436,7 +468,7 @@ Start by checking whether my requirements contain enough information to build th
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leadCount??detail.leads?.length??0}</div></div>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails on this page</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
       </div>
-      <div className="fbw-section-head"><div><h3>{buyerMode?"Buyer-intent discoveries":"Discovered leads"}</h3><p>{buyerMode?"Public posts and search evidence showing explicit property-buying intent. Personal phone numbers and emails are not collected.":"Public-source leads with source evidence and contact provenance."}</p></div>{buyerMode&&<button className="fbw-primary" disabled={buyerExportBusy||!(detail.leads||[]).some(l=>l.evidence?.entityType==="individual_buyer_intent")} onClick={downloadBuyerExcel}>{buyerExportBusy?"Preparing…":"Download buyer Excel"}</button>}{detail.mapsExport&&<button className="fbw-primary" disabled={mapsBusy} onClick={downloadMapsExcel}>{mapsBusy?"Preparing…":`Download Google Maps Excel (${detail.mapsExport.row_count})`}</button>}</div>
+      <div className="fbw-section-head"><div><h3>{buyerMode?"Buyer-intent discoveries":"Discovered leads"}</h3><p>{buyerMode?"Public posts and search evidence showing explicit property-buying intent. Personal phone numbers and emails are not collected.":"Public-source leads with source evidence and contact provenance."}</p></div>{!buyerMode&&<button className="fbw-primary" disabled={leadsExportBusy||!(detail.leadCount||0)} onClick={downloadLeadsExcel}>{leadsExportBusy?"Preparing…":"↓ Download Excel"}</button>}{buyerMode&&<button className="fbw-primary" disabled={buyerExportBusy||!(detail.leads||[]).some(l=>l.evidence?.entityType==="individual_buyer_intent")} onClick={downloadBuyerExcel}>{buyerExportBusy?"Preparing…":"Download buyer Excel"}</button>}{detail.mapsExport&&<button className="fbw-primary" disabled={mapsBusy} onClick={downloadMapsExcel}>{mapsBusy?"Preparing…":`Download Google Maps Excel (${detail.mapsExport.row_count})`}</button>}</div>
       <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:10,minWidth:650}}><thead><tr style={{textAlign:"left",color:"#87938a"}}>{(buyerMode?["Buyer enquiry","Country","Source page","Intent score","Evidence"]:["Lead name","Country","Website","Public email","Public phone","Address evidence","Social profiles","Source","Google Search"]).map(x=><th key={x} style={{padding:9,borderBottom:"1px solid #e8eee9"}}>{x}</th>)}</tr></thead><tbody>{(detail.leads||[]).map(l=><tr key={l.id}>{(buyerMode?[l.business_name,l.country_code,l.source_url,l.score,`${l.evidence?.title||""} ${l.evidence?.snippet||l.evidence?.pageEvidence||""}`]:[l.business_name,l.country_code,l.website,l.email||"Not found",l.phone||"Not found",(l.evidence?.addressEvidence||[]).join(" | ")||"Not found",(l.evidence?.socials||[]).join(", ")||"Not found",l.source_name,l.evidence?.googleSearchUrl||""]).map((x,i)=><td key={i} style={{padding:9,borderBottom:"1px solid #f0f3f0",maxWidth:220,overflowWrap:"anywhere"}}>{buyerMode&&i===2&&l.source_url?<a href={l.source_url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open source ↗</a>:!buyerMode&&i===2&&l.website?<a href={l.website} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{l.website}</a>:!buyerMode&&i===2&&!l.website?"No official website":!buyerMode&&i===6&&l.evidence?.socials?.length?l.evidence.socials.map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>{url}</a></div>):!buyerMode&&i===8&&l.evidence?.googleSearchUrl?<a href={l.evidence.googleSearchUrl} target="_blank" rel="noreferrer" style={{color:"#176b46"}}>Open Google ↗</a>:x}</td>)}</tr>)}{!detail.leads?.length&&<tr><td colSpan={buyerMode?"5":"9"} style={{padding:20,textAlign:"center",color:"#89958d"}}>No leads yet. Prepare your campaign and start finding leads.</td></tr>}</tbody></table></div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:12}}>
         <span style={{fontSize:10,color:"#829087"}}>Showing {detail.leads?.length||0} of {(detail.leadCount||0).toLocaleString("en-IN")} saved leads · Page {detail.leadPage||leadPage}</span>
