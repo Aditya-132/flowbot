@@ -204,7 +204,7 @@ const LEAD_CREDIT_PACKS = {
   leads_1200: { id: "leads_1200", name: "1,200 Leads", leads: 1200, price: 500 },
 };
 async function ensureLeadCreditTables() {
-  await store.pool.query(\`
+  await store.pool.query(`
     CREATE TABLE IF NOT EXISTS global_lead_credit_wallet (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
@@ -220,7 +220,7 @@ async function ensureLeadCreditTables() {
       status TEXT NOT NULL DEFAULT 'created', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), paid_at TIMESTAMPTZ
     );
-  \`);
+  `);
 }
 async function createLeadCreditOrder(req,res) {
   const keyId=String(process.env.RAZORPAY_KEY_ID||"").trim(),keySecret=String(process.env.RAZORPAY_KEY_SECRET||"").trim();
@@ -238,8 +238,8 @@ async function createLeadCreditOrder(req,res) {
   }catch(error){console.error("Lead-credit Razorpay order creation failed:",error.name==="AbortError"?"timeout":error.message);return res.status(502).json({error:"Unable to connect to Razorpay. Please try again."});}
   finally{clearTimeout(timeout);}
   if(!response.ok||!payload.id){console.error("Lead-credit Razorpay order rejected:",response.status,String(payload?.error?.description||"").slice(0,160));return res.status(502).json({error:"Razorpay could not create the lead-credit order."});}
-  await store.pool.query(\`INSERT INTO global_lead_credit_orders(id,user_id,package_id,leads,amount,currency,receipt,razorpay_order_id,status)
-    VALUES($1,$2,$3,$4,$5,'INR',$6,$7,'created')\`,
+  await store.pool.query(`INSERT INTO global_lead_credit_orders(id,user_id,package_id,leads,amount,currency,receipt,razorpay_order_id,status)
+    VALUES($1,$2,$3,$4,$5,'INR',$6,$7,'created')`,
     [crypto.randomUUID(),req.user.id,pack.id,pack.leads,pack.price*100,receipt,payload.id]);
   res.status(201).json({order_id:payload.id,amount:pack.price*100,currency:"INR",key_id:keyId,name:"FlowBot",
     description:pack.leads.toLocaleString("en-IN")+" Global Lead Finder credits",
@@ -264,10 +264,10 @@ async function verifyLeadCreditPayment(req,res) {
     }
     if(order.status!=="created"){await client.query("ROLLBACK");return res.status(409).json({success:false,error:"This order is no longer payable."});}
     await client.query("UPDATE global_lead_credit_orders SET status='paid',razorpay_payment_id=$2,paid_at=now(),updated_at=now() WHERE id=$1",[order.id,paymentId]);
-    await client.query(\`INSERT INTO global_lead_credit_wallet(user_id,balance,total_purchased,total_used)
+    await client.query(`INSERT INTO global_lead_credit_wallet(user_id,balance,total_purchased,total_used)
       VALUES($1,$2,$2,0) ON CONFLICT(user_id) DO UPDATE SET
       balance=global_lead_credit_wallet.balance+EXCLUDED.balance,
-      total_purchased=global_lead_credit_wallet.total_purchased+EXCLUDED.total_purchased,updated_at=now()\`,[req.user.id,order.leads]);
+      total_purchased=global_lead_credit_wallet.total_purchased+EXCLUDED.total_purchased,updated_at=now()`,[req.user.id,order.leads]);
     await client.query("COMMIT");return res.json({success:true,credits_added:order.leads});
   }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("Lead-credit payment verification persistence failed:",error.message);return res.status(500).json({success:false,error:"Payment was verified but credits could not be added. Contact FlowBot support."});}
   finally{client.release();}
