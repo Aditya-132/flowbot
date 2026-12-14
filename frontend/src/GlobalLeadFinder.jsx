@@ -1,6 +1,25 @@
 import React from "react";
 import { api } from "./api.js";
 
+const RAZORPAY_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="' + RAZORPAY_SCRIPT + '"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(!!window.Razorpay), { once: true });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT;
+    script.async = true;
+    script.onload = () => resolve(!!window.Razorpay);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 const card={background:"#fff",border:"1px solid #e5ebe6",borderRadius:14,padding:18};
 const field={width:"100%",boxSizing:"border-box",border:"1px solid #dce5df",borderRadius:9,padding:"11px 12px",font:"12px/1.5 inherit",color:"#24382b",background:"#fff"};
 export default function GlobalLeadFinder(){
@@ -16,14 +35,16 @@ export default function GlobalLeadFinder(){
   const [mapsBusy,setMapsBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
   const [quota,setQuota]=React.useState(null);
-  const maxTargetCount=quota?.plan==="free"?Math.max(1,Math.min(20,Number(quota.remaining)||0)):10000;
-  React.useEffect(()=>{if(quota?.plan==="free")setTargetCount(current=>Math.min(Number(current)||1,Math.max(1,Number(quota.remaining)||1)));},[quota?.plan,quota?.remaining]);
+  const [purchaseOpen,setPurchaseOpen]=React.useState(false);
+  const [purchaseBusy,setPurchaseBusy]=React.useState("");
+  const [purchaseError,setPurchaseError]=React.useState("");
+  const maxTargetCount=10000;
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);if(d.quota)setQuota(d.quota);}catch(e){setError(e.message);}finally{setBusy("");}};
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
-    const safeTarget=Math.min(Number(targetCount)||1,quota?.remaining??(Number(targetCount)||1));
+    const safeTarget=Math.max(1,Math.min(10000,Number(targetCount)||1));
     const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount:safeTarget});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
@@ -39,14 +60,43 @@ export default function GlobalLeadFinder(){
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Google Maps Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setMapsBusy(false);}};
+  const purchase=async(pack)=>{
+    setPurchaseBusy(pack.id);setPurchaseError("");
+    try{
+      const loaded=await loadRazorpay();
+      if(!loaded)throw new Error("Razorpay Checkout could not load. Please check your connection.");
+      const order=await api.createGlobalLeadCreditOrder(pack.id);
+      const checkout=new window.Razorpay({
+        key:order.key_id,amount:order.amount,currency:order.currency,name:order.name||"FlowBot",
+        description:order.description,order_id:order.order_id,prefill:order.prefill||{},theme:{color:"#059669"},
+        handler:async response=>{
+          try{
+            const verified=await api.verifyGlobalLeadCreditPayment({
+              razorpay_payment_id:response.razorpay_payment_id,
+              razorpay_order_id:response.razorpay_order_id,
+              razorpay_signature:response.razorpay_signature,
+            });
+            if(!verified.success)throw new Error("Payment could not be verified.");
+            await refresh();
+            setNotice((verified.credits_added||pack.leads)+" lead credits added successfully.");
+            setPurchaseOpen(false);
+          }catch(e){setPurchaseError(e.message+" If money was debited, contact FlowBot support with your Razorpay payment ID.");}
+          finally{setPurchaseBusy("");}
+        },
+        modal:{ondismiss:()=>setPurchaseBusy("")},
+      });
+      checkout.on("payment.failed",event=>{setPurchaseBusy("");setPurchaseError(event?.error?.description||"Payment failed. Please try again.");});
+      checkout.open();
+    }catch(e){setPurchaseBusy("");setPurchaseError(e.message);}
+  };
   const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
   return <div className="fbw-page" style={{maxWidth:1320}}>
     {quota&&<div style={{...card,marginBottom:14,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
-      <div><div style={{fontSize:12,fontWeight:800}}>Global Lead Finder quota · {String(quota.plan||"free").toUpperCase()}</div>
-        <div style={{fontSize:11,color:"#66756b",marginTop:4}}>{quota.used} / {quota.limit} leads used · {quota.resetsDaily?"Resets daily":"Lifetime allowance"}</div></div>
-      <div style={{fontSize:13,fontWeight:800,color:quota.remaining>0?"#176b46":"#a12c24"}}>{quota.remaining} remaining</div>
+      <div><div style={{fontSize:12,fontWeight:800}}>Your lead credits</div>
+        <div style={{fontSize:11,color:"#66756b",marginTop:4}}>{quota.used} used · {quota.limit} purchased in total</div>
+        <div style={{fontSize:13,fontWeight:850,color:quota.remaining>0?"#176b46":"#a12c24",marginTop:5}}>{quota.remaining} credits available</div></div>
+      <button className="fbw-primary" type="button" onClick={()=>{setPurchaseError("");setPurchaseOpen(true);}}>＋ Purchase more leads</button>
     </div>}
-    <div className="fbw-callout"><b>Autonomous, general-purpose lead intelligence</b><span>Describe any product, service or ideal customer. The Sarvam-powered agent reasons about who may need it now, discovers promising audience segments, chooses relevant country-specific sources and records evidence. It is not limited to businesses or real estate.</span></div>
     <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(260px,.9fr)",gap:14,alignItems:"start"}}>
       <section style={card}>
         <div style={{fontSize:15,fontWeight:800,marginBottom:5}}>Create a research mission</div>
@@ -56,8 +106,8 @@ export default function GlobalLeadFinder(){
         <label style={{display:"block",fontSize:11,fontWeight:750,margin:"13px 0 6px"}}>SOP / ideal lead description</label>
         <textarea value={sop} onChange={e=>setSop(e.target.value)} rows={5} placeholder="Find independent small and medium manufacturing businesses that may need workflow automation. Prioritise companies with an active website and public business contact email. Exclude large multinational corporations…" style={field}/>
         <div style={{display:"flex",gap:12,alignItems:"center",marginTop:13,flexWrap:"wrap"}}>
-          <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max={maxTargetCount} step="1" value={targetCount} onChange={e=>{const value=e.target.value;if(value===""){setTargetCount("");return;}setTargetCount(String(Math.min(maxTargetCount,Math.max(1,Math.floor(Number(value)||1)))));}} style={{...field,width:110}}/>{quota?.plan==="free"&&<span style={{fontSize:10,color:"#66756b"}}>Free plan: max 20 lifetime leads · {quota.remaining} remaining</span>}
-          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"Lead quota reached":busy==="create"?"Creating…":"Create mission →"}</button>
+          <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max={maxTargetCount} step="1" value={targetCount} onChange={e=>{const value=e.target.value;if(value===""){setTargetCount("");return;}setTargetCount(String(Math.min(maxTargetCount,Math.max(1,Math.floor(Number(value)||1)))));}} style={{...field,width:110}}/>
+          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"No credits left — purchase more":busy==="create"?"Creating…":"Create mission →"}</button>
         </div>
       </section>
       <section style={card}>
@@ -67,6 +117,26 @@ export default function GlobalLeadFinder(){
       </section>
     </div>
     {error&&<div role="alert" style={{marginTop:12,padding:12,borderRadius:9,background:"#fff1f0",color:"#a12c24",fontSize:11}}>{error}</div>}
+    {purchaseOpen&&<div role="dialog" aria-modal="true" aria-label="Purchase more leads" onClick={e=>{if(e.target===e.currentTarget&&!purchaseBusy)setPurchaseOpen(false);}} style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.58)",display:"grid",placeItems:"center",padding:16}}>
+      <div style={{width:"min(620px,100%)",background:"#fff",borderRadius:18,padding:22,boxShadow:"0 24px 80px #0003",maxHeight:"90vh",overflowY:"auto"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
+          <div><div style={{fontSize:19,fontWeight:850,color:"#17301f"}}>Purchase more leads</div><div style={{fontSize:11,color:"#738078",marginTop:4}}>One-time payment · Credits never expire</div></div>
+          <button type="button" className="fbw-secondary" disabled={!!purchaseBusy} onClick={()=>setPurchaseOpen(false)}>✕</button>
+        </div>
+        {purchaseError&&<div role="alert" style={{marginTop:14,padding:10,borderRadius:9,background:"#fff1f0",color:"#a12c24",fontSize:11}}>{purchaseError}</div>}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:12,marginTop:18}}>
+          {[{id:"leads_200",price:100,leads:200,label:"200-lead pack"},{id:"leads_1200",price:500,leads:1200,label:"1,200-lead pack",popular:true}].map(pack=><div key={pack.id} style={{position:"relative",border:pack.popular?"2px solid #059669":"1px solid #dce8e0",borderRadius:13,padding:16,background:pack.popular?"#f2fbf6":"#fff"}}>
+            {pack.popular&&<span style={{position:"absolute",right:10,top:10,fontSize:9,fontWeight:850,color:"#047857",background:"#d1fae5",padding:"4px 7px",borderRadius:20}}>BEST VALUE</span>}
+            <div style={{fontSize:11,color:"#738078",fontWeight:750}}>{pack.label}</div>
+            <div style={{fontSize:27,fontWeight:900,color:"#17301f",marginTop:8}}>₹{pack.price}</div>
+            <div style={{fontSize:17,fontWeight:850,color:"#047857",marginTop:3}}>{pack.leads.toLocaleString("en-IN")} leads</div>
+            <div style={{fontSize:10,color:"#738078",marginTop:5}}>₹{(pack.price/pack.leads).toFixed(2)} per lead</div>
+            <button type="button" className="fbw-primary" disabled={!!purchaseBusy} style={{width:"100%",marginTop:16}} onClick={()=>purchase(pack)}>{purchaseBusy===pack.id?"Opening checkout…":"Buy "+pack.leads.toLocaleString("en-IN")+" leads"}</button>
+          </div>)}
+        </div>
+        <div style={{fontSize:10,color:"#87938a",lineHeight:1.6,marginTop:14}}>Credits are added only after Razorpay payment verification. Each new unique lead saved uses one credit. Duplicate leads do not consume another credit.</div>
+      </div>
+    </div>}
     {notice&&<div style={{marginTop:12,padding:12,borderRadius:9,background:"#eef6f0",color:"#285b3c",fontSize:11}}>{notice}</div>}
     <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Saved country plans, discovery status and lead evidence.</p></div><button className="fbw-secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Refresh</button></div>
     <div className="fbw-list">{campaigns.map(c=><button key={c.id} className="fbw-list-row" onClick={()=>open(c.id)}><span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span><span className="fbw-status">{c.status.toUpperCase()}</span><span>→</span></button>)}{!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}</div>

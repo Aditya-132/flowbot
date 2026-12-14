@@ -123,6 +123,13 @@ async function ensureTables() {
       migration_key TEXT PRIMARY KEY,
       completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    CREATE TABLE IF NOT EXISTS global_lead_credit_wallet (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
+      total_purchased INTEGER NOT NULL DEFAULT 0 CHECK (total_purchased >= 0),
+      total_used INTEGER NOT NULL DEFAULT 0 CHECK (total_used >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS global_lead_jobs (
       id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE REFERENCES global_lead_campaigns(id) ON DELETE CASCADE,
       status TEXT NOT NULL DEFAULT 'queued', tasks JSONB NOT NULL DEFAULT '[]',
@@ -191,29 +198,11 @@ async function ensureTables() {
 async function event(campaignId, type, message, detail = {}) {
   await store.pool.query("INSERT INTO global_agent_events(campaign_id,event_type,message,detail) VALUES($1,$2,$3,$4)", [campaignId,type,message,JSON.stringify(detail)]);
 }
-const LEAD_LIMITS = { free: 20, starter: 500, scale: 1500 };
 async function getLeadQuota(userId) {
-  const account = await store.pool.query(`
-    SELECT COALESCE((
-      SELECT p.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-      WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
-      ORDER BY s.created_at DESC LIMIT 1
-    ), 'free') AS plan_id,
-    COALESCE(u.tz_offset_minutes,0)::int AS tz_offset_minutes
-    FROM users u WHERE u.id=$1
-  `, [String(userId)]);
-  const planId = ['starter','scale'].includes(account.rows[0]?.plan_id) ? account.rows[0].plan_id : 'free';
-  const offset = Number(account.rows[0]?.tz_offset_minutes || 0);
-  const usageDate = new Date(Date.now() + offset * 60000).toISOString().slice(0,10);
-  const usedResult = await store.pool.query(
-    planId === 'free'
-      ? "SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1"
-      : "SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1 AND usage_date=$2::date",
-    planId === 'free' ? [String(userId)] : [String(userId), usageDate]
-  );
-  const limit = LEAD_LIMITS[planId];
-  const used = Number(usedResult.rows[0]?.used || 0);
-  return { plan: planId, used, limit, remaining: Math.max(0, limit-used), usageDate, resetsDaily: planId !== 'free' };
+  await store.pool.query("INSERT INTO global_lead_credit_wallet(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[String(userId)]);
+  const result=await store.pool.query("SELECT balance,total_purchased,total_used FROM global_lead_credit_wallet WHERE user_id=$1",[String(userId)]);
+  const wallet=result.rows[0]||{balance:0,total_purchased:0,total_used:0};
+  return {plan:"prepaid",used:Number(wallet.total_used||0),limit:Number(wallet.total_purchased||0),remaining:Number(wallet.balance||0),resetsDaily:false};
 }
 function leadIdentityKey({countryCode,businessName,website,email,phone,sourceUrl,evidence}) {
   if(evidence?.entityType==="individual_buyer_intent")return "buyer:"+(sourceUrl||("name:"+String(countryCode||"")+":"+String(businessName||"")));
@@ -228,28 +217,17 @@ function leadIdentityKey({countryCode,businessName,website,email,phone,sourceUrl
 async function saveLeadWithinQuota(campaign, lead) {
   const client=await store.pool.connect();
   try {
-    await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(campaign.user_id)]);
-    const account=await client.query(`
-      SELECT COALESCE((
-        SELECT p.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-        WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
-        ORDER BY s.created_at DESC LIMIT 1
-      ), 'free') AS plan_id,
-      COALESCE(u.tz_offset_minutes,0)::int AS tz_offset_minutes
-      FROM users u WHERE u.id=$1
-    `,[String(campaign.user_id)]);
-    const planId=['starter','scale'].includes(account.rows[0]?.plan_id)?account.rows[0].plan_id:'free';
-    const limit=LEAD_LIMITS[planId];
-    const usageDate=new Date(Date.now()+Number(account.rows[0]?.tz_offset_minutes||0)*60000).toISOString().slice(0,10);
-    const usage=await client.query(
-      planId==='free'
-        ? 'SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1'
-        : 'SELECT count(*)::int AS used FROM global_lead_usage WHERE user_id=$1 AND usage_date=$2::date',
-      planId==='free'?[String(campaign.user_id)]:[String(campaign.user_id),usageDate]
-    );
-    const used=Number(usage.rows[0]?.used||0);
-    if(used>=limit){await client.query('COMMIT');return {saved:false,quotaReached:true,used,limit};}
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[String(campaign.user_id)]);
+    await client.query("INSERT INTO global_lead_credit_wallet(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[String(campaign.user_id)]);
+    const wr=await client.query("SELECT balance,total_purchased,total_used FROM global_lead_credit_wallet WHERE user_id=$1 FOR UPDATE",[String(campaign.user_id)]);
+    const wallet=wr.rows[0]||{balance:0,total_purchased:0,total_used:0};
+    const usageDate=new Date().toISOString().slice(0,10),leadKey=leadIdentityKey(lead);
+    const prior=await client.query("SELECT 1 FROM global_lead_usage WHERE user_id=$1 AND lead_key=$2",[String(campaign.user_id),leadKey]);
+    if(!prior.rowCount&&Number(wallet.balance)<=0){
+      await client.query("COMMIT");
+      return {saved:false,quotaReached:true,used:Number(wallet.total_used||0),limit:Number(wallet.total_purchased||0),remaining:0};
+    }
     const inserted=await client.query(`
       INSERT INTO global_leads(id,campaign_id,country_code,business_name,website,email,phone,source_url,source_name,evidence,email_status,score)
       VALUES($1,$2,$3,$4,$5,$6,$12,$7,$8,$9,$10,$11)
@@ -258,21 +236,26 @@ async function saveLeadWithinQuota(campaign, lead) {
         phone=CASE WHEN global_leads.phone='' THEN EXCLUDED.phone ELSE global_leads.phone END,
         evidence=global_leads.evidence || EXCLUDED.evidence
       RETURNING id
-    `,[id(),campaign.id,lead.countryCode,lead.businessName,lead.website,lead.email,lead.sourceUrl,lead.sourceName,
-      JSON.stringify(lead.evidence),lead.emailStatus,lead.score,lead.phone]);
+    `,[id(),campaign.id,lead.countryCode,lead.businessName,lead.website,lead.email,lead.sourceUrl,lead.sourceName,JSON.stringify(lead.evidence),lead.emailStatus,lead.score,lead.phone]);
     const leadId=inserted.rows[0].id;
     const ledger=await client.query(`
       INSERT INTO global_lead_usage(user_id,lead_key,campaign_id,lead_id,usage_date)
       VALUES($1,$2,$3,$4,$5::date) ON CONFLICT(user_id,lead_key) DO NOTHING RETURNING lead_id
-    `,[String(campaign.user_id),leadIdentityKey(lead),campaign.id,leadId,usageDate]);
+    `,[String(campaign.user_id),leadKey,campaign.id,leadId,usageDate]);
     const counted=ledger.rowCount===1;
-    const after=used+(counted?1:0);
-    await client.query('COMMIT');
-    return {saved:true,counted,quotaReached:after>=limit,used:after,limit};
-  } catch(error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally { client.release(); }
+    let balance=Number(wallet.balance||0),used=Number(wallet.total_used||0);
+    if(counted){
+      const debit=await client.query(`
+        UPDATE global_lead_credit_wallet SET balance=balance-1,total_used=total_used+1,updated_at=now()
+        WHERE user_id=$1 AND balance>0 RETURNING balance,total_used
+      `,[String(campaign.user_id)]);
+      if(!debit.rowCount)throw new Error("Lead credits were exhausted while saving a lead.");
+      balance=Number(debit.rows[0].balance);used=Number(debit.rows[0].total_used);
+    }
+    await client.query("COMMIT");
+    return {saved:true,counted,quotaReached:balance<=0,used,limit:Number(wallet.total_purchased||0),remaining:balance};
+  }catch(error){await client.query("ROLLBACK");throw error;}
+  finally{client.release();}
 }
 function normalizeCountries(input) {
   const aliases = { india:"IN", "united states":"US", usa:"US", america:"US", "united kingdom":"GB", uk:"GB", britain:"GB", canada:"CA", australia:"AU", germany:"DE", france:"FR", singapore:"SG", "new zealand":"NZ", "south africa":"ZA", brazil:"BR", "united arab emirates":"AE", uae:"AE", japan:"JP" };
@@ -757,14 +740,14 @@ router.post("/campaigns", async (req,res,next) => {
   try {
     await ensureTables();
     const quota=await getLeadQuota(req.user.id);
-    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    if(quota.remaining<=0)return res.status(403).json({error:"You are out of lead credits. Purchase more leads to continue.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const sop=norm(req.body?.sop);
     const countries=normalizeCountries(req.body?.countries);
     if (/\bTarget Country\b[\s:*]*Indonesia|\bIndonesia only\b|Excluded Countries[^\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
     if(sop.length<12) return res.status(400).json({error:"Describe the business or lead you want to find in the SOP (at least 12 characters)."});
     if(!countries.length) return res.status(400).json({error:"Enter at least one country using its name or ISO-2 code."});
     const requestedTarget=Math.max(1,Math.min(10000,Math.floor(Number(req.body?.targetCount)||1)));
-    const config={targetCount:Math.min(requestedTarget,quota.remaining),industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
+    const config={targetCount:requestedTarget,industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
     const campaignId=id(), name=norm(req.body?.name)||sop.slice(0,72);
     await store.pool.query("INSERT INTO global_lead_campaigns(id,user_id,name,sop,countries,config) VALUES($1,$2,$3,$4,$5,$6)",[campaignId,req.user.id,name,sop,JSON.stringify(countries),JSON.stringify(config)]);
     await event(campaignId,"created","Campaign created. The agent will research each selected country independently.",{countries});
@@ -776,9 +759,9 @@ router.post("/campaigns/:id/plan", async (req,res,next) => {
     await ensureTables();
     const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
     const quota=await getLeadQuota(req.user.id);
-    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    if(quota.remaining<=0)return res.status(403).json({error:"You are out of lead credits. Purchase more leads to continue.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const countries=safeJson(c.countries,[]), config=safeJson(c.config,{});
-    config.targetCount=Math.max(1,Math.min(Number(config.targetCount)||100,quota.remaining));
+    config.targetCount=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
     const plan=await buildAgentPlan(countries,c.sop,config);
     await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[c.id,JSON.stringify(plan)]);
     for(const country of plan.countries) for(const s of country.selectedSources) {
@@ -793,7 +776,7 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     await ensureTables();
     const campaign=await getCampaign(req.params.id,req.user.id);if(!campaign)return res.status(404).json({error:"Campaign not found."});
     const quota=await getLeadQuota(req.user.id);
-    if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    if(quota.remaining<=0)return res.status(403).json({error:"You are out of lead credits. Purchase more leads to continue.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const existingJob=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
     if(existingJob.rows[0]?.status==="paused")return res.status(409).json({error:"This job is paused. Use Resume to continue from its checkpoint."});
     const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
@@ -843,7 +826,7 @@ router.post("/campaigns/:id/retry-failed",async(req,res,next)=>{
     const campaign=campaignResult.rows[0];
     if(!campaign)return res.status(404).json({error:"Campaign not found."});
     const quota=await getLeadQuota(campaign.user_id);
-    if(quota.remaining<=0)return res.status(403).json({error:"The campaign owner's Global Lead Finder quota is exhausted.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    if(quota.remaining<=0)return res.status(403).json({error:"The campaign owner has no remaining lead credits.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     await client.query("BEGIN");
     const jobResult=await client.query("SELECT * FROM global_lead_jobs WHERE campaign_id=$1 FOR UPDATE",[campaign.id]);
     const job=jobResult.rows[0];

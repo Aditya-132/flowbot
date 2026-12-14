@@ -930,6 +930,8 @@ app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
 app.get("/api/billing/current", auth.requireAuth, wrap(billing.currentSubscription));
 app.post("/api/create-order", auth.requireAuth, wrap(billing.createOrder));
 app.post("/api/verify-payment", auth.requireAuth, wrap(billing.verifyPayment));
+app.post("/api/global-leads/credits/order", auth.requireAuth, wrap(billing.createLeadCreditOrder));
+app.post("/api/global-leads/credits/verify", auth.requireAuth, wrap(billing.verifyLeadCreditPayment));
 
 // Owner-only administration APIs (backend email allowlist, fail-closed).
 app.use("/api/admin", adminPlugin.router);

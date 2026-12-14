@@ -112,6 +112,8 @@ export const api = {
     }).then(j),
 
   globalLeadCountries: () => get("/api/global-leads/countries").then(j),
+  createGlobalLeadCreditOrder: (packageId) => send("/api/global-leads/credits/order", "POST", { packageId }).then(j),
+  verifyGlobalLeadCreditPayment: (body) => send("/api/global-leads/credits/verify", "POST", body).then(j),
   globalLeadCampaigns: () => get("/api/global-leads/campaigns").then(j),
   createGlobalLeadCampaign: (body) => send("/api/global-leads/campaigns", "POST", body).then(j),
   planGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/plan`, "POST", {}).then(j),
