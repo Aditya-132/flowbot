@@ -16,6 +16,8 @@ export default function GlobalLeadFinder(){
   const [mapsBusy,setMapsBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
   const [quota,setQuota]=React.useState(null);
+  const maxTargetCount=quota?.plan==="free"?Math.max(1,Math.min(20,Number(quota.remaining)||0)):10000;
+  React.useEffect(()=>{if(quota?.plan==="free")setTargetCount(current=>Math.min(Number(current)||1,Math.max(1,Number(quota.remaining)||1)));},[quota?.plan,quota?.remaining]);
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
@@ -54,7 +56,7 @@ export default function GlobalLeadFinder(){
         <label style={{display:"block",fontSize:11,fontWeight:750,margin:"13px 0 6px"}}>SOP / ideal lead description</label>
         <textarea value={sop} onChange={e=>setSop(e.target.value)} rows={5} placeholder="Find independent small and medium manufacturing businesses that may need workflow automation. Prioritise companies with an active website and public business contact email. Exclude large multinational corporations…" style={field}/>
         <div style={{display:"flex",gap:12,alignItems:"center",marginTop:13,flexWrap:"wrap"}}>
-          <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max="10000" value={targetCount} onChange={e=>setTargetCount(e.target.value)} style={{...field,width:110}}/>
+          <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max={maxTargetCount} step="1" value={targetCount} onChange={e=>{const value=e.target.value;if(value===""){setTargetCount("");return;}setTargetCount(String(Math.min(maxTargetCount,Math.max(1,Math.floor(Number(value)||1)))));}} style={{...field,width:110}}/>{quota?.plan==="free"&&<span style={{fontSize:10,color:"#66756b"}}>Free plan: max 20 lifetime leads · {quota.remaining} remaining</span>}
           <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"Lead quota reached":busy==="create"?"Creating…":"Create mission →"}</button>
         </div>
       </section>

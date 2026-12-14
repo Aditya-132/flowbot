@@ -763,7 +763,8 @@ router.post("/campaigns", async (req,res,next) => {
     if (/\bTarget Country\b[\s:*]*Indonesia|\bIndonesia only\b|Excluded Countries[^\n]*Indonesia/i.test(sop)) countries.splice(0,countries.length,"ID");
     if(sop.length<12) return res.status(400).json({error:"Describe the business or lead you want to find in the SOP (at least 12 characters)."});
     if(!countries.length) return res.status(400).json({error:"Enter at least one country using its name or ISO-2 code."});
-    const config={targetCount:req.body?.targetCount,industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
+    const requestedTarget=Math.max(1,Math.min(10000,Math.floor(Number(req.body?.targetCount)||1)));
+    const config={targetCount:Math.min(requestedTarget,quota.remaining),industry:req.body?.industry||"",maxBudget:Number(req.body?.maxBudget)||0};
     const campaignId=id(), name=norm(req.body?.name)||sop.slice(0,72);
     await store.pool.query("INSERT INTO global_lead_campaigns(id,user_id,name,sop,countries,config) VALUES($1,$2,$3,$4,$5,$6)",[campaignId,req.user.id,name,sop,JSON.stringify(countries),JSON.stringify(config)]);
     await event(campaignId,"created","Campaign created. The agent will research each selected country independently.",{countries});
@@ -777,6 +778,7 @@ router.post("/campaigns/:id/plan", async (req,res,next) => {
     const quota=await getLeadQuota(req.user.id);
     if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     const countries=safeJson(c.countries,[]), config=safeJson(c.config,{});
+    config.targetCount=Math.max(1,Math.min(Number(config.targetCount)||100,quota.remaining));
     const plan=await buildAgentPlan(countries,c.sop,config);
     await store.pool.query("UPDATE global_lead_campaigns SET plan=$2,status='planned',updated_at=now() WHERE id=$1",[c.id,JSON.stringify(plan)]);
     for(const country of plan.countries) for(const s of country.selectedSources) {
