@@ -107,7 +107,6 @@
       input:focus, textarea:focus, select:focus{ border-color:#25D366 !important; box-shadow:0 0 0 3px rgba(37,211,102,.18); }
       ::selection{ background:#25D36633; }
       html.flowbot-app-shell #app-seo-content{display:none !important;}
-      html.flowbot-global-lead-landing #app-seo-content{display:none !important;}
       #app-seo-content{background:#f4f8f5;color:#17301f;padding:56px 20px 64px;line-height:1.7}
       #app-seo-content .seo-inner{max-width:960px;margin:0 auto}
       #app-seo-content .seo-eyebrow{font-size:12px;font-weight:800;letter-spacing:.12em;color:#0e7a4b}
@@ -132,44 +131,6 @@
 
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9015045576348844"
      crossorigin="anonymous"></script>
-    <script>
-      (function () {
-        var path = window.location.pathname.toLowerCase().replace(/\\/$/, "");
-        if (path !== "/global-lead-finder") return;
-        var title = "Global Lead Finder | B2B Business Lead Generation Tool – FlowBot";
-        var description = "Find and research B2B business leads across countries with FlowBot Global Lead Finder. Define your ideal customers, launch research campaigns, review source evidence and export leads.";
-        document.documentElement.classList.add("flowbot-global-lead-landing");
-        document.title = title;
-        function meta(selector, attribute, value) {
-          var node = document.head.querySelector(selector);
-          if (!node) { node = document.createElement("meta"); document.head.appendChild(node); }
-          node.setAttribute(attribute, value);
-        }
-        meta('meta[name="description"]', "name", "description");
-        document.head.querySelector('meta[name="description"]').content = description;
-        meta('meta[name="robots"]', "name", "robots");
-        document.head.querySelector('meta[name="robots"]').content = "index, follow, max-image-preview:large";
-        meta('meta[property="og:type"]', "property", "og:type");
-        document.head.querySelector('meta[property="og:type"]').content = "website";
-        meta('meta[property="og:site_name"]', "property", "og:site_name");
-        document.head.querySelector('meta[property="og:site_name"]').content = "FlowBot";
-        meta('meta[property="og:title"]', "property", "og:title");
-        document.head.querySelector('meta[property="og:title"]').content = title;
-        meta('meta[property="og:description"]', "property", "og:description");
-        document.head.querySelector('meta[property="og:description"]').content = description;
-        meta('meta[property="og:url"]', "property", "og:url");
-        document.head.querySelector('meta[property="og:url"]').content = "https://flochatbot.com/global-lead-finder";
-        meta('meta[name="twitter:card"]', "name", "twitter:card");
-        document.head.querySelector('meta[name="twitter:card"]').content = "summary_large_image";
-        meta('meta[name="twitter:title"]', "name", "twitter:title");
-        document.head.querySelector('meta[name="twitter:title"]').content = title;
-        meta('meta[name="twitter:description"]', "name", "twitter:description");
-        document.head.querySelector('meta[name="twitter:description"]').content = description;
-        var canonical = document.head.querySelector('link[rel="canonical"]');
-        if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
-        canonical.href = "https://flochatbot.com/global-lead-finder";
-      })();
-    </script>
   </head>
 
     <script>
