@@ -9,6 +9,7 @@
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
+const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
 const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
@@ -1177,7 +1178,7 @@ const GLOBAL_LEAD_FINDER = {
 </div>`,
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
