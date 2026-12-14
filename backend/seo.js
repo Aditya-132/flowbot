@@ -213,6 +213,9 @@ const FOOTER = `
         <li><a href="/chatbot-flow-builder">Chatbot flow builder</a></li>
         <li><a href="/whatsapp-bot-templates">Free templates</a></li>
         <li><a href="/export-whatsapp-bot-code">Export bot code</a></li>
+        <li><a href="/b2b-lead-generation-playbook">B2B lead generation playbook</a></li>
+        <li><a href="/how-to-find-b2b-leads-without-buying-a-database">Find B2B leads without a database</a></li>
+        <li><a href="/b2b-lead-research-sop-template">Lead research SOP template</a></li>
         <li><a href="/whatsapp-bot-comparisons">Compare vs Wati, AiSensy…</a></li>
       </ul>
     </div>
