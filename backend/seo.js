@@ -1102,6 +1102,19 @@ const GLOBAL_LEAD_FINDER = {
   body: `
 <style>
 .glf-page{--glf-ink:#10251c;--glf-muted:#63766c;--glf-green:#08794c;--glf-line:#e4ece7;--glf-soft:#f4f8f5;color:var(--glf-ink);font-family:inherit}
+/* Let this landing page use the desktop viewport instead of the site's
+   generic 1000px article column. Keep comfortable gutters at every size. */
+main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2vw,68px);padding-right:clamp(24px,4.2vw,68px)}
+.glf-hero-copy{max-width:760px}
+.glf-section-head{max-width:920px}
+.glf-page h2{max-width:980px}
+.glf-intro{max-width:900px}
+@media(min-width:1500px){
+  main.wrap:has(.glf-page){max-width:1760px;padding-left:76px;padding-right:76px}
+  .glf-hero{grid-template-columns:minmax(0,1.08fr) minmax(480px,.92fr);gap:clamp(48px,5vw,88px);min-height:590px}
+  .glf-product{width:100%}
+}
+
 .glf-page *{box-sizing:border-box}
 .glf-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(360px,.98fr);gap:clamp(28px,5vw,64px);align-items:center;min-height:530px;padding:clamp(28px,5vw,66px);margin:24px 0 42px;border:1px solid #e0eae3;border-radius:28px;background:radial-gradient(ellipse at 90% 8%,#d9f4e5 0,transparent 38%),linear-gradient(135deg,#f7fbf8 0%,#edf6f0 55%,#e5f3e9 100%);overflow:hidden}
 .glf-hero:before{content:"";position:absolute;z-index:-1;width:480px;height:480px;border:1px solid #d8e9dd;border-radius:50%;right:-190px;bottom:-300px;box-shadow:0 0 0 38px #ffffff42,0 0 0 78px #ffffff2e}
