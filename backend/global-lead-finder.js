@@ -7,6 +7,7 @@ const auth = require("./auth");
 const store = require("./store");
 const { buildGoogleMapsWorkbook } = require("./google-maps-export");
 const { buildBuyerIntentWorkbook } = require("./buyer-intent-export");
+const { buildLeadWorkbook } = require("./lead-export");
 
 const COUNTRY_SOURCES = {
   ID: [["AHU Online — Legal Entity Administration", "https://ahu.go.id/", "company_registry"], ["OSS RBA — Business Licensing", "https://oss.go.id/", "license_registry"]],
@@ -909,6 +910,32 @@ router.get("/campaigns/:id/maps-export", async (req,res,next) => {
     res.setHeader("X-Export-Row-Count",String(item.row_count));
     res.send(item.workbook);
   } catch(e){next(e);}
+});
+router.get("/campaigns/:id/leads-export", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const result=await store.pool.query(
+      "SELECT business_name,country_code,website,email,phone,source_name,source_url,evidence,score,created_at FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 5000",
+      [campaign.id]
+    );
+    const rows=result.rows.map(row=>{
+      const evidence=safeJson(row.evidence,{});
+      return {
+        businessName:row.business_name,country:row.country_code,website:row.website,email:row.email,
+        phone:row.phone,sourceName:row.source_name,sourceUrl:row.source_url,
+        addressEvidence:evidence.addressEvidence||[],socialProfiles:evidence.socials||[],
+        evidence:evidence,score:row.score,createdAt:row.created_at
+      };
+    });
+    const workbook=buildLeadWorkbook(rows);
+    const filename=("flowbot-leads-"+campaign.id.slice(0,8)+".xlsx").replace(/[^a-zA-Z0-9._-]/g,"");
+    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition",'attachment; filename="'+filename+'"');
+    res.setHeader("X-Export-Row-Count",String(workbook.rowCount));
+    res.send(workbook.buffer);
+  } catch(error) { next(error); }
 });
 router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
   try {
