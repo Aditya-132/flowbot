@@ -25,6 +25,35 @@ const field={width:"100%",boxSizing:"border-box",border:"1px solid #dce5df",bord
 export default function GlobalLeadFinder(){
   const [countries,setCountries]=React.useState("India, United States, United Kingdom, Germany");
   const [sop,setSop]=React.useState("");
+  const [requirements,setRequirements]=React.useState("");
+  const [promptCopied,setPromptCopied]=React.useState(false);
+  const copyAgentPrompt=async()=>{
+    const prompt=`Act as a careful, evidence-driven B2B lead research strategist and researcher.
+
+My requirements:
+${requirements.trim()||"Please ask me for the missing details about my offer, ideal customer, and target markets before researching."}
+
+Follow this workflow:
+1. Understand the offer and ideal customer.
+2. Generate non-obvious customer/audience hypotheses.
+3. Explain why each segment may need the offer now, using concrete buying triggers.
+4. Choose relevant sources for each audience and country.
+5. Check each source's access method, terms, and restrictions before relying on it. A source appearing in a plan does not mean its records are accessible.
+6. Find and qualify leads using public, relevant evidence. Do not bypass logins, paywalls, CAPTCHAs, robots restrictions, or access controls.
+7. Deduplicate results, score each lead, and report contact provenance with the source URL and supporting evidence.
+
+For every audience hypothesis, explain the segment, why it is a fit, why now, observable qualification signals, and the best sources by country. Clearly distinguish verified facts from assumptions. Do not invent company details, contact information, or evidence. Prefer official company websites and legitimately accessible public business sources. Respect privacy, portal terms, and source restrictions. Paid providers and outbound email must not be used unless I explicitly configure and authorize them.
+
+Before starting, identify any critical missing information and ask concise clarification questions. Then present a practical research plan and proceed only within the stated requirements.`;
+    try{
+      await navigator.clipboard.writeText(prompt);
+      setPromptCopied(true);
+    }catch{
+      const el=document.createElement("textarea");
+      el.value=prompt;el.style.position="fixed";el.style.opacity="0";document.body.appendChild(el);el.select();
+      const copied=document.execCommand("copy");el.remove();setPromptCopied(copied);
+    }
+  };
   const [targetCount,setTargetCount]=React.useState(100);
   const [campaigns,setCampaigns]=React.useState([]);
   const [active,setActive]=React.useState(null);
@@ -111,9 +140,13 @@ export default function GlobalLeadFinder(){
         </div>
       </section>
       <section style={card}>
-        <div style={{fontSize:14,fontWeight:800,marginBottom:10}}>How the agent works</div>
-        {["Understand the offer and ideal customer","Generate non-obvious customer/audience hypotheses","Explain why each segment may need it now","Choose sources for each audience and country","Check access method and source restrictions","Find and qualify leads using public evidence","Deduplicate, score and report contact provenance"].map((x,i)=><div key={x} style={{display:"flex",gap:9,alignItems:"flex-start",padding:"8px 0",borderBottom:"1px solid #f0f3f0"}}><span style={{width:21,height:21,borderRadius:7,background:"#edf5ef",color:"#176b46",display:"grid",placeItems:"center",fontSize:10,fontWeight:800,flexShrink:0}}>{i+1}</span><span style={{fontSize:11,color:"#58675d",lineHeight:1.5}}>{x}</span></div>)}
-        <p style={{fontSize:10,color:"#89958d",lineHeight:1.6,margin:"12px 0 0"}}>Paid providers and outbound email require explicit configuration. Portal terms and access restrictions are respected; a portal appearing in a plan does not mean its records are already accessible.</p>
+        <div style={{fontSize:15,fontWeight:850,marginBottom:5}}>Give this prompt to ChatGPT</div>
+        <p style={{fontSize:11,color:"#78867d",lineHeight:1.6,margin:"0 0 13px"}}>Add your requirements below. FlowBot will attach them to the research prompt so you can copy everything into ChatGPT.</p>
+        <label htmlFor="lead-agent-requirements" style={{display:"block",fontSize:11,fontWeight:750,marginBottom:6}}>Your requirements</label>
+        <textarea id="lead-agent-requirements" value={requirements} onChange={e=>{setRequirements(e.target.value);setPromptCopied(false);}} rows={7} placeholder="Describe what you sell, your ideal customers, target industries, countries, company size, exclusions, useful signals, or any other requirements…" style={{...field,minHeight:150,resize:"vertical"}}/>
+        <p style={{fontSize:10,color:"#89958d",lineHeight:1.5,margin:"6px 0 0"}}>Add detailed requirements to help ChatGPT build the best SOP for your lead research.</p>
+        <button type="button" className="fbw-primary" style={{width:"100%",marginTop:12}} onClick={copyAgentPrompt}>{promptCopied?"✓ Prompt copied":"Copy prompt for ChatGPT ↗"}</button>
+        <p style={{fontSize:10,color:"#89958d",lineHeight:1.6,margin:"10px 0 0"}}>The prompt asks ChatGPT to understand your offer, generate non-obvious audience hypotheses, explain timing, select country-specific sources, check access restrictions, qualify leads using public evidence, and report deduplicated results with contact provenance. Paid providers and outbound email require explicit configuration.</p>
       </section>
     </div>
     {error&&<div role="alert" style={{marginTop:12,padding:12,borderRadius:9,background:"#fff1f0",color:"#a12c24",fontSize:11}}>{error}</div>}
