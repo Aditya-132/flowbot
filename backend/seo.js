@@ -1073,7 +1073,7 @@ const GLOBAL_LEAD_FINDER = {
     { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. FlowBot uses that brief to prepare a campaign and research relevant public business information." },
     { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
     { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
-    { q: "Can I export my B2B leads to Excel?", a: "FlowBot supports Excel exports for specialized research datasets such as Google Maps and buyer-intent research where those campaign data are available. General campaign lead export is a separate product workflow." },
+    { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
     { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
     { q: "Does FlowBot guarantee verified email addresses?", a: "No. FlowBot does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
     { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Global Lead Finder workspace. Saved leads remain available when research is stopped." },
@@ -1088,7 +1088,7 @@ const GLOBAL_LEAD_FINDER = {
     operatingSystem: "Web",
     url: "https://flochatbot.com/global-lead-finder",
     description: "Country-based B2B lead research campaigns guided by an ideal customer profile and standard operating procedure, with public-source evidence review and supported Excel exports.",
-    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Excel exports for supported research datasets"]
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
   }],
   body: `
 <style>
@@ -1151,7 +1151,7 @@ const GLOBAL_LEAD_FINDER = {
   <article class="glf-card"><div class="glf-icon">⌕</div><h3>SOP and ICP-led discovery</h3><p>Use a standard operating procedure and ideal customer profile to guide research. Add buying signals, exclusions and the evidence that makes a prospect relevant.</p></article>
   <article class="glf-card"><div class="glf-icon">▤</div><h3>Public-source lead details</h3><p>Review discovered business names, websites, publicly available contact details, source URLs and research evidence where available.</p></article>
   <article class="glf-card"><div class="glf-icon">↻</div><h3>Campaign controls</h3><p>Prepare and launch research, check progress, pause a running campaign, resume a paused campaign or stop work while keeping saved leads.</p></article>
-  <article class="glf-card"><div class="glf-icon">⇩</div><h3>Export supported research datasets</h3><p>Take supported research datasets into your sales workflow with Excel exports for Google Maps and buyer-intent data where available.</p></article>
+  <article class="glf-card"><div class="glf-icon">⇩</div><h3>Download campaign leads to Excel</h3><p>Download up to 5,000 saved campaign leads to an Excel workbook, including available business contacts, source links, evidence, social profiles and lead scores. Google Maps and buyer-intent datasets have separate export options.</p></article>
   <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a better research SOP</h3><p>Draft a detailed lead research SOP with the built-in prompt builder, then use those instructions to define a repeatable campaign.</p></article>
 </div></section>
 <section><div class="glf-kicker">From brief to prospects</div><h2>How to find B2B leads with FlowBot</h2><p class="glf-intro">Start with the customer you want, not a generic list. A focused brief makes it easier to judge whether a discovered business belongs in your pipeline.</p>
