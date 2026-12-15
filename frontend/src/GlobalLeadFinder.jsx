@@ -294,7 +294,7 @@ Start by checking whether my requirements contain enough information to build th
   const run=async()=>{setBusy("run");setError("");setNotice("");try{const r=await api.runGlobalLeadCampaign(active);await open(active);await refresh();setNotice(`Your campaign has started. You can return here anytime to check its progress.`);}catch(e){setError(e.message);}finally{setBusy("");}};
   const downloadBuyerExcel=async()=>{setBuyerExportBusy(true);setError("");try{
     const blob=await api.downloadBuyerIntentExcel(active);
-    const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
+    const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="columbus-leads-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Buyer-intent Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setBuyerExportBusy(false);}};
   const downloadLeadsExcel=async()=>{
@@ -302,14 +302,14 @@ Start by checking whether my requirements contain enough information to build th
     try{
       const blob=await api.downloadGlobalLeadExcel(active);
       const url=window.URL.createObjectURL(blob);const a=document.createElement("a");
-      a.href=url;a.download="flowbot-campaign-leads.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
+      a.href=url;a.download="columbus-leads-campaign-leads.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
       setNotice("Campaign leads Excel workbook downloaded.");
     }catch(e){setError(e.message);}
     finally{setLeadsExportBusy(false);}
   };
   const downloadMapsExcel=async()=>{setMapsBusy(true);setError("");try{
     const blob=await api.downloadGoogleMapsExcel(active);
-    const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
+    const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="columbus-leads-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Google Maps Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setMapsBusy(false);}};
   const purchase=async(pack)=>{
@@ -347,7 +347,7 @@ Start by checking whether my requirements contain enough information to build th
       <div style={{position:"absolute",width:220,height:220,borderRadius:"50%",right:-55,top:-105,background:"rgba(255,255,255,.08)"}}/>
       <div style={{position:"relative",display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:18,flexWrap:"wrap"}}>
         <div style={{maxWidth:720,flex:"1 1 420px"}}>
-          <div style={{fontSize:10,fontWeight:850,letterSpacing:1.5,textTransform:"uppercase",color:"#b7e6cf"}}>FLOWBOT · LEAD GENERATION</div>
+          <div style={{fontSize:10,fontWeight:850,letterSpacing:1.5,textTransform:"uppercase",color:"#b7e6cf"}}>COLUMBUS LEADS · BY FLOWBOT</div>
           <h1 style={{fontSize:26,lineHeight:1.2,fontWeight:900,letterSpacing:-.6,margin:"9px 0 7px"}}>Find the right businesses. Grow with confidence.</h1>
           <p style={{fontSize:12,lineHeight:1.7,color:"#d8eee2",margin:0,maxWidth:590}}>Create a campaign around your ideal customers, discover relevant businesses, and export the leads you need — all in one place.</p>
         </div>
@@ -390,7 +390,7 @@ Start by checking whether my requirements contain enough information to build th
       </section>
       <section style={{...card,padding:22,boxShadow:"0 6px 24px rgba(20,50,30,.045)"}}>
         <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:7}}><span style={{width:34,height:34,borderRadius:10,display:"grid",placeItems:"center",background:"#eef2ff",color:"#4f46e5",fontSize:16}}>✦</span><div><div style={{fontSize:16,fontWeight:850,color:"#173b29"}}>Build your lead SOP</div><div style={{fontSize:10,color:"#87958c",marginTop:2}}>Optional: get a tailored research plan</div></div></div>
-        <p style={{fontSize:11,color:"#78867d",lineHeight:1.6,margin:"0 0 13px"}}>Add your requirements below. FlowBot will attach them to the research prompt so you can copy everything into ChatGPT.</p>
+        <p style={{fontSize:11,color:"#78867d",lineHeight:1.6,margin:"0 0 13px"}}>Add your requirements below. Columbus Leads will attach them to the research prompt so you can copy everything into ChatGPT.</p>
         <label htmlFor="lead-agent-requirements" style={{display:"block",fontSize:11,fontWeight:750,marginBottom:6}}>Your requirements</label>
         <textarea id="lead-agent-requirements" value={requirements} onChange={e=>{setRequirements(e.target.value);setPromptCopied(false);}} rows={7} placeholder="Describe what you sell, your ideal customers, target industries, countries, company size, exclusions, useful signals, or any other requirements…" style={{...field,minHeight:150,resize:"vertical"}}/>
         <p style={{fontSize:10,color:"#89958d",lineHeight:1.5,margin:"6px 0 0"}}>Add detailed requirements to help ChatGPT build the best SOP for your lead research.</p>
