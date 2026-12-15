@@ -344,18 +344,24 @@ async function buildAgentPlan(countries,sop,config){
 function privateHost(host) {
   return /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(host);
 }
-// Bright Data is the deep-page fetcher; Serper remains the discovery/enrichment search provider.
+// Serper discovers candidates. Direct HTTP is cheapest; Bright Data is reserved for blocked pages by default.
 const brightDataPageCache = new Map();
 let brightDataActiveRequests = 0;
 const brightDataWaiters = [];
+const BRIGHTDATA_CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.BRIGHTDATA_MAX_CONCURRENT) || 3));
+const PAGE_CACHE_TTL_MS = 5 * 60 * 1000;
+const PAGE_CACHE_MAX_ENTRIES = Math.max(20, Math.min(500, Number(process.env.LEAD_PAGE_CACHE_ENTRIES) || 100));
 async function withBrightDataSlot(task) {
-  if (brightDataActiveRequests >= 3) await new Promise(resolve => brightDataWaiters.push(resolve));
-  brightDataActiveRequests++;
+  if (brightDataActiveRequests >= BRIGHTDATA_CONCURRENCY) {
+    await new Promise(resolve => brightDataWaiters.push(resolve));
+  } else {
+    brightDataActiveRequests++;
+  }
   try { return await task(); }
   finally {
-    brightDataActiveRequests--;
     const next = brightDataWaiters.shift();
     if (next) next();
+    else brightDataActiveRequests--;
   }
 }
 async function fetchLeadPage(url, countryCode) {
@@ -365,10 +371,18 @@ async function fetchLeadPage(url, countryCode) {
     return {html:"",provider:"unavailable",error:"unsafe_url"};
   }
   const cacheKey = target.href + "|" + String(countryCode || "").toUpperCase();
-  if (brightDataPageCache.has(cacheKey)) return brightDataPageCache.get(cacheKey);
+  const cached = brightDataPageCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+  if (cached) brightDataPageCache.delete(cacheKey);
   const pending = (async () => {
     const apiKey = process.env.BRIGHTDATA_API_KEY;
     const zone = process.env.BRIGHTDATA_UNLOCKER_ZONE;
+    const alwaysUseBrightData = String(process.env.BRIGHTDATA_MODE || "on_demand").toLowerCase() === "always";
+    let direct = null;
+    if (!alwaysUseBrightData) {
+      direct = await fetchDirectLeadPage(target);
+      if (direct.html) return {...direct,provider:"direct",error:""};
+    }
     if (apiKey && zone) {
       try {
         const response = await withBrightDataSlot(() => fetch("https://ub.api.brightdata.com/request", {
@@ -382,15 +396,19 @@ async function fetchLeadPage(url, countryCode) {
         if (!html || !/<html|<!doctype html|<body/i.test(html)) throw new Error("Bright Data returned no usable HTML");
         return {html,provider:"brightdata_web_unlocker",error:""};
       } catch (error) {
-        const fallback = await fetchDirectLeadPage(target);
+        const fallback = direct || await fetchDirectLeadPage(target);
         return {...fallback,provider:fallback.html?"direct_fallback":"unavailable",brightDataError:String(error.message||error).slice(0,180)};
       }
     }
-    const direct = await fetchDirectLeadPage(target);
-    return {...direct,provider:direct.html?"direct":"unavailable",error:apiKey && !zone?"BRIGHTDATA_UNLOCKER_ZONE is not configured":""};
+    const fallback = direct || await fetchDirectLeadPage(target);
+    return {...fallback,provider:fallback.html?"direct":"unavailable",error:apiKey && !zone?"BRIGHTDATA_UNLOCKER_ZONE is not configured":fallback.error||""};
   })();
-  brightDataPageCache.set(cacheKey,pending);
-  if (brightDataPageCache.size > 40) brightDataPageCache.delete(brightDataPageCache.keys().next().value);
+  brightDataPageCache.set(cacheKey,{promise:pending,expiresAt:Date.now()+PAGE_CACHE_TTL_MS});
+  if (brightDataPageCache.size > PAGE_CACHE_MAX_ENTRIES) brightDataPageCache.delete(brightDataPageCache.keys().next().value);
+  pending.catch(() => {
+    const current=brightDataPageCache.get(cacheKey);
+    if(current?.promise===pending)brightDataPageCache.delete(cacheKey);
+  });
   return pending;
 }
 async function fetchDirectLeadPage(target) {
