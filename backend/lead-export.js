@@ -2,13 +2,17 @@
 const { buildZip } = require("./zip");
 
 const COLUMNS = [
-  ["Business name", "businessName"],
+  ["Company name", "businessName"],
   ["Country", "country"],
   ["Website", "website"],
-  ["Public email", "email"],
-  ["Public phone", "phone"],
-  ["Source name", "sourceName"],
-  ["Source URL", "sourceUrl"],
+  ["Company public email", "email"],
+  ["Company public phone", "phone"],
+  ["Decision maker name", "decisionMakerName"],
+  ["Decision maker designation", "decisionMakerTitle"],
+  ["Decision maker source URL", "decisionMakerSourceUrl"],
+  ["Decision maker evidence", "decisionMakerEvidence"],
+  ["Company source name", "sourceName"],
+  ["Company source URL", "sourceUrl"],
   ["Address evidence", "addressEvidence"],
   ["Social profiles", "socialProfiles"],
   ["Research evidence", "evidence"],
