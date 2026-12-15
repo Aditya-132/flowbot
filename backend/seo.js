@@ -1070,37 +1070,49 @@ const GLOBAL_LEAD_FINDER = {
   crumb: "Global Lead Finder",
   priority: "0.95",
   changefreq: "weekly",
-  title: "Global Lead Finder & B2B Lead Generation Tool | FlowBot",
-  desc: "Find B2B leads, research target companies and build sales prospect lists across countries. Use FlowBot to discover public business details, review sources and export campaign leads to Excel.",
-  h1: "Find better B2B leads across global markets",
+  title: "Columbus Leads | B2B Lead Finder & Lead Generation",
+  desc: "Find B2B leads across countries with Columbus Leads. Research target companies, review public-source evidence and export organized business prospect lists to Excel.",
+  h1: "Find B2B leads. Discover your next customers.",
   faqs: [
-    { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. FlowBot Global Lead Finder turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
-    { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. FlowBot uses that brief to prepare a campaign and research relevant public business information." },
+    { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. Columbus Leads turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
+    { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. Columbus Leads uses that brief to prepare a campaign and research relevant public business information." },
     { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
     { q: "How do I find B2B leads in India or another country?", a: "Choose India or another supported target country in your campaign brief, then define the industries, company types, regions and ideal customer profile you want to research. Results depend on available public sources and the detail in your brief." },
     { q: "Can I find leads for a specific industry or niche?", a: "Yes. Describe the industry, niche, company size, location, business model and buyer profile in your campaign requirements. A focused ideal customer profile helps the research process prioritize more relevant companies." },
     { q: "Can I build a prospect list for my agency or startup?", a: "Agencies, startups, consultants and B2B sales teams can define their target customer profile and use a campaign to research potential business accounts. Review source evidence and validate contact details before outreach." },
-    { q: "Is FlowBot a prebuilt B2B contact database?", a: "No. Global Lead Finder runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
+    { q: "Is Columbus Leads a prebuilt B2B contact database?", a: "No. Global Lead Finder runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
     { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
     { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
     { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
-    { q: "Does FlowBot guarantee verified email addresses?", a: "No. FlowBot does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
+    { q: "Does Columbus Leads guarantee verified email addresses?", a: "No. Columbus Leads does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
     { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Global Lead Finder workspace. Saved leads remain available when research is stopped." },
     { q: "Is Global Lead Finder suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
-    { q: "How much does Global Lead Finder cost?", a: "FlowBot uses prepaid lead credits for Global Lead Finder. Available credit packs and current pricing are shown inside the product before purchase." },
+    { q: "How much does Global Lead Finder cost?", a: "Columbus Leads uses prepaid lead credits for Global Lead Finder. Available credit packs and current pricing are shown inside the product before purchase." },
   ],
   schema: [{
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    name: "FlowBot Global Lead Finder",
+    name: "Columbus Leads",
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: "https://flochatbot.com/global-lead-finder",
-    description: "Country-based B2B lead research campaigns guided by an ideal customer profile and standard operating procedure, with public-source evidence review and supported Excel exports.",
+    description: "Columbus Leads helps sales teams find B2B leads through country-based, ICP-guided company research with public-source evidence review and Excel exports.",
     featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
   }],
   body: `
 <style>
+body:has(.glf-page) header.site,body:has(.glf-page) footer.site,body:has(.glf-page) .crumbs,body:has(.glf-page) main.wrap>.ctaband{display:none!important}
+body:has(.glf-page){background:#f5f8f5}
+body:has(.glf-page) main.wrap{width:100%;max-width:1760px;padding:0 clamp(20px,4vw,72px)}
+.glf-brandbar{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px 0 10px}
+.glf-brand{display:flex;align-items:center;gap:11px;color:#10251c;text-decoration:none;font-size:18px;font-weight:900;letter-spacing:-.5px}
+.glf-brand small{display:block;margin-top:1px;color:#718177;font-size:10px;font-weight:700;letter-spacing:.3px}
+.glf-brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#c5ff73;color:#102718;font-size:21px;font-weight:950}
+.glf-brandbar nav{display:flex;align-items:center;gap:clamp(12px,2.4vw,30px)}
+.glf-brandbar nav a{color:#486052;text-decoration:none;font-size:13px;font-weight:750}
+.glf-brandbar nav a:hover{color:#08794c}
+.glf-brandbar nav .glf-nav-cta{padding:11px 16px;border-radius:11px;background:#0a3826;color:#fff}
+.glf-tagline{margin-top:18px!important;color:#baf56d!important;font-size:12px!important;font-weight:850;letter-spacing:1px;text-transform:uppercase}
 .glf-page{--glf-ink:#10251c;--glf-muted:#63766c;--glf-green:#08794c;--glf-line:#e4ece7;--glf-soft:#f4f8f5;color:var(--glf-ink);font-family:inherit}
 /* Let this landing page use the desktop viewport instead of the site's
    generic 1000px article column. Keep comfortable gutters at every size. */
@@ -1228,11 +1240,13 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 @media(prefers-reduced-motion:reduce){.glf-hero-bold .glf-cta-primary{transition:none}}
 </style>
 <div class="glf-page">
+<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
 <section class="glf-hero glf-hero-bold">
   <div class="glf-hero-copy">
     <div class="glf-eyebrow"><span class="glf-eyebrow-pulse"></span> GLOBAL B2B LEAD RESEARCH</div>
-    <h1>Find companies.<br><span>Open new markets.</span></h1>
-    <p>Tell FlowBot who your ideal customers are. Build a focused research campaign across countries, discover relevant businesses and review the public sources behind each lead.</p>
+    <h1>Find B2B leads.<br><span>Discover your next customers.</span></h1>
+    <p>Find and research potential business customers across countries. Define your ideal customer, explore relevant companies and review the public sources behind each prospect.</p>
+    <p class="glf-tagline">Discover Where Others Can’t Even Imagine.</p>
     <div class="glf-hero-actions">
       <a class="glf-cta glf-cta-primary" href="/app#lead-finder">Start finding leads <span class="glf-cta-arrow" aria-hidden="true">↗</span></a>
       <a class="glf-cta-secondary glf-cta-secondary-dark" href="#how-it-works">Explore how it works <span aria-hidden="true">↓</span></a>
@@ -1242,8 +1256,8 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
   <div class="glf-visual-wrap">
     <div class="glf-visual-orbit glf-orbit-one"></div><div class="glf-visual-orbit glf-orbit-two"></div>
     <div class="glf-floating-label glf-floating-top"><span>✦</span> YOUR NEXT MARKET, MAPPED</div>
-    <div class="glf-product" aria-label="Illustrative preview of the FlowBot Global Lead Finder dashboard">
-      <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">F</span> FlowBot <span style="color:#9aa89f;font-weight:600">/ Global Lead Finder</span></div><span class="glf-product-state">Campaign workspace</span></div>
+    <div class="glf-product" aria-label="Illustrative preview of the Columbus Leads dashboard">
+      <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">C</span> Columbus Leads <span style="color:#9aa89f;font-weight:600">/ by FlowBot</span></div><span class="glf-product-state">Campaign workspace</span></div>
       <div class="glf-product-window">
         <div class="glf-product-heading"><div><small>Campaign overview</small><strong>Industrial automation buyers</strong><em>India · United States · United Kingdom</em></div><span class="glf-source-tag">SOP guided</span></div>
         <div class="glf-progress"><span></span></div>
@@ -1265,8 +1279,8 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
   </div>
 </section>
 
-<section class="glf-section">
-  <div class="glf-section-head"><div class="glf-kicker">Built for focused prospecting</div><h2>A lead finder shaped around your ideal customer</h2><p class="glf-intro">Good B2B lead generation starts with a clear target. FlowBot brings your market brief, research workflow and saved prospects into one campaign-led experience.</p></div>
+<section class="glf-section" id="features">
+  <div class="glf-section-head"><div class="glf-kicker">Built for focused prospecting</div><h2>A lead finder shaped around your ideal customer</h2><p class="glf-intro">Good B2B lead generation starts with a clear target. Columbus Leads brings your market brief, research workflow and saved prospects into one campaign-led experience.</p></div>
   <div class="glf-grid">
     <article class="glf-card"><div class="glf-icon">◎</div><h3>Research across countries</h3><p>Choose one or more markets and describe the regions, industries, company types and business models you want to explore.</p></article>
     <article class="glf-card"><div class="glf-icon">⌕</div><h3>ICP and SOP-led discovery</h3><p>Guide research with your ideal customer profile, qualification rules, buying signals and explicit exclusions.</p></article>
@@ -1278,7 +1292,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 </section>
 
 <section class="glf-section" id="how-it-works">
-  <div class="glf-section-head"><div class="glf-kicker">A clear three-step workflow</div><h2>From customer profile to a reviewable prospect list</h2><p class="glf-intro">Keep the process simple: tell FlowBot what a good-fit company looks like, run the research campaign, then review the evidence before taking the next step.</p></div>
+  <div class="glf-section-head"><div class="glf-kicker">A clear three-step workflow</div><h2>From customer profile to a reviewable prospect list</h2><p class="glf-intro">Keep the process simple: tell Columbus Leads what a good-fit company looks like, run the research campaign, then review the evidence before taking the next step.</p></div>
   <div class="glf-workflow">
     <article class="glf-step"><div class="glf-step-num"><span>STEP 01 · DEFINE</span><span>01</span></div><h3>Set your target market</h3><p>Choose countries and describe industries, company size, buyer profile, relevant signals and businesses you want to exclude.</p></article>
     <article class="glf-step"><div class="glf-step-num"><span>STEP 02 · DISCOVER</span><span>02</span></div><h3>Prepare and run research</h3><p>Create a campaign from your brief, prepare its research plan and monitor progress from your workspace.</p></article>
@@ -1316,7 +1330,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
   </div>
 </section>
 
-<div class="glf-band"><div><h2>Make your next prospecting campaign more focused.</h2><p>Define your ideal customer, choose your markets and start a source-aware B2B lead research campaign with FlowBot.</p></div><a class="glf-cta" href="/app#lead-finder">Open Global Lead Finder <span aria-hidden="true">→</span></a></div>
+<div class="glf-band"><div><h2>Make your next prospecting campaign more focused.</h2><p>Define your ideal customer, choose your markets and start a source-aware B2B lead research campaign with Columbus Leads.</p><small style="display:block;margin-top:10px;color:#c8e6d4">A lead research product by FlowBot.</small></div><a class="glf-cta" href="/app#lead-finder">Start finding B2B leads <span aria-hidden="true">→</span></a></div>
 </div>`,
 
 };
