@@ -507,6 +507,142 @@ async function discoverDecisionMakersFromSearch(name,country,locale) {
     sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\/\//i.test(x.url))
   };
 }
+// --- Stage 3: free public company-registry lookups (official, legally-filed officer names) ---
+// Both registries below are free to use (free API key signup, no paid tier required) and are called
+// directly over HTTP — they do not consume Serper credits, so this stage adds zero marginal cost.
+async function companiesHouseOfficers(companyName) {
+  const key = process.env.COMPANIES_HOUSE_API_KEY;
+  if (!key) return [];
+  try {
+    const auth = "Basic " + Buffer.from(key + ":").toString("base64");
+    const searchRes = await fetch("https://api.company-information.service.gov.uk/search/companies?q=" + encodeURIComponent(companyName) + "&items_per_page=3",
+      {headers:{Authorization:auth},signal:AbortSignal.timeout(8000)});
+    if (!searchRes.ok) return [];
+    const company = ((await searchRes.json()).items || [])[0];
+    const companyNumber = company?.company_number;
+    if (!companyNumber) return [];
+    const officersRes = await fetch("https://api.company-information.service.gov.uk/company/" + encodeURIComponent(companyNumber) + "/officers",
+      {headers:{Authorization:auth},signal:AbortSignal.timeout(8000)});
+    if (!officersRes.ok) return [];
+    const companyUrl = "https://find-and-update.company-information.service.gov.uk/company/" + companyNumber;
+    return ((await officersRes.json()).items || [])
+      .filter(o => !o.resigned_on && o.name)
+      .slice(0,8)
+      .map(o => ({
+        name: norm(o.name).replace(/,\s*$/,""),
+        title: norm(o.officer_role || "Director").replace(/-/g," ").replace(/\b\w/g,c=>c.toUpperCase()),
+        source: "registry", registryName: "UK Companies House",
+        sourceUrl: companyUrl, sourceTitle: "UK Companies House — " + (company.title || companyName),
+        evidence: "Officially registered " + (o.officer_role || "officer") + (o.appointed_on ? (" since " + o.appointed_on) : "") + ".",
+        publicEmail: "", publicPhone: ""
+      }));
+  } catch { return []; }
+}
+async function openCorporatesOfficers(companyName, countryCode) {
+  const token = process.env.OPENCORPORATES_API_TOKEN;
+  if (!token) return [];
+  try {
+    const searchUrl = "https://api.opencorporates.com/v0.4/companies/search?q=" + encodeURIComponent(companyName)
+      + "&api_token=" + encodeURIComponent(token);
+    const searchRes = await fetch(searchUrl, {signal:AbortSignal.timeout(8000)});
+    if (!searchRes.ok) return [];
+    const match = ((await searchRes.json())?.results?.companies || [])[0]?.company;
+    if (!match?.jurisdiction_code || !match?.company_number) return [];
+    const detailRes = await fetch(
+      "https://api.opencorporates.com/v0.4/companies/" + match.jurisdiction_code + "/" + encodeURIComponent(match.company_number) + "?api_token=" + encodeURIComponent(token),
+      {signal:AbortSignal.timeout(8000)});
+    if (!detailRes.ok) return [];
+    const officers = (await detailRes.json())?.results?.company?.officers || [];
+    return officers
+      .filter(entry => entry?.officer?.name && !entry.officer.ended_on)
+      .slice(0,8)
+      .map(entry => ({
+        name: norm(entry.officer.name), title: norm(entry.officer.position || "Officer").replace(/\b\w/g,c=>c.toUpperCase()),
+        source: "registry", registryName: "OpenCorporates",
+        sourceUrl: match.opencorporates_url || ("https://opencorporates.com/companies/" + match.jurisdiction_code + "/" + match.company_number),
+        sourceTitle: "OpenCorporates — " + (match.name || companyName),
+        evidence: "Officially filed " + (entry.officer.position || "officer") + (entry.officer.start_date ? (" since " + entry.officer.start_date) : "") + ".",
+        publicEmail: "", publicPhone: ""
+      }));
+  } catch { return []; }
+}
+async function discoverDecisionMakersFromRegistry(name, countryCode) {
+  const [ukOfficers, globalOfficers] = await Promise.all([
+    countryCode === "GB" ? companiesHouseOfficers(name) : Promise.resolve([]),
+    openCorporatesOfficers(name, countryCode)
+  ]);
+  const byKey = new Map();
+  for (const o of [...ukOfficers, ...globalOfficers]) byKey.set(o.name.toLowerCase(), o);
+  return [...byKey.values()];
+}
+// --- Stage 4: cross-source consensus — merge candidates from search snippets + registries and score confidence ---
+function normalizePersonName(name) {
+  return String(name || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"")
+    .replace(/[^a-z\s]/g," ").replace(/\s+/g," ").trim();
+}
+function personNameTokens(name) { return normalizePersonName(name).split(" ").filter(Boolean); }
+function samePerson(nameA, nameB) {
+  const a = personNameTokens(nameA), b = personNameTokens(nameB);
+  if (!a.length || !b.length) return false;
+  if (a.join(" ") === b.join(" ")) return true;
+  if (a[a.length-1] !== b[b.length-1]) return false; // surname must match
+  const aGiven = a.slice(0,-1), bGiven = b.slice(0,-1);
+  if (!aGiven.length || !bGiven.length) return aGiven.length === bGiven.length; // both bare surname, else too ambiguous
+  const [a0,b0] = [aGiven[0], bGiven[0]];
+  return a0 === b0 || (a0.length === 1 && b0[0] === a0) || (b0.length === 1 && a0[0] === b0);
+}
+// Evidence-based only: attaches a personal email ALREADY found on the business's own public pages —
+// never invents an address. Keeps the existing "no guessed contacts" policy intact.
+function matchEmailToPerson(personName, emails) {
+  const tokens = personNameTokens(personName);
+  if (tokens.length < 2) return "";
+  const first = tokens[0], last = tokens[tokens.length-1];
+  for (const email of emails || []) {
+    const localPart = String(email).split("@")[0].toLowerCase();
+    if (localPart.includes(first) && localPart.includes(last)) return email;
+    if (localPart.includes(first[0] + last) || localPart.includes(first + last[0])) return email;
+  }
+  return "";
+}
+const DECISION_MAKER_SOURCE_WEIGHTS = { registry: 3, generic_search: 1 };
+function mergeDecisionMakerSources(sourceLists, knownEmails) {
+  const merged = [];
+  for (const {source, candidates} of sourceLists) {
+    for (const cand of (candidates || [])) {
+      if (!cand?.name) continue;
+      let entry = merged.find(m => samePerson(m.name, cand.name));
+      if (!entry) {
+        entry = {name:cand.name,title:"",publicEmail:"",publicPhone:"",confidenceScore:0,sourcesSeen:new Set(),corroboratingSources:[]};
+        merged.push(entry);
+      }
+      if (!entry.sourcesSeen.has(source)) {
+        entry.sourcesSeen.add(source);
+        entry.confidenceScore += DECISION_MAKER_SOURCE_WEIGHTS[source] || 1;
+      }
+      entry.corroboratingSources.push({source,registryName:cand.registryName||"",sourceUrl:cand.sourceUrl||"",evidence:cand.evidence||""});
+      if (cand.title && (!entry.title || source === "registry")) entry.title = cand.title;
+      if (!entry.publicEmail && cand.publicEmail) entry.publicEmail = cand.publicEmail;
+      if (!entry.publicPhone && cand.publicPhone) entry.publicPhone = cand.publicPhone;
+    }
+  }
+  for (const entry of merged) {
+    if (!entry.publicEmail) {
+      const found = matchEmailToPerson(entry.name, knownEmails);
+      if (found) { entry.publicEmail = found; entry.emailEvidence = "matched to a personal address already published on the business's own website"; }
+    }
+  }
+  return merged
+    .map(entry => ({
+      name: entry.name, title: entry.title, publicEmail: entry.publicEmail, publicPhone: entry.publicPhone,
+      emailEvidence: entry.emailEvidence || "",
+      confidenceScore: entry.confidenceScore,
+      confidenceLabel: entry.confidenceScore >= 4 ? "verified" : entry.confidenceScore >= 2 ? "likely" : "unconfirmed",
+      sources: [...entry.sourcesSeen],
+      corroboratingSources: entry.corroboratingSources.slice(0,4)
+    }))
+    .sort((a,b) => b.confidenceScore - a.confidenceScore)
+    .slice(0,8);
+}
 async function extractPublicContacts(url, countryCode) {
   try {
     const u = new URL(url);
@@ -709,9 +845,18 @@ async function processLeadTask(campaign, task) {
       catch(error){searchEnrichment.error=String(error.message||error).slice(0,180);}
     }
     let decisionMakerResearch={query:"",decisionMakers:[],sources:[]};
+    let registryOfficers=[];
     if(!buyerMode){
       try{decisionMakerResearch=await discoverDecisionMakersFromSearch(businessName,task.countryName,task.locale);}
       catch(error){decisionMakerResearch.error=String(error.message||error).slice(0,180);}
+      try{registryOfficers=await discoverDecisionMakersFromRegistry(businessName,task.countryCode);}
+      catch(error){decisionMakerResearch.registryError=String(error.message||error).slice(0,180);}
+      const knownEmails=[...x.contacts.emails,...searchEnrichment.contacts.emails];
+      decisionMakerResearch.decisionMakers=mergeDecisionMakerSources(
+        [{source:"generic_search",candidates:decisionMakerResearch.decisionMakers},{source:"registry",candidates:registryOfficers}],
+        knownEmails
+      );
+      decisionMakerResearch.registrySources=registryOfficers.map(o=>({registryName:o.registryName,url:o.sourceUrl}));
     }
     const email=x.contacts.emails[0]||searchEnrichment.contacts.emails[0]||"";
     const phone=x.contacts.phones[0]||searchEnrichment.contacts.phones[0]||"";
@@ -719,7 +864,7 @@ async function processLeadTask(campaign, task) {
     const pageFetchMeta=await fetchLeadPage(x.link,task.countryCode);
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
-    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,pageFetchProvider:pageFetchMeta.provider||"unavailable",pageFetchError:pageFetchMeta.brightDataError||pageFetchMeta.error||x.contacts.error||"",contactProvenance:{method:buyerMode?"public search evidence":"Serper discovery plus direct-first page extraction; Bright Data Web Unlocker is used on demand when direct access fails",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",decisionMakerRegistrySources:decisionMakerResearch.registrySources||[],decisionMakerRegistryError:decisionMakerResearch.registryError||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,pageFetchProvider:pageFetchMeta.provider||"unavailable",pageFetchError:pageFetchMeta.brightDataError||pageFetchMeta.error||x.contacts.error||"",contactProvenance:{method:buyerMode?"public search evidence":"Serper discovery plus direct-first page extraction; Bright Data Web Unlocker is used on demand when direct access fails",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts. Decision-maker names are cross-checked against free public company registries (UK Companies House, OpenCorporates) where available and scored by how many independent sources agree."}};
     const leadRecord={countryCode:task.countryCode,businessName,website,email,phone:buyerMode?"":phone,
       sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
       emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
