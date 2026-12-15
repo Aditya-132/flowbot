@@ -1156,7 +1156,9 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
     await store.upsert({
       id: f.id,
       provider: "meta",
-      meta: { accessToken: b.accessToken, phoneNumberId: b.phoneNumberId, verifyToken },
+      // Trim like the other providers do: credentials pasted from Meta's API Setup
+      // page often carry surrounding whitespace, which Graph rejects at send time.
+      meta: { accessToken: String(b.accessToken).trim(), phoneNumberId: String(b.phoneNumberId).trim(), verifyToken },
       voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
