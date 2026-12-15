@@ -507,9 +507,10 @@ async function discoverDecisionMakersFromSearch(name,country,locale) {
     sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\/\//i.test(x.url))
   };
 }
-// --- Stage 3: free public company-registry lookups (official, legally-filed officer names) ---
-// Both registries below are free to use (free API key signup, no paid tier required) and are called
-// directly over HTTP — they do not consume Serper credits, so this stage adds zero marginal cost.
+// --- Stage 3: free public company-registry lookup (official, legally-filed officer names) ---
+// UK Companies House is genuinely free (free API key signup, no paid tier) and is called
+// directly over HTTP — it does not consume Serper credits, so this stage adds zero marginal cost.
+// OpenCorporates was evaluated too but its officer-data API requires a paid plan, so it is not used here.
 async function companiesHouseOfficers(companyName) {
   const key = process.env.COMPANIES_HOUSE_API_KEY;
   if (!key) return [];
@@ -538,41 +539,11 @@ async function companiesHouseOfficers(companyName) {
       }));
   } catch { return []; }
 }
-async function openCorporatesOfficers(companyName, countryCode) {
-  const token = process.env.OPENCORPORATES_API_TOKEN;
-  if (!token) return [];
-  try {
-    const searchUrl = "https://api.opencorporates.com/v0.4/companies/search?q=" + encodeURIComponent(companyName)
-      + "&api_token=" + encodeURIComponent(token);
-    const searchRes = await fetch(searchUrl, {signal:AbortSignal.timeout(8000)});
-    if (!searchRes.ok) return [];
-    const match = ((await searchRes.json())?.results?.companies || [])[0]?.company;
-    if (!match?.jurisdiction_code || !match?.company_number) return [];
-    const detailRes = await fetch(
-      "https://api.opencorporates.com/v0.4/companies/" + match.jurisdiction_code + "/" + encodeURIComponent(match.company_number) + "?api_token=" + encodeURIComponent(token),
-      {signal:AbortSignal.timeout(8000)});
-    if (!detailRes.ok) return [];
-    const officers = (await detailRes.json())?.results?.company?.officers || [];
-    return officers
-      .filter(entry => entry?.officer?.name && !entry.officer.ended_on)
-      .slice(0,8)
-      .map(entry => ({
-        name: norm(entry.officer.name), title: norm(entry.officer.position || "Officer").replace(/\b\w/g,c=>c.toUpperCase()),
-        source: "registry", registryName: "OpenCorporates",
-        sourceUrl: match.opencorporates_url || ("https://opencorporates.com/companies/" + match.jurisdiction_code + "/" + match.company_number),
-        sourceTitle: "OpenCorporates — " + (match.name || companyName),
-        evidence: "Officially filed " + (entry.officer.position || "officer") + (entry.officer.start_date ? (" since " + entry.officer.start_date) : "") + ".",
-        publicEmail: "", publicPhone: ""
-      }));
-  } catch { return []; }
-}
 async function discoverDecisionMakersFromRegistry(name, countryCode) {
-  const [ukOfficers, globalOfficers] = await Promise.all([
-    countryCode === "GB" ? companiesHouseOfficers(name) : Promise.resolve([]),
-    openCorporatesOfficers(name, countryCode)
-  ]);
+  if (countryCode !== "GB") return [];
+  const officers = await companiesHouseOfficers(name);
   const byKey = new Map();
-  for (const o of [...ukOfficers, ...globalOfficers]) byKey.set(o.name.toLowerCase(), o);
+  for (const o of officers) byKey.set(o.name.toLowerCase(), o);
   return [...byKey.values()];
 }
 // --- Stage 4: cross-source consensus — merge candidates from search snippets + registries and score confidence ---
@@ -864,7 +835,7 @@ async function processLeadTask(campaign, task) {
     const pageFetchMeta=await fetchLeadPage(x.link,task.countryCode);
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
-    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",decisionMakerRegistrySources:decisionMakerResearch.registrySources||[],decisionMakerRegistryError:decisionMakerResearch.registryError||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,pageFetchProvider:pageFetchMeta.provider||"unavailable",pageFetchError:pageFetchMeta.brightDataError||pageFetchMeta.error||x.contacts.error||"",contactProvenance:{method:buyerMode?"public search evidence":"Serper discovery plus direct-first page extraction; Bright Data Web Unlocker is used on demand when direct access fails",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts. Decision-maker names are cross-checked against free public company registries (UK Companies House, OpenCorporates) where available and scored by how many independent sources agree."}};
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",decisionMakerRegistrySources:decisionMakerResearch.registrySources||[],decisionMakerRegistryError:decisionMakerResearch.registryError||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,pageFetchProvider:pageFetchMeta.provider||"unavailable",pageFetchError:pageFetchMeta.brightDataError||pageFetchMeta.error||x.contacts.error||"",contactProvenance:{method:buyerMode?"public search evidence":"Serper discovery plus direct-first page extraction; Bright Data Web Unlocker is used on demand when direct access fails",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts. Decision-maker names are cross-checked against free public company registries (UK Companies House) where available and scored by how many independent sources agree."}};
     const leadRecord={countryCode:task.countryCode,businessName,website,email,phone:buyerMode?"":phone,
       sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
       emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
