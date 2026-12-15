@@ -388,7 +388,7 @@ function extractDecisionMakerCandidates(items, companyName) {
     "General Manager", "Managing Partner", "Co-Founder", "Founder", "Owner",
     "President", "Director", "CEO", "COO", "CTO", "CFO", "Partner"
   ];
-  const rolePattern = new RegExp("\\b(" + roles.sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\async function extractPublicContacts(url) {")).join("|") + ")\\b", "gi");
+  const rolePattern = new RegExp("\\b(" + roles.sort((a,b)=>b.length-a.length).join("|") + ")\\b", "gi");
   const namePattern = "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'.-]{1,}(?:\\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'.-]{1,}){1,3}";
   const companyTokens = new Set(String(companyName||"").toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2));
   const found = new Map();
