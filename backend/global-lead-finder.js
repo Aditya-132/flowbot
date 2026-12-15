@@ -575,8 +575,21 @@ function matchEmailToPerson(personName, emails) {
   }
   return "";
 }
+// Same evidence-based rule as matchEmailToPerson: only matches a LinkedIn/Instagram link that was
+// ALREADY found on the business's own public pages — never a new paid search per lead.
+function matchSocialToPerson(personName, socials) {
+  const tokens = personNameTokens(personName);
+  if (tokens.length < 2) return "";
+  const first = tokens[0], last = tokens[tokens.length-1];
+  for (const url of socials || []) {
+    if (!/linkedin\.com|instagram\.com/i.test(String(url))) continue;
+    const path = String(url).toLowerCase().replace(/[^a-z0-9]+/g," ");
+    if (path.includes(first) && path.includes(last)) return url;
+  }
+  return "";
+}
 const DECISION_MAKER_SOURCE_WEIGHTS = { registry: 3, generic_search: 1 };
-function mergeDecisionMakerSources(sourceLists, knownEmails) {
+function mergeDecisionMakerSources(sourceLists, knownEmails, knownSocials) {
   const merged = [];
   for (const {source, candidates} of sourceLists) {
     for (const cand of (candidates || [])) {
@@ -601,11 +614,13 @@ function mergeDecisionMakerSources(sourceLists, knownEmails) {
       const found = matchEmailToPerson(entry.name, knownEmails);
       if (found) { entry.publicEmail = found; entry.emailEvidence = "matched to a personal address already published on the business's own website"; }
     }
+    entry.socialProfile = matchSocialToPerson(entry.name, knownSocials);
   }
   return merged
     .map(entry => ({
       name: entry.name, title: entry.title, publicEmail: entry.publicEmail, publicPhone: entry.publicPhone,
       emailEvidence: entry.emailEvidence || "",
+      socialProfile: entry.socialProfile || "",
       confidenceScore: entry.confidenceScore,
       confidenceLabel: entry.confidenceScore >= 4 ? "verified" : entry.confidenceScore >= 2 ? "likely" : "unconfirmed",
       sources: [...entry.sourcesSeen],
@@ -614,20 +629,58 @@ function mergeDecisionMakerSources(sourceLists, knownEmails) {
     .sort((a,b) => b.confidenceScore - a.confidenceScore)
     .slice(0,8);
 }
+function scanHtmlForContacts(html, host) {
+  const foundEmails = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+  const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
+    .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
+  const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
+  const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\/)/i.test(link)))].slice(0,8);
+  return {emails,phones,socials};
+}
+// A business's leadership/contact details are usually on a dedicated subpage, not the homepage.
+// Follow the single most likely link (About/Team/Leadership/Contact) on the same domain —
+// one bounded extra fetch, reusing the existing direct-first/Bright-Data-fallback cache, so this
+// adds no new paid API cost, only a little more page-fetch time (covered by the task time budget).
+function findAboutOrTeamLink(html, origin) {
+  const links = [...html.matchAll(/href\s*=\s*["']([^"'#]+)["'][^>]*>([^<]{0,80})/gi)];
+  const scored = links.map(([,href,text]) => {
+    const lower = (href + " " + text).toLowerCase();
+    if (/\b(about|team|leadership|management|our-story|who-we-are|contact)\b/.test(lower)) {
+      try {
+        const resolved = new URL(href, origin);
+        if (resolved.origin !== origin) return null;
+        const rank = /team|leadership|management/.test(lower) ? 2 : /about|our-story|who-we-are/.test(lower) ? 1 : 0;
+        return {url: resolved.href, rank};
+      } catch { return null; }
+    }
+    return null;
+  }).filter(Boolean);
+  scored.sort((a,b) => b.rank - a.rank);
+  return scored[0]?.url || "";
+}
 async function extractPublicContacts(url, countryCode) {
   try {
     const u = new URL(url);
     if (!["http:","https:"].includes(u.protocol) || privateHost(u.hostname) || u.username || u.password) return {emails:[],phones:[],socials:[],provider:"unavailable"};
     const page = await fetchLeadPage(u.href,countryCode);
     if (!page.html) return {emails:[],phones:[],socials:[],provider:page.provider,error:page.error||page.brightDataError||""};
-    const html = page.html;
     const host = u.hostname.toLowerCase().replace(/^www\./,"");
-    const foundEmails = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
-    const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
-      .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
-    const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
-    const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\/)/i.test(link)))].slice(0,8);
-    return {emails,phones,socials,provider:page.provider,error:page.brightDataError||page.error||""};
+    let combined = scanHtmlForContacts(page.html, host);
+    const subpageUrl = findAboutOrTeamLink(page.html, u.origin);
+    if (subpageUrl) {
+      try {
+        const subpage = await fetchLeadPage(subpageUrl, countryCode);
+        if (subpage.html) {
+          const extra = scanHtmlForContacts(subpage.html, host);
+          combined = {
+            emails: [...new Set([...combined.emails, ...extra.emails])].slice(0,8),
+            phones: [...new Set([...combined.phones, ...extra.phones])].slice(0,5),
+            socials: [...new Set([...combined.socials, ...extra.socials])].slice(0,8),
+          };
+        }
+      } catch { /* subpage fetch is best-effort; homepage data still stands */ }
+    }
+    return {...combined,provider:page.provider,error:page.brightDataError||page.error||""};
   } catch { return {emails:[],phones:[],socials:[],provider:"unavailable"}; }
 }
 const DEFAULT_SMALL_BUSINESS_TYPES = [
@@ -782,7 +835,9 @@ async function autoQueueOneDraft() {
     throw error;
   }
 }
+const TASK_TIME_BUDGET_MS = 45000; // headroom under Vercel's 60s function limit; a task that runs long saves progress and lets the next cron tick pick up the rest
 async function processLeadTask(campaign, task) {
+  const taskStartedAt = Date.now();
   const results=await serper(task.query,task.locale);
   const candidates=[];
   for(const item of results.slice(0,10)){
@@ -800,6 +855,7 @@ async function processLeadTask(campaign, task) {
     :({...x,pageEvidence:await readPublicPageEvidence(x.link,task.countryCode),contacts:await extractPublicContacts(x.link,task.countryCode)})));
   let found=0,quotaReached=false;
   for(const x of enriched){
+    if(Date.now()-taskStartedAt>TASK_TIME_BUDGET_MS)break; // ran low on time this invocation; leads found so far are already saved
     const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
     if(["paused","cancelled"].includes(jobControl.rows[0]?.status)){
       return {found,results:candidates.length,paused:jobControl.rows[0].status==="paused",cancelled:jobControl.rows[0].status==="cancelled"};
@@ -823,9 +879,10 @@ async function processLeadTask(campaign, task) {
       try{registryOfficers=await discoverDecisionMakersFromRegistry(businessName,task.countryCode);}
       catch(error){decisionMakerResearch.registryError=String(error.message||error).slice(0,180);}
       const knownEmails=[...x.contacts.emails,...searchEnrichment.contacts.emails];
+      const knownSocials=x.contacts.socials||[];
       decisionMakerResearch.decisionMakers=mergeDecisionMakerSources(
         [{source:"generic_search",candidates:decisionMakerResearch.decisionMakers},{source:"registry",candidates:registryOfficers}],
-        knownEmails
+        knownEmails,knownSocials
       );
       decisionMakerResearch.registrySources=registryOfficers.map(o=>({registryName:o.registryName,url:o.sourceUrl}));
     }
