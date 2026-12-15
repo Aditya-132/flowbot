@@ -213,8 +213,9 @@ you a REST send API plus webhooks for that session. FlowBot replies through its
 4. In that session's settings, set **Webhook URL** to
    `https://<ngrok-url>/wasender/webhook/<botId>` (must be HTTPS). If you also set a
    Webhook Secret there, paste the same value into FlowBot's optional Webhook Secret field.
-5. Message the connected number. WasenderAPI only supports plain text, so menus are sent
-   as a numbered list ("Reply with a number") rather than tappable buttons.
+5. Message the connected number. A Clickable Menu with 2-12 short options goes out as a
+   tappable WhatsApp Poll (WasenderAPI has no native button/list message, but it does
+   support polls); larger or longer menus fall back to a numbered list ("Reply with a number").
 
 ## WhatsApp Mini Store — catalog, cart and order journeys
 
@@ -409,7 +410,8 @@ The **Clickable Menu** block sends native WhatsApp reply buttons on supported pr
 - **Whapi.cloud:** `/messages/interactive` quick-reply buttons (up to 3).
 - **Green API:** `sendInteractiveButtonsReply` (up to 3; Green API currently documents this endpoint as beta).
 - **Whinta:** native reply-button payloads (up to 3 short labels).
-- **WasenderAPI:** plain text only — menus are sent as a numbered list, no native buttons.
+- **WasenderAPI:** no native buttons, but a 2-12 option menu goes out as a tappable WhatsApp
+  Poll; voting fires a `poll.results` webhook that FlowBot reads back as the chosen option.
 - **Twilio:** add a Twilio WhatsApp `twilio/quick-reply` Content Template SID to the Clickable Menu block. The template's button labels/order must match the block options; use `{{1}}` in the template body for the prompt. Without a Content SID, the bot safely falls back to a numbered text menu.
 
 When a provider rejects an interactive menu or its option limits are exceeded, FlowBot falls back to a numbered text menu so the conversation can continue.

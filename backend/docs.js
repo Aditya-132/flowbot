@@ -539,7 +539,7 @@ const DOCS = [
 </ol>
 
 <h2>6. WasenderAPI</h2>
-<p>WasenderAPI connects a WhatsApp session (paired by QR code in its own dashboard) and gives you a REST send API plus webhooks for that session. FlowBot uses the session's API key to send replies and a webhook to receive messages. It only supports plain text — menus are sent as a numbered list, not tappable buttons.</p>
+<p>WasenderAPI connects a WhatsApp session (paired by QR code in its own dashboard) and gives you a REST send API plus webhooks for that session. FlowBot uses the session's API key to send replies and a webhook to receive messages. It has no native button or list message, but a Clickable Menu with 2-12 short options goes out as a tappable WhatsApp Poll instead — voting on it is read back the same way a tapped button would be. Larger or longer menus fall back to a plain numbered list.</p>
 <ol class="steps">
   <li>Register or sign in at <a href="https://wasenderapi.com/" rel="noopener">wasenderapi.com</a> and connect a WhatsApp session (scan the QR code).</li>
   <li>Open that session's <strong>Session Management</strong> page and copy its API key.</li>
