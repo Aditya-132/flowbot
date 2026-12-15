@@ -1113,6 +1113,7 @@ body:has(.glf-page) main.wrap{width:100%;max-width:1760px;padding:0 clamp(20px,4
 .glf-brandbar nav a:hover{color:#08794c}
 .glf-brandbar nav .glf-nav-cta{padding:11px 16px;border-radius:11px;background:#0a3826;color:#fff}
 .glf-tagline{margin-top:18px!important;color:#baf56d!important;font-size:12px!important;font-weight:850;letter-spacing:1px;text-transform:uppercase}
+@media(max-width:680px){.glf-brandbar{align-items:flex-start;flex-direction:column}.glf-brandbar nav{width:100%;justify-content:space-between;gap:8px;flex-wrap:wrap}.glf-brandbar nav a{font-size:12px}.glf-brandbar nav .glf-nav-cta{padding:9px 12px}}
 .glf-page{--glf-ink:#10251c;--glf-muted:#63766c;--glf-green:#08794c;--glf-line:#e4ece7;--glf-soft:#f4f8f5;color:var(--glf-ink);font-family:inherit}
 /* Let this landing page use the desktop viewport instead of the site's
    generic 1000px article column. Keep comfortable gutters at every size. */
