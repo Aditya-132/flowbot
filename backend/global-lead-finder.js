@@ -971,14 +971,19 @@ router.get("/campaigns/:id/leads-export", async (req,res,next) => {
       "SELECT business_name,country_code,website,email,phone,source_name,source_url,evidence,score,created_at FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 5000",
       [campaign.id]
     );
-    const rows=result.rows.map(row=>{
+    const rows=result.rows.flatMap(row=>{
       const evidence=safeJson(row.evidence,{});
-      return {
+      const decisionMakers=Array.isArray(evidence.decisionMakers)?evidence.decisionMakers:[];
+      // Keep every company and its decision makers together in one worksheet.
+      // A company without a verified public decision-maker still gets one row.
+      return (decisionMakers.length?decisionMakers:[null]).map(person=>({
         businessName:row.business_name,country:row.country_code,website:row.website,email:row.email,
-        phone:row.phone,sourceName:row.source_name,sourceUrl:row.source_url,
+        phone:row.phone,decisionMakerName:person?.name||"",decisionMakerTitle:person?.title||"",
+        decisionMakerSourceUrl:person?.sourceUrl||"",decisionMakerEvidence:person?.evidence||"",
+        sourceName:row.source_name,sourceUrl:row.source_url,
         addressEvidence:evidence.addressEvidence||[],socialProfiles:evidence.socials||[],
         evidence:evidence,score:row.score,createdAt:row.created_at
-      };
+      }));
     });
     const workbook=buildLeadWorkbook(rows);
     const filename=("flowbot-leads-"+campaign.id.slice(0,8)+".xlsx").replace(/[^a-zA-Z0-9._-]/g,"");
