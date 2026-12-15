@@ -1071,11 +1071,13 @@ const GLOBAL_LEAD_FINDER = {
   crumb: "Columbus Leads",
   priority: "0.95",
   changefreq: "weekly",
-  title: "Columbus Leads | B2B Lead Finder & Lead Generation",
-  desc: "Find B2B leads across countries with Columbus Leads. Research target companies, review public-source evidence and export organized business prospect lists to Excel.",
+  title: "Columbus Leads | B2B Lead Finder with Decision-Maker Contacts",
+  desc: "Find B2B leads and the decision-makers behind them — CEOs, founders, directors and managers — cross-checked against free public company registries. Export organized prospect lists to Excel.",
   h1: "Find B2B leads. Discover your next customers.",
   faqs: [
     { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. Columbus Leads turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
+    { q: "Can Columbus Leads find the CEO, owner or director of a business, not just a generic contact?", a: "Yes. Columbus Leads researches named decision-makers — owners, founders, CEOs, directors and managers — behind each business, and cross-checks those names against free public company registries, such as UK Companies House and OpenCorporates, in addition to public web research." },
+    { q: "Are the decision-maker names verified?", a: "Each decision-maker is labelled Verified, Likely or Unconfirmed depending on how many independent public sources — registry filings, public web mentions, the business's own website — agree on that name and title. A personal email is only shown when it was already published publicly; Columbus Leads never guesses a contact." },
     { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. Columbus Leads uses that brief to prepare a campaign and research relevant public business information." },
     { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
     { q: "How do I find B2B leads in India or another country?", a: "Choose India or another supported target country in your campaign brief, then define the industries, company types, regions and ideal customer profile you want to research. Results depend on available public sources and the detail in your brief." },
@@ -1098,7 +1100,7 @@ const GLOBAL_LEAD_FINDER = {
     operatingSystem: "Web",
     url: "https://flochatbot.com/global-lead-finder",
     description: "Columbus Leads helps sales teams find B2B leads through country-based, ICP-guided company research with public-source evidence review and Excel exports.",
-    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Named decision-maker discovery (CEO, founder, director, manager) cross-checked against free public company registries", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
   }],
   body: `
 <style>
@@ -1242,18 +1244,18 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 @media(prefers-reduced-motion:reduce){.glf-hero-bold .glf-cta-primary{transition:none}}
 </style>
 <div class="glf-page">
-<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
+<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#decision-makers">Decision-makers</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
 <section class="glf-hero glf-hero-bold">
   <div class="glf-hero-copy">
     <div class="glf-eyebrow"><span class="glf-eyebrow-pulse"></span> GLOBAL B2B LEAD RESEARCH</div>
     <h1>Find B2B leads.<br><span>Discover your next customers.</span></h1>
-    <p>Find and research potential business customers across countries. Define your ideal customer, explore relevant companies and review the public sources behind each prospect.</p>
+    <p>Find and research potential business customers across countries — and the decision-makers who run them. Define your ideal customer, explore relevant companies and review the public sources behind each prospect.</p>
     <p class="glf-tagline">Discover Where Others Can’t Even Imagine.</p>
     <div class="glf-hero-actions">
       <a class="glf-cta glf-cta-primary" href="/app#lead-finder">Start finding leads <span class="glf-cta-arrow" aria-hidden="true">↗</span></a>
       <a class="glf-cta-secondary glf-cta-secondary-dark" href="#how-it-works">Explore how it works <span aria-hidden="true">↓</span></a>
     </div>
-    <div class="glf-hero-proof"><span><b>✓</b> ICP-guided research</span><span><b>✓</b> Source-linked records</span><span><b>✓</b> Excel export</span></div>
+    <div class="glf-hero-proof"><span><b>✓</b> Named decision-makers</span><span><b>✓</b> ICP-guided research</span><span><b>✓</b> Source-linked records</span><span><b>✓</b> Excel export</span></div>
   </div>
   <div class="glf-visual-wrap">
     <div class="glf-visual-orbit glf-orbit-one"></div><div class="glf-visual-orbit glf-orbit-two"></div>
@@ -1291,6 +1293,16 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
     <article class="glf-card"><div class="glf-icon">▤</div><h3>Excel-ready lead lists</h3><p>Export up to 5,000 saved campaign leads with available business details, public contacts, evidence and source links.</p></article>
     <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a repeatable SOP</h3><p>Use the ChatGPT prompt builder to turn your product, audience and market requirements into a practical research brief.</p></article>
   </div>
+</section>
+
+<section class="glf-section" id="decision-makers">
+  <div class="glf-section-head"><div class="glf-kicker">Beyond a business listing</div><h2>Find the actual decision-maker — not just a company name</h2><p class="glf-intro">Most lead tools stop at a business name, a generic email and a phone number. Columbus Leads goes further: it researches the person who actually runs the business — the owner, founder, director or manager — and cross-checks that name against official public company registries before showing it to you.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">☖</div><h3>Named decision-makers</h3><p>Discovers the CEO, founder, owner, director, managing partner or operations manager behind a business — not just a generic contact form.</p></article>
+    <article class="glf-card"><div class="glf-icon">⚖</div><h3>Cross-checked against official registries</h3><p>Names are checked against free public company registries, such as UK Companies House and OpenCorporates, wherever the business is registered there — alongside public web research.</p></article>
+    <article class="glf-card"><div class="glf-icon">◉</div><h3>Confidence you can see</h3><p>Every decision-maker is labelled Verified, Likely or Unconfirmed based on how many independent public sources agree — never a single unchecked guess.</p></article>
+  </div>
+  <p class="glf-intro" style="margin-top:18px"><strong>No guessed contacts, ever:</strong> a personal email is only shown when it was already published on the business's own website — Columbus Leads never invents an address.</p>
 </section>
 
 <section class="glf-section" id="how-it-works">
