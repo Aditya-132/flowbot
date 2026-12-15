@@ -35,7 +35,7 @@ jobs:
         working-directory: backend
         run: npm install --no-audit --no-fund
       - name: Backend syntax checks
-        run: node --check backend/server.js && node --check backend/admin.js && node --check backend/auth.js
+        run: node --check backend/server.js && node --check backend/admin.js && node --check backend/auth.js && node --check backend/global-lead-finder.js
       - name: Backend tests
         working-directory: backend
         run: npm test

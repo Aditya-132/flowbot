@@ -136,6 +136,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [greenCreds, setGreenCreds] = useState({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
   const [whapiCreds, setWhapiCreds] = useState({ token: "", apiUrl: "https://gate.whapi.cloud" });
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
+  const [wasenderCreds, setWasenderCreds] = useState({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
@@ -555,7 +556,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
   const webhookFor = (p, id) =>
-    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : `/whatsapp/${id}`;
+    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : p === "wasender" ? `/wasender/webhook/${id}` : `/whatsapp/${id}`;
 
   /* ---------- persistence ---------- */
   // Returns the bot id on success, null on failure (avoids stale-state reads
@@ -608,6 +609,7 @@ function Builder({ user, onAuthed, onLogout }) {
       });
       setWhapiCreds({ token: "", apiUrl: f.whapi?.apiUrl || "https://gate.whapi.cloud" });
       setWhintaCreds({ token: "", apiUrl: f.whinta?.apiUrl || "https://app.whinta.com/api" });
+      setWasenderCreds({ apiKey: "", apiUrl: f.wasender?.apiUrl || "https://www.wasenderapi.com/api", webhookSecret: "" });
       setActivation(f.active ? { webhook: webhookFor(f.provider, f.id), verifyToken: f.meta?.verifyToken } : null);
       setDirty(false); setSel(null); setChat([]); setTab(0);
       flash("📂 Loaded: " + f.name);
@@ -622,6 +624,7 @@ function Builder({ user, onAuthed, onLogout }) {
     setGreenCreds({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
     setWhapiCreds({ token: "", apiUrl: "https://gate.whapi.cloud" });
     setWhintaCreds({ token: "", apiUrl: "https://app.whinta.com/api" });
+    setWasenderCreds({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
     setActivation(null);
     setDirty(true); setSel(null); setChat([]); setTab(0);
   }
@@ -816,6 +819,8 @@ function Builder({ user, onAuthed, onLogout }) {
               ? { provider: "whapi", ...whapiCreds }
               : provider === "whinta"
                 ? { provider: "whinta", ...whintaCreds }
+                : provider === "wasender"
+                  ? { provider: "wasender", ...wasenderCreds }
             : creds;
       payload.voiceInputEnabled = voiceInputEnabled;
       const r = await api.activate(botId, payload);
@@ -1015,6 +1020,8 @@ function Builder({ user, onAuthed, onLogout }) {
           ? whapiCreds.token
           : provider === "whinta"
             ? whintaCreds.token
+            : provider === "wasender"
+              ? wasenderCreds.apiKey
         : creds.sid && creds.token && creds.number;
 
   return (
@@ -1300,8 +1307,8 @@ function Builder({ user, onAuthed, onLogout }) {
                       {c.agentMode && <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 999, padding: "1px 7px", fontWeight: 700 }}>🧑 you</span>}
                       <span style={{ fontSize: 10.5, color: "#94a3b8", flexShrink: 0 }}>{fmtTs(c.lastTs)}</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
+                    <div style={{ fontSize: 11.5, color: c.lastDirection === "delivery_failed" ? "#b91c1c" : "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {c.lastDirection === "delivery_failed" ? "⚠️ Delivery failed: " : c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
                     </div>
                   </div>
                 ))}
@@ -1334,7 +1341,17 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6, background: "#f8fafc" }}>
                     {!inboxThread ? (
                       <div style={{ margin: "auto", fontSize: 12, color: "#94a3b8" }}>Loading…</div>
-                    ) : inboxThread.messages.map((m) => (
+                    ) : inboxThread.messages.map((m) => m.direction === "delivery_failed" ? (
+                      <div key={m.id} style={{ display: "flex", justifyContent: "center" }}>
+                        <div title={fmtTs(m.ts)} style={{
+                          maxWidth: "90%", padding: "6px 11px", borderRadius: 10, fontSize: 11, lineHeight: 1.5,
+                          whiteSpace: "pre-wrap", wordBreak: "break-word",
+                          background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b",
+                        }}>
+                          ⚠️ Delivery failed — the bot's reply was not actually sent: {m.body}
+                        </div>
+                      </div>
+                    ) : (
                       <div key={m.id} style={{ display: "flex", justifyContent: m.direction === "in" ? "flex-start" : "flex-end" }}>
                         <div title={fmtTs(m.ts)} style={{
                           maxWidth: "78%", padding: "7px 11px", borderRadius: 12, fontSize: 12.5, lineHeight: 1.5,
@@ -2476,16 +2493,6 @@ function Builder({ user, onAuthed, onLogout }) {
                       Enable AI data capture and record updates
                     </label>
                     <div style={{ fontSize: 11, color: "#64748b", marginTop: 7, lineHeight: 1.5 }}>Changes are saved with the bot. The employee stores task-related details only when this capture rule is filled in.</div>
-                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a", marginBottom: 8 }}>Connect with Calendar and Clock</div>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
-                      <input type="checkbox" checked={selNode.config.schedulerEnabled === true} onChange={(e) => updateConfig(selNode.id, { schedulerEnabled: e.target.checked })} />
-                      Enable built-in Calendar & Clock
-                    </label>
-                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, lineHeight: 1.5 }}>
-                      Write in the PDF specifically which requests should use the scheduler. It will only be used for requests explicitly covered by those PDF instructions. Default: OFF.
-                    </div>
-                  </div>
                   </div>
                   <Field label="Greeting">
                     <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
@@ -2548,7 +2555,7 @@ function Builder({ user, onAuthed, onLogout }) {
                           }
                           setAiEmployeePdfBusy(true);
                           try {
-                            const flowId = botId || await ensureSaved();
+                            const flowId = await ensureSaved();
                             if (!flowId) throw new Error("Save this bot before uploading its PDF.");
                             const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
                             setAiEmployeePdf(result.document || null);
@@ -2568,6 +2575,28 @@ function Builder({ user, onAuthed, onLogout }) {
                     ) : (
                       <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
                     )}
+                  </div>
+                  <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(145deg, #ffffff 0%, #f8faff 100%)", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)", minWidth: 0, boxSizing: "border-box" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
+                      <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 11, background: "#eef2ff", color: "#4f46e5", fontSize: 18 }}>◷</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#f1f5f9", color: selNode.config.schedulerEnabled === true ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.schedulerEnabled === true ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.schedulerEnabled === true ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>Connect the built-in scheduler to this AI Employee.</div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} aria-pressed={selNode.config.schedulerEnabled === true} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.schedulerEnabled === true ? "1px solid #bbf7d0" : "1px solid #4338ca", borderRadius: 10, padding: "10px 14px", background: selNode.config.schedulerEnabled === true ? "#ecfdf5" : "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: selNode.config.schedulerEnabled === true ? "none" : "0 3px 8px rgba(79, 70, 229, 0.2)" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.schedulerEnabled === true ? "✓" : "+"}</span>
+                      {selNode.config.schedulerEnabled === true ? "Scheduler enabled · Turn off" : "Enable Scheduler"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
+                      Used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
+                    </div>
                   </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
                 </>)}
@@ -2793,7 +2822,7 @@ function Builder({ user, onAuthed, onLogout }) {
           <div className="fb-connect-providers" style={S.credCard}>
             <div className="fb-connect-heading" style={S.paneTitle}>Connect a provider</div>
             <div className="fb-connect-tabs" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
+              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["wasender", "WasenderAPI"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
                 <button key={p} onClick={() => setProvider(p)}
                   style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
               ))}
@@ -2887,6 +2916,30 @@ function Builder({ user, onAuthed, onLogout }) {
               </button>
             </>)}
 
+            {provider === "wasender" && (<>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
+                From <b>wasenderapi.com → connect a WhatsApp session → Session Management</b> → copy that session's API key. The key stays on your backend.
+              </div>
+              <Field label="Session API Key">
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="WasenderAPI session API key (Bearer token)" value={wasenderCreds.apiKey}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiKey: e.target.value })} />
+              </Field>
+              <Field label="API URL">
+                <input style={S.input} placeholder="https://www.wasenderapi.com/api" value={wasenderCreds.apiUrl}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiUrl: e.target.value })} />
+              </Field>
+              <Field label="Webhook Secret (optional)">
+                <input style={S.input} type="password" placeholder="Only if you set one in Wasender's Webhook Secret field" value={wasenderCreds.webhookSecret}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, webhookSecret: e.target.value })} />
+              </Field>
+              <button
+                style={{ ...S.primaryBtn, width: "100%", opacity: hasWelcome && providerReady && !busy ? 1 : 0.45 }}
+                disabled={!(hasWelcome && providerReady) || busy}
+                onClick={activateBot}>
+                🚀 Activate bot
+              </button>
+            </>)}
+
             {provider === "twilio" && (<>
               <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
                 From <b>Twilio Console → WhatsApp Sandbox</b>. Stored on your backend; the auth token is never sent back to the browser.
@@ -2968,6 +3021,14 @@ function Builder({ user, onAuthed, onLogout }) {
                       <ol style={{ margin: 0, paddingLeft: 18 }}>
                         <li>Whinta → Developer Tools → Webhooks → Add Webhook: paste this URL, select the <b>Message.Received</b> event, save.</li>
                         <li>Message your connected Whinta WhatsApp number — the bot replies via Whinta's API. Done. 🎉</li>
+                      </ol>
+                    </>) : provider === "wasender" ? (<>
+                      Webhook URL (paste in Wasender → your session → Webhook URL field):
+                      <CodeRow text={`${base}/wasender/webhook/${botId}`} label="Webhook URL" />
+                      <ol style={{ margin: 0, paddingLeft: 18 }}>
+                        {isLocal && <li>Expose the backend: <code style={S.inlineCode}>ngrok http 3001</code>.</li>}
+                        <li>Wasender dashboard → your connected session → paste this URL into <b>Webhook URL</b> (must be HTTPS) and save.</li>
+                        <li>Message the connected WhatsApp number — the bot replies via WasenderAPI. Done. 🎉</li>
                       </ol>
                     </>) : (<>
                       Webhook endpoint:

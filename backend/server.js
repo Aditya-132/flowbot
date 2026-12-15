@@ -32,6 +32,7 @@ const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
+const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 
@@ -291,15 +292,46 @@ app.use((req, res, next) => {
 });
 
 const globalLeadFinder = require("./global-lead-finder");
-app.post("/api/cron/global-leads", async (req,res) => {
+
+// On persistent Node hosts (Render/local), drain the research queue continuously.
+// Vercel is serverless, so its authenticated cron endpoint remains the fallback.
+if (process.env.VERCEL !== "1" && process.env.GLOBAL_LEAD_WORKER_DISABLED !== "1") {
+  let globalLeadWorkerBusy = false;
+  const scheduleGlobalLeadWorker = (delay) => setTimeout(async () => {
+    if (globalLeadWorkerBusy) return scheduleGlobalLeadWorker(1500);
+    globalLeadWorkerBusy = true;
+    let nextDelay = 10000;
+    try {
+      const result = await globalLeadFinder.runWorkerOnce();
+      nextDelay = result.worked ? 1200 : 10000;
+    } catch (error) {
+      console.error("[global-leads-worker] tick failed:", error.message);
+      nextDelay = 5000;
+    } finally {
+      globalLeadWorkerBusy = false;
+      scheduleGlobalLeadWorker(nextDelay);
+    }
+  }, delay);
+  scheduleGlobalLeadWorker(2500);
+}
+async function globalLeadsCronHandler(req,res) {
   const secret=String(process.env.CRON_SECRET||"");
   const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   if(!secret)return res.status(503).json({error:"CRON_SECRET is not configured."});
   const a=Buffer.from(secret),b=Buffer.from(supplied);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized."});
-  try{const result=await globalLeadFinder.runWorkerOnce();res.json(result);}
-  catch(error){console.error("Global lead worker cron failed:",error.message);res.status(500).json({error:"Background worker tick failed."});}
-});
+  try{
+    const result=await globalLeadFinder.runWorkerOnce();
+    console.log("[global-leads-cron]",JSON.stringify({timestamp:new Date().toISOString(),...result}));
+    res.json(result);
+  }catch(error){
+    console.error("[global-leads-cron] worker tick failed:",error.message);
+    res.status(500).json({error:"Background worker tick failed."});
+  }
+}
+// Vercel Cron invokes scheduled endpoints with GET. Keep POST for manual/internal triggers.
+app.get("/api/cron/global-leads", globalLeadsCronHandler);
+app.post("/api/cron/global-leads", globalLeadsCronHandler);
 app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
 app.use("/api/global-leads", globalLeadFinder);
@@ -486,7 +518,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     const date = String(action.date || "").trim();
     const time = action.time == null || action.time === "" ? null : String(action.time).trim();
-    const timezone = String(action.timezone || "UTC").slice(0,80);
+    const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+    const timezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim().slice(0,80);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
         (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return { status: "rejected" };
@@ -671,7 +704,15 @@ function parseClickableMenu(text) {
 
 // Deliver replies over a live channel: pause on Delay, send native media when the
 // channel supports it, and render Clickable Menu blocks as native buttons when possible.
-async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
+// failCtx (optional): {botId, sessionKey, channel} — when a message has no further fallback
+// left to try, its delivery failure is also written to chat_messages as a "delivery_failed"
+// row (same table/session as the rest of the conversation) so it shows up in the Inbox
+// instead of only ever reaching the server console.
+function logDeliveryFailure(failCtx, error) {
+  if (!failCtx) return;
+  store.logChatMessages(failCtx.botId, failCtx.sessionKey, failCtx.channel, [["delivery_failed", String(error?.message || error).slice(0, 500)]]).catch(() => {});
+}
+async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn, failCtx) {
   for (const m of replies) {
     const menu = parseClickableMenu(m);
     if (menu) {
@@ -681,19 +722,19 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
       } catch (e) {
         console.error("interactive menu send failed, falling back to text:", e.message);
         try { await sendFn(`${menu.prompt}\n\n${menu.options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`); }
-        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); }
+        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); logDeliveryFailure(failCtx, fallbackError); }
       }
       continue;
     }
     const ctl = parseControl(m);
-    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); } continue; }
+    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } continue; }
     if (ctl.kind === "delay") { await new Promise((r) => setTimeout(r, ctl.seconds * 1000)); continue; }
     if (ctl.kind === "media") {
       if (ctl.spec && sendMediaFn) {
         try { await sendMediaFn(ctl.spec); continue; }
         catch (e) { console.error("media send failed, falling back to link:", e.message); }
       }
-      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); } }
+      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } }
     }
   }
 }
@@ -796,7 +837,8 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
     }
-    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null);
+    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null,
+      { botId: f.id, sessionKey: `${f.id}|${incoming.from}`, channel });
   })().catch((e) => console.error(`${channel} inbound failed:`, e.message));
 }
 
@@ -818,6 +860,7 @@ async function sendToCustomer(flow, channel, to, text) {
   if (channel === "green" && flow.green) return greenApi.sendText(flow.green, to, text);
   if (channel === "whapi" && flow.whapi) return whapi.sendText(flow.whapi, to, text);
   if (channel === "whinta" && flow.whinta) return whintaApi.sendText(flow.whinta, to, text);
+  if (channel === "wasender" && flow.wasender) return wasenderApi.sendText(flow.wasender, to, text);
   if (channel === "widget") return; // delivered by the widget's poll
   throw new Error(`no credentials to send on channel "${channel}"`);
 }
@@ -898,6 +941,8 @@ app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
 app.get("/api/billing/current", auth.requireAuth, wrap(billing.currentSubscription));
 app.post("/api/create-order", auth.requireAuth, wrap(billing.createOrder));
 app.post("/api/verify-payment", auth.requireAuth, wrap(billing.verifyPayment));
+app.post("/api/global-leads/credits/order", auth.requireAuth, wrap(billing.createLeadCreditOrder));
+app.post("/api/global-leads/credits/verify", auth.requireAuth, wrap(billing.verifyLeadCreditPayment));
 
 // Owner-only administration APIs (backend email allowlist, fail-closed).
 app.use("/api/admin", adminPlugin.router);
@@ -1029,7 +1074,7 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   // never leak auth tokens back to the client
-  const { twilio, meta, green, whapi: whapiCreds, payments: _payments, ...rest } = f; // payment keys never leave the server
+  const { twilio, meta, green, whapi: whapiCreds, wasender, payments: _payments, ...rest } = f; // payment keys never leave the server
   res.json({
     ...rest,
     twilio: twilio ? { sid: twilio.sid, number: twilio.number, hasToken: !!twilio.token } : null,
@@ -1039,6 +1084,9 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
       : null,
     whapi: whapiCreds
       ? { apiUrl: whapiCreds.apiUrl, hasToken: !!whapiCreds.token }
+      : null,
+    wasender: wasender
+      ? { apiUrl: wasender.apiUrl, hasToken: !!wasender.apiKey, hasWebhookSecret: !!wasender.webhookSecret }
       : null,
   });
 }));
@@ -1108,7 +1156,9 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
     await store.upsert({
       id: f.id,
       provider: "meta",
-      meta: { accessToken: b.accessToken, phoneNumberId: b.phoneNumberId, verifyToken },
+      // Trim like the other providers do: credentials pasted from Meta's API Setup
+      // page often carry surrounding whitespace, which Graph rejects at send time.
+      meta: { accessToken: String(b.accessToken).trim(), phoneNumberId: String(b.phoneNumberId).trim(), verifyToken },
       voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
@@ -1163,6 +1213,24 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
       active: true,
     });
     return res.json({ ok: true, provider: "whinta", webhook: `/whinta/webhook/${f.id}` });
+  }
+
+  if (b.provider === "wasender") {
+    // WasenderAPI (wasenderapi.com) — connect a WhatsApp session in their dashboard, then
+    // paste its session API key here and point its Webhook URL at the returned webhook path.
+    if (!b.apiKey) return res.status(400).json({ error: "apiKey is required" });
+    await store.upsert({
+      id: f.id,
+      provider: "wasender",
+      wasender: {
+        apiKey: b.apiKey,
+        apiUrl: (b.apiUrl || wasenderApi.WASENDER_API_BASE).replace(/\/+$/, ""),
+        webhookSecret: b.webhookSecret || "",
+      },
+      voiceInputEnabled: b.voiceInputEnabled === true,
+      active: true,
+    });
+    return res.json({ ok: true, provider: "wasender", webhook: `/wasender/webhook/${f.id}` });
   }
 
   // default: Twilio
@@ -1414,7 +1482,8 @@ async function resumeAfterPayment(f, row, outcome) {
   if (!row.session_key || !row.contact) return; // "Test connection" payments have no conversation
   const replies = await runBot(f, row.channel, row.contact, "", undefined, { payOutcome: outcome, payNodeId: row.node_id, payId: row.id });
   if (!replies.length || row.channel === "widget" || row.channel === "simulator") return; // widget polls for its own
-  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null);
+  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null,
+    { botId: f.id, sessionKey: row.session_key, channel: row.channel });
 }
 
 /* ------------------- Code export ------------------- */
@@ -1482,7 +1551,8 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
       null,
-      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu)
+      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu),
+      { botId: f.id, sessionKey: `${f.id}|${from}`, channel: "twilio" }
     );
   })().catch((e) => console.error("twilio inbound failed:", e.message));
 }));
@@ -1616,6 +1686,21 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
     (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
+}));
+
+// Incoming messages: parse WasenderAPI's webhook payload, run the same engine, reply
+// via its POST /api/send-message. Status/ack events are ignored by extractIncoming so
+// the bot never talks to itself; a Webhook Secret (if the user set one) is checked here.
+app.post("/wasender/webhook/:id", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !f.active || f.provider !== "wasender" || !f.wasender) return res.sendStatus(200);
+  if (!wasenderApi.verifySignature(req.get("X-Webhook-Signature"), f.wasender.webhookSecret)) return res.sendStatus(401);
+  const incoming = wasenderApi.extractIncoming(req.body);
+  if (!incoming || !incoming.text) return res.sendStatus(200);
+  res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  handleInbound(f, "wasender", incoming,
+    (msg, to = incoming.from) => wasenderApi.sendText(f.wasender, to, msg),
+    null, null);
 }));
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */
@@ -2155,7 +2240,35 @@ app.use((req, res, next) => {
 
 app.get("/robots.txt", (_req, res) => {
   res.type("text/plain").send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /meta/\nDisallow: /green/\nDisallow: /whapi/\nDisallow: /whatsapp/\n\nSitemap: ${seo.CANONICAL}/sitemap.xml\n`
+    `# Public website and SEO content
+User-agent: *
+Allow: /
+
+# Explicitly allow the Global Lead Finder landing pages and research guides
+Allow: /global-lead-finder
+Allow: /global-b2b-lead-finder
+Allow: /b2b-lead-generation-software
+Allow: /company-discovery
+Allow: /sales-prospecting
+Allow: /business-lead-research
+Allow: /lead-research-sop-workflow
+Allow: /business-contact-research
+Allow: /excel-lead-export
+Allow: /industry-lead-generation
+Allow: /international-market-research
+Allow: /b2b-lead-generation-playbook
+Allow: /how-to-find-b2b-leads-without-buying-a-database
+Allow: /b2b-lead-research-sop-template
+
+# Private APIs and provider webhook endpoints are not for search indexing
+Disallow: /api/
+Disallow: /meta/
+Disallow: /green/
+Disallow: /whapi/
+Disallow: /whatsapp/
+
+Sitemap: ${seo.CANONICAL}/sitemap.xml
+`
   );
 });
 
