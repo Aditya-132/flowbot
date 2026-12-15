@@ -71,3 +71,15 @@ test("keeps large catalogue retrieval within a compact prompt budget", () => {
   assert.ok(result.join("\n").length <= 6500);
   assert.ok(!result.join("\n").includes("Long description"));
 });
+
+test("expands clinic location phrases to address terms for PDF retrieval", () => {
+  const terms = normalizeAiEmployeeSearchTerms("get me info about your clinics locations");
+  for (const term of ["clinic", "clinics", "location", "locations", "address", "addresses", "branch"]) {
+    assert.ok(terms.includes(term), `missing expanded location term: ${term}`);
+  }
+});
+
+test("retrieves a structured location when asked for clinic locations", () => {
+  const result = getStructuredAiEmployeeKnowledge(nodes, "employee-1", "get me info about your clinics locations");
+  assert.ok(result.some((entry) => entry.includes("Crownwood Road")));
+});

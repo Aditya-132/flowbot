@@ -291,15 +291,46 @@ app.use((req, res, next) => {
 });
 
 const globalLeadFinder = require("./global-lead-finder");
-app.post("/api/cron/global-leads", async (req,res) => {
+
+// On persistent Node hosts (Render/local), drain the research queue continuously.
+// Vercel is serverless, so its authenticated cron endpoint remains the fallback.
+if (process.env.VERCEL !== "1" && process.env.GLOBAL_LEAD_WORKER_DISABLED !== "1") {
+  let globalLeadWorkerBusy = false;
+  const scheduleGlobalLeadWorker = (delay) => setTimeout(async () => {
+    if (globalLeadWorkerBusy) return scheduleGlobalLeadWorker(1500);
+    globalLeadWorkerBusy = true;
+    let nextDelay = 10000;
+    try {
+      const result = await globalLeadFinder.runWorkerOnce();
+      nextDelay = result.worked ? 1200 : 10000;
+    } catch (error) {
+      console.error("[global-leads-worker] tick failed:", error.message);
+      nextDelay = 5000;
+    } finally {
+      globalLeadWorkerBusy = false;
+      scheduleGlobalLeadWorker(nextDelay);
+    }
+  }, delay);
+  scheduleGlobalLeadWorker(2500);
+}
+async function globalLeadsCronHandler(req,res) {
   const secret=String(process.env.CRON_SECRET||"");
   const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   if(!secret)return res.status(503).json({error:"CRON_SECRET is not configured."});
   const a=Buffer.from(secret),b=Buffer.from(supplied);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized."});
-  try{const result=await globalLeadFinder.runWorkerOnce();res.json(result);}
-  catch(error){console.error("Global lead worker cron failed:",error.message);res.status(500).json({error:"Background worker tick failed."});}
-});
+  try{
+    const result=await globalLeadFinder.runWorkerOnce();
+    console.log("[global-leads-cron]",JSON.stringify({timestamp:new Date().toISOString(),...result}));
+    res.json(result);
+  }catch(error){
+    console.error("[global-leads-cron] worker tick failed:",error.message);
+    res.status(500).json({error:"Background worker tick failed."});
+  }
+}
+// Vercel Cron invokes scheduled endpoints with GET. Keep POST for manual/internal triggers.
+app.get("/api/cron/global-leads", globalLeadsCronHandler);
+app.post("/api/cron/global-leads", globalLeadsCronHandler);
 app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
 app.use("/api/global-leads", globalLeadFinder);
@@ -486,7 +517,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     const date = String(action.date || "").trim();
     const time = action.time == null || action.time === "" ? null : String(action.time).trim();
-    const timezone = String(action.timezone || "UTC").slice(0,80);
+    const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+    const timezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim().slice(0,80);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
         (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return { status: "rejected" };
@@ -898,6 +930,8 @@ app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
 app.get("/api/billing/current", auth.requireAuth, wrap(billing.currentSubscription));
 app.post("/api/create-order", auth.requireAuth, wrap(billing.createOrder));
 app.post("/api/verify-payment", auth.requireAuth, wrap(billing.verifyPayment));
+app.post("/api/global-leads/credits/order", auth.requireAuth, wrap(billing.createLeadCreditOrder));
+app.post("/api/global-leads/credits/verify", auth.requireAuth, wrap(billing.verifyLeadCreditPayment));
 
 // Owner-only administration APIs (backend email allowlist, fail-closed).
 app.use("/api/admin", adminPlugin.router);
@@ -2155,7 +2189,35 @@ app.use((req, res, next) => {
 
 app.get("/robots.txt", (_req, res) => {
   res.type("text/plain").send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /meta/\nDisallow: /green/\nDisallow: /whapi/\nDisallow: /whatsapp/\n\nSitemap: ${seo.CANONICAL}/sitemap.xml\n`
+    `# Public website and SEO content
+User-agent: *
+Allow: /
+
+# Explicitly allow the Global Lead Finder landing pages and research guides
+Allow: /global-lead-finder
+Allow: /global-b2b-lead-finder
+Allow: /b2b-lead-generation-software
+Allow: /company-discovery
+Allow: /sales-prospecting
+Allow: /business-lead-research
+Allow: /lead-research-sop-workflow
+Allow: /business-contact-research
+Allow: /excel-lead-export
+Allow: /industry-lead-generation
+Allow: /international-market-research
+Allow: /b2b-lead-generation-playbook
+Allow: /how-to-find-b2b-leads-without-buying-a-database
+Allow: /b2b-lead-research-sop-template
+
+# Private APIs and provider webhook endpoints are not for search indexing
+Disallow: /api/
+Disallow: /meta/
+Disallow: /green/
+Disallow: /whapi/
+Disallow: /whatsapp/
+
+Sitemap: ${seo.CANONICAL}/sitemap.xml
+`
   );
 });
 

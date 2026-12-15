@@ -61,6 +61,26 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
     return value && !Number.isNaN(date.getTime()) ? date : null;
   }
 
+  function businessTimezone(flow) {
+    const hours = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+    const timezone = String(hours?.config?.timezone || "Asia/Kolkata").trim();
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
+      return timezone;
+    } catch {
+      return "Asia/Kolkata";
+    }
+  }
+
+  function localDateTimeParts(date, timezone) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return { date: `${value.year}-${value.month}-${value.day}`, time: `${value.hour}:${value.minute}` };
+  }
+
   router.get("/:flowId/:nodeId/bookings", async (req, res, next) => {
     try {
       const scoped = await scope(req, res); if (!scoped) return;
@@ -83,11 +103,15 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
   router.post("/:flowId/:nodeId/bookings", async (req, res, next) => {
     try {
       const scoped = await scope(req, res); if (!scoped) return;
-      const timezone = String(req.body?.timezone || "UTC").slice(0, 80);
+      const timezone = businessTimezone(scoped.flow);
       let bookingDate = String(req.body?.date || "").trim();
       let bookingTime = req.body?.time == null || req.body.time === "" ? null : String(req.body.time).trim();
       let startsAt = req.body?.startsAt ? parseStart(req.body.startsAt) : null;
-      if (!bookingDate && startsAt) bookingDate = startsAt.toISOString().slice(0, 10);
+      if (startsAt && (!bookingDate || !bookingTime)) {
+        const local = localDateTimeParts(startsAt, timezone);
+        if (!bookingDate) bookingDate = local.date;
+        if (!bookingTime) bookingTime = local.time;
+      }
       if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bookingDate) || Number.isNaN(Date.parse(bookingDate + "T00:00:00Z")))
         return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
       if (bookingTime && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(bookingTime))
@@ -130,8 +154,14 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       const startsAt = req.body?.startsAt === undefined ? undefined : parseStart(req.body.startsAt);
       if (req.body?.startsAt !== undefined && !startsAt)
         return res.status(400).json({ error: "startsAt must be a valid ISO date-time." });
-      const bookingDate = req.body?.date === undefined ? undefined : String(req.body.date);
-      const bookingTime = req.body?.time === undefined ? undefined : (req.body.time === null || req.body.time === "" ? null : String(req.body.time));
+      let bookingDate = req.body?.date === undefined ? undefined : String(req.body.date);
+      let bookingTime = req.body?.time === undefined ? undefined : (req.body.time === null || req.body.time === "" ? null : String(req.body.time));
+      const timezone = businessTimezone(scoped.flow);
+      if (startsAt && (bookingDate === undefined || bookingTime === undefined)) {
+        const local = localDateTimeParts(startsAt, timezone);
+        if (bookingDate === undefined) bookingDate = local.date;
+        if (bookingTime === undefined) bookingTime = local.time;
+      }
       if (bookingDate !== undefined && !/^\\d{4}-\\d{2}-\\d{2}$/.test(bookingDate))
         return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
       if (bookingTime && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(bookingTime))
@@ -159,7 +189,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
         [nextDate,nextTime,nextKey,nextStart,nextStatus,
           req.body?.customerName === undefined ? null : String(req.body.customerName).slice(0,120),
           req.body?.customerPhone === undefined ? null : String(req.body.customerPhone).slice(0,40),
-          req.body?.timezone === undefined ? null : String(req.body.timezone).slice(0,80),
+          timezone,
           req.body?.notes === undefined ? null : String(req.body.notes).slice(0,1000),
           req.params.bookingId,scoped.flow.id,scoped.node.id]);
       await client.query("COMMIT");

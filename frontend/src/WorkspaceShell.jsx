@@ -10,7 +10,7 @@ const NAV = [
     ["builder", "⌘", "Builder"],
   ]},
   { group: "SALES INTELLIGENCE", items: [
-    ["lead-finder", "◎", "Global Lead Finder"],
+    ["lead-finder", "◎", "Columbus Leads"],
   ]},
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
@@ -38,7 +38,7 @@ const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
-  "lead-finder": ["Global Business Intelligence", "Give the agent countries and an SOP. It researches relevant registries, discovers businesses and gathers evidence."],
+  "lead-finder": ["Columbus Leads", "Discover and research B2B prospects across countries, with public-source evidence for every lead."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],

@@ -33,16 +33,23 @@ if (!isLocalDb) {
     }
     poolConnectionString = parsedDbUrl.toString();
 
-    const caBase64 = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
-    if (!caBase64) {
+    const caValue = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
+    if (!caValue) {
       throw new Error(
-        "AIVEN_CA_CERT_BASE64 is required for Aiven PostgreSQL. Download the service CA certificate, Base64-encode it, and add it to the deployment environment."
+        "AIVEN_CA_CERT_BASE64 is required for Aiven PostgreSQL. Add the Aiven service CA certificate as PEM or Base64-encoded PEM."
       );
     }
 
-    const ca = Buffer.from(caBase64, "base64").toString("utf8").trim();
+    // Accept both a raw PEM value and Base64-encoded PEM. Normalize escaped
+    // newlines because deployment environment variables may contain literal \\n.
+    const ca = (
+      caValue.includes("-----BEGIN CERTIFICATE-----")
+        ? caValue.replace(/\\n/g, "\n")
+        : Buffer.from(caValue.replace(/\\s+/g, ""), "base64").toString("utf8")
+    ).trim();
+
     if (!ca.includes("-----BEGIN CERTIFICATE-----") || !ca.includes("-----END CERTIFICATE-----")) {
-      throw new Error("AIVEN_CA_CERT_BASE64 is not a valid PEM certificate encoded as Base64");
+      throw new Error("AIVEN_CA_CERT_BASE64 must contain a valid PEM certificate, either directly or Base64-encoded");
     }
 
     sslOptions = { ca, rejectUnauthorized: true };
