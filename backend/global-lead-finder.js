@@ -344,6 +344,62 @@ async function buildAgentPlan(countries,sop,config){
 function privateHost(host) {
   return /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(host);
 }
+// Bright Data is the deep-page fetcher; Serper remains the discovery/enrichment search provider.
+const brightDataPageCache = new Map();
+let brightDataActiveRequests = 0;
+const brightDataWaiters = [];
+async function withBrightDataSlot(task) {
+  if (brightDataActiveRequests >= 3) await new Promise(resolve => brightDataWaiters.push(resolve));
+  brightDataActiveRequests++;
+  try { return await task(); }
+  finally {
+    brightDataActiveRequests--;
+    const next = brightDataWaiters.shift();
+    if (next) next();
+  }
+}
+async function fetchLeadPage(url, countryCode) {
+  let target;
+  try { target = new URL(url); } catch { return {html:"",provider:"unavailable",error:"invalid_url"}; }
+  if (!["http:","https:"].includes(target.protocol) || privateHost(target.hostname) || target.username || target.password) {
+    return {html:"",provider:"unavailable",error:"unsafe_url"};
+  }
+  const cacheKey = target.href + "|" + String(countryCode || "").toUpperCase();
+  if (brightDataPageCache.has(cacheKey)) return brightDataPageCache.get(cacheKey);
+  const pending = (async () => {
+    const apiKey = process.env.BRIGHTDATA_API_KEY;
+    const zone = process.env.BRIGHTDATA_UNLOCKER_ZONE;
+    if (apiKey && zone) {
+      try {
+        const response = await withBrightDataSlot(() => fetch("https://ub.api.brightdata.com/request", {
+          method:"POST",
+          headers:{"Authorization":"Bearer " + apiKey,"Content-Type":"application/json"},
+          body:JSON.stringify({zone,url:target.href,format:"raw",...(countryCode ? {country:String(countryCode).toLowerCase()} : {})}),
+          signal:AbortSignal.timeout(Math.max(10000,Math.min(45000,Number(process.env.BRIGHTDATA_TIMEOUT_MS)||30000)))
+        }));
+        if (!response.ok) throw new Error("Bright Data returned HTTP " + response.status);
+        const html = (await response.text()).slice(0,700000);
+        if (!html || !/<html|<!doctype html|<body/i.test(html)) throw new Error("Bright Data returned no usable HTML");
+        return {html,provider:"brightdata_web_unlocker",error:""};
+      } catch (error) {
+        const fallback = await fetchDirectLeadPage(target);
+        return {...fallback,provider:fallback.html?"direct_fallback":"unavailable",brightDataError:String(error.message||error).slice(0,180)};
+      }
+    }
+    const direct = await fetchDirectLeadPage(target);
+    return {...direct,provider:direct.html?"direct":"unavailable",error:apiKey && !zone?"BRIGHTDATA_UNLOCKER_ZONE is not configured":""};
+  })();
+  brightDataPageCache.set(cacheKey,pending);
+  if (brightDataPageCache.size > 40) brightDataPageCache.delete(brightDataPageCache.keys().next().value);
+  return pending;
+}
+async function fetchDirectLeadPage(target) {
+  try {
+    const response = await fetch(target.href,{redirect:"manual",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"FlowBotPublicResearch/1.0 (+https://flochatbot.com)"}});
+    if (!response.ok || !/^text\/html/i.test(response.headers.get("content-type") || "")) return {html:"",provider:"unavailable",error:"direct_fetch_http_" + response.status};
+    return {html:(await response.text()).slice(0,700000),provider:"direct",error:""};
+  } catch (error) { return {html:"",provider:"unavailable",error:String(error.message||error).slice(0,180)}; }
+}
 function isGoogleMapsUrl(url) {
   try {
     const u=new URL(url),host=u.hostname.toLowerCase().replace(/^www\./,"");
@@ -433,21 +489,21 @@ async function discoverDecisionMakersFromSearch(name,country,locale) {
     sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\/\//i.test(x.url))
   };
 }
-async function extractPublicContacts(url) {
+async function extractPublicContacts(url, countryCode) {
   try {
     const u = new URL(url);
-    if (!["http:","https:"].includes(u.protocol) || privateHost(u.hostname) || u.username || u.password) return {emails:[],phones:[],socials:[]};
-    const response = await fetch(u.href, {redirect:"manual",signal:AbortSignal.timeout(8000),headers:{"User-Agent":"FlowBotLeadResearch/1.0 (+https://flochatbot.com)"}});
-    if (!response.ok || !/^text\/html/i.test(response.headers.get("content-type") || "")) return {emails:[],phones:[],socials:[]};
-    const html = (await response.text()).slice(0, 700000);
+    if (!["http:","https:"].includes(u.protocol) || privateHost(u.hostname) || u.username || u.password) return {emails:[],phones:[],socials:[],provider:"unavailable"};
+    const page = await fetchLeadPage(u.href,countryCode);
+    if (!page.html) return {emails:[],phones:[],socials:[],provider:page.provider,error:page.error||page.brightDataError||""};
+    const html = page.html;
     const host = u.hostname.toLowerCase().replace(/^www\./,"");
     const foundEmails = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
     const emails=[...new Set(foundEmails.map(x=>x.toLowerCase()).filter(x=>! /\.(png|jpe?g|gif|svg|webp)$/i.test(x) && x.length < 255 && x.split("@")[1] !== "example.com"))]
       .filter(email => email.split("@")[1] === host || email.split("@")[1].endsWith("." + host)).slice(0,8);
     const phones=[...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
     const socials=[...new Set([...html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(link=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(link) && !/(sharer\.php|sharing\/share-offsite|intent\/tweet|cws\/share|favicon|\/s\/desktop\/)/i.test(link)))].slice(0,8);
-    return {emails,phones,socials};
-  } catch { return {emails:[],phones:[],socials:[]}; }
+    return {emails,phones,socials,provider:page.provider,error:page.brightDataError||page.error||""};
+  } catch { return {emails:[],phones:[],socials:[],provider:"unavailable"}; }
 }
 const DEFAULT_SMALL_BUSINESS_TYPES = [
   "restaurants", "cafes", "bakeries", "salons", "barbershops", "gyms",
@@ -523,13 +579,13 @@ function buyerIntentQueries(sop, country) {
     {query:`"${place}" "flat for purchase" budget OR "want to purchase"`,audience:"Budget-qualified buyer",audienceReason:"Find explicit budget and purchase-intent signals.",sourceTypes:["community_post","public_classified"]}
   ];
 }
-async function readPublicPageEvidence(url) {
+async function readPublicPageEvidence(url, countryCode) {
   try {
     const u=new URL(url);
     if(!["http:","https:"].includes(u.protocol)||privateHost(u.hostname)||u.username||u.password)return "";
-    const response=await fetch(u.href,{redirect:"manual",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"FlowBotPublicResearch/1.0 (+https://flochatbot.com)"}});
-    if(!response.ok||!/^text\/html/i.test(response.headers.get("content-type")||""))return "";
-    const html=(await response.text()).slice(0,500000);
+    const page=await fetchLeadPage(u.href,countryCode);
+    if(!page.html)return "";
+    const html=page.html.slice(0,500000);
     return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ")
       .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi," ").replace(/<[^>]+>/g," ")
       .replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
@@ -615,8 +671,8 @@ async function processLeadTask(campaign, task) {
   }
   const buyerMode=!!task.buyerIntent;
   const enriched=await Promise.all(candidates.map(async x=>buyerMode
-    ?({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:{emails:[],phones:[],socials:[]}})
-    :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
+    ?({...x,pageEvidence:await readPublicPageEvidence(x.link,task.countryCode),contacts:{emails:[],phones:[],socials:[],provider:"not_extracted"}})
+    :({...x,pageEvidence:await readPublicPageEvidence(x.link,task.countryCode),contacts:await extractPublicContacts(x.link,task.countryCode)})));
   let found=0,quotaReached=false;
   for(const x of enriched){
     const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
@@ -642,9 +698,10 @@ async function processLeadTask(campaign, task) {
     const email=x.contacts.emails[0]||searchEnrichment.contacts.emails[0]||"";
     const phone=x.contacts.phones[0]||searchEnrichment.contacts.phones[0]||"";
     const addressEvidence=searchEnrichment.contacts.addresses;
+    const pageFetchMeta=await fetchLeadPage(x.link,task.countryCode);
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
-    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,pageFetchProvider:pageFetchMeta.provider||"unavailable",pageFetchError:pageFetchMeta.brightDataError||pageFetchMeta.error||x.contacts.error||"",contactProvenance:{method:buyerMode?"public search evidence":"Serper discovery plus Bright Data Web Unlocker page extraction when configured; direct-fetch fallback otherwise",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
     const leadRecord={countryCode:task.countryCode,businessName,website,email,phone:buyerMode?"":phone,
       sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
       emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
