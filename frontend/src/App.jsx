@@ -2829,9 +2829,15 @@ function Builder({ user, onAuthed, onLogout }) {
           <div className="fb-connect-providers" style={S.credCard}>
             <div className="fb-connect-heading" style={S.paneTitle}>Connect a provider</div>
             <div className="fb-connect-tabs" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["wasender", "WasenderAPI"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
+              {/* The two providers people actually choose between carry a one-line hint:
+                  Meta is free but needs a developer account, Wasender costs $6/month and
+                  only needs a QR scan. The rest stay bare — their trade-offs are niche. */}
+              {[["meta", "Meta Cloud API", "Free · best if you’re technical"], ["whinta", "Whinta"], ["wasender", "WasenderAPI", "$6/month · no tech skills needed"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label, hint]) => (
                 <button key={p} onClick={() => setProvider(p)}
-                  style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
+                  style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>
+                  {label}
+                  {hint && <div style={{ fontSize: 9.5, fontWeight: 600, marginTop: 3, maxWidth: 150, whiteSpace: "normal", lineHeight: 1.3, opacity: 0.75 }}>{hint}</div>}
+                </button>
               ))}
               <button type="button" onClick={openShare}
                 style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap" }}>
