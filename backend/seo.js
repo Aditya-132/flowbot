@@ -1067,7 +1067,7 @@ const DEVELOPERS = {
 // Country-based B2B prospect research landing page.
 const GLOBAL_LEAD_FINDER = {
   path: "/global-lead-finder",
-  crumb: "Global Lead Finder",
+  crumb: "Columbus Leads",
   priority: "0.95",
   changefreq: "weekly",
   title: "Columbus Leads | B2B Lead Finder & Lead Generation",
@@ -1080,14 +1080,14 @@ const GLOBAL_LEAD_FINDER = {
     { q: "How do I find B2B leads in India or another country?", a: "Choose India or another supported target country in your campaign brief, then define the industries, company types, regions and ideal customer profile you want to research. Results depend on available public sources and the detail in your brief." },
     { q: "Can I find leads for a specific industry or niche?", a: "Yes. Describe the industry, niche, company size, location, business model and buyer profile in your campaign requirements. A focused ideal customer profile helps the research process prioritize more relevant companies." },
     { q: "Can I build a prospect list for my agency or startup?", a: "Agencies, startups, consultants and B2B sales teams can define their target customer profile and use a campaign to research potential business accounts. Review source evidence and validate contact details before outreach." },
-    { q: "Is Columbus Leads a prebuilt B2B contact database?", a: "No. Global Lead Finder runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
+    { q: "Is Columbus Leads a prebuilt B2B contact database?", a: "No. Columbus Leads runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
     { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
     { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
     { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
     { q: "Does Columbus Leads guarantee verified email addresses?", a: "No. Columbus Leads does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
-    { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Global Lead Finder workspace. Saved leads remain available when research is stopped." },
-    { q: "Is Global Lead Finder suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
-    { q: "How much does Global Lead Finder cost?", a: "Columbus Leads uses prepaid lead credits for Global Lead Finder. Available credit packs and current pricing are shown inside the product before purchase." },
+    { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Columbus Leads workspace. Saved leads remain available when research is stopped." },
+    { q: "Is Columbus Leads suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
+    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid lead credits. Available credit packs and current pricing are shown inside the product before purchase." },
   ],
   schema: [{
     "@context": "https://schema.org",
