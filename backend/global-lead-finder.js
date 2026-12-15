@@ -381,6 +381,58 @@ async function enrichBusinessFromSearch(name,country,locale) {
   const results=await serper(query,locale);
   return {searchUrl,query,contacts:extractSearchContacts(results),sources:results.slice(0,5).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,700)})).filter(x=>/^https?:\/\//i.test(x.url))};
 }
+function extractDecisionMakerCandidates(items, companyName) {
+  const roles = [
+    "Managing Director", "Chief Executive Officer", "Chief Operating Officer",
+    "Chief Technology Officer", "Chief Financial Officer", "Operations Manager",
+    "General Manager", "Managing Partner", "Co-Founder", "Founder", "Owner",
+    "President", "Director", "CEO", "COO", "CTO", "CFO", "Partner"
+  ];
+  const rolePattern = new RegExp("\\b(" + roles.sort((a,b)=>b.length-a.length).join("|") + ")\\b", "gi");
+  const namePattern = "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'.-]{1,}(?:\\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'.-]{1,}){1,3}";
+  const companyTokens = new Set(String(companyName||"").toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2));
+  const found = new Map();
+  for (const item of (items||[]).slice(0,10)) {
+    const title = norm(item.title), snippet = String(item.snippet||"").slice(0,1200);
+    const text = [title,snippet].filter(Boolean).join(" — ");
+    rolePattern.lastIndex = 0;
+    let roleMatch;
+    while ((roleMatch = rolePattern.exec(text))) {
+      const role = roleMatch[1];
+      const before = text.slice(Math.max(0,roleMatch.index-100),roleMatch.index);
+      const after = text.slice(roleMatch.index+roleMatch[0].length,roleMatch.index+roleMatch[0].length+100);
+      const beforeMatch = before.match(new RegExp("(" + namePattern + ")\\s*(?:[,|:–—-]\\s*)?$"));
+      const afterMatch = after.match(new RegExp("^\\s*(?:is\\s+)?(?:[,|:–—-]\\s*)?(" + namePattern + ")(?=\\s+(?:at|of|for)\\b|[,|.;]|$)"));
+      const candidate = (beforeMatch?.[1] || afterMatch?.[1] || "").trim();
+      if (!candidate || candidate.length>90) continue;
+      const tokens = candidate.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      if (tokens.some(token=>companyTokens.has(token))) continue;
+      if (/^(the|our|their|company|business|group|team|board)$/i.test(candidate)) continue;
+      const key = candidate.toLowerCase();
+      if (!found.has(key)) {
+        const emails=[...new Set((snippet.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(value=>value.toLowerCase()))];
+        const phones=[...new Set((snippet.match(/(?:\\+?\\d[\\d().\\s-]{6,}\\d)/g)||[]).map(value=>value.trim().replace(/[.()\\s-]/g,"")).filter(value=>/^\\+?\\d{7,15}$/.test(value)))];
+        found.set(key,{
+          name:candidate, title:role, sourceUrl:String(item.link||""),
+          sourceTitle:title, evidence:snippet.slice(0,500),
+          publicEmail:emails.length===1?emails[0]:"",
+          publicPhone:phones.length===1?phones[0]:""
+        });
+      }
+    }
+  }
+  return [...found.values()].slice(0,8);
+}
+async function discoverDecisionMakersFromSearch(name,country,locale) {
+  const cleanName=String(name||"").replace(/["\\\\]/g," ").trim().slice(0,140);
+  const query='"'+cleanName+'" "'+String(country||"").trim()+'" (director OR founder OR owner OR CEO OR "managing director" OR "general manager" OR "operations manager") (public email OR business phone OR contact)';
+  const results=await serper(query,locale);
+  return {
+    query,
+    decisionMakers:extractDecisionMakerCandidates(results,name),
+    sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\/\//i.test(x.url))
+  };
+}
 async function extractPublicContacts(url) {
   try {
     const u = new URL(url);
@@ -582,12 +634,17 @@ async function processLeadTask(campaign, task) {
       try{searchEnrichment=await enrichBusinessFromSearch(businessName,task.countryName,task.locale);}
       catch(error){searchEnrichment.error=String(error.message||error).slice(0,180);}
     }
+    let decisionMakerResearch={query:"",decisionMakers:[],sources:[]};
+    if(!buyerMode){
+      try{decisionMakerResearch=await discoverDecisionMakersFromSearch(businessName,task.countryName,task.locale);}
+      catch(error){decisionMakerResearch.error=String(error.message||error).slice(0,180);}
+    }
     const email=x.contacts.emails[0]||searchEnrichment.contacts.emails[0]||"";
     const phone=x.contacts.phones[0]||searchEnrichment.contacts.phones[0]||"";
     const addressEvidence=searchEnrichment.contacts.addresses;
     const website=directory?"":x.origin;
     const googleLink=website?"":searchEnrichment.searchUrl;
-    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
+    const evidence={entityType:buyerMode?"individual_buyer_intent":"business",validationStatus:buyerMode?"not_applicable":"passed",title:x.title,snippet:String(x.item.snippet||"").slice(0,900),pageEvidence:(x.pageEvidence||"").slice(0,3000),query:task.query,audience:task.audience||"",audienceReason:task.audienceReason||"",qualificationRules:task.qualificationRules||[],sourceTypes:task.sourceTypes||[],buyerIntentScore:intentScore,discoveredAt:new Date().toISOString(),emailEvidence:buyerMode?"not collected":(x.contacts.emails.length?"official website HTML":email?"Google Search result snippet":"not found"),phoneEvidence:buyerMode?"not collected":(x.contacts.phones.length?"website tel link":phone?"Google Search result snippet":"not found"),addressEvidence,decisionMakers:decisionMakerResearch.decisionMakers,decisionMakerSearchSources:decisionMakerResearch.sources,decisionMakerSearchQuery:decisionMakerResearch.query,decisionMakerSearchError:decisionMakerResearch.error||"",contactSearchSources:searchEnrichment.sources,contactSearchQuery:searchEnrichment.query,googleSearchUrl:googleLink||searchEnrichment.searchUrl,websiteStatus:website?"website_found":"no_official_website_found",socials:buyerMode?[]:x.contacts.socials,contactProvenance:{method:buyerMode?"public search evidence":"official website and/or public Google Search result snippets",emailSource:x.contacts.emails.length?x.link:(email?(searchEnrichment.sources.find(y=>y.snippet.toLowerCase().includes(email))?.url||"Google Search result"):""),phoneSource:x.contacts.phones.length?x.link:(phone?(searchEnrichment.sources.find(y=>y.snippet.replace(/\D/g,"").includes(phone.replace(/\\D/g,"")))?.url||"Google Search result"):""),addressSource:addressEvidence.length?"Google Search result snippets":"",personalContactPolicy:"Only publicly published business contact details are retained; no guessed contacts."}};
     const leadRecord={countryCode:task.countryCode,businessName,website,email,phone:buyerMode?"":phone,
       sourceUrl:googleLink||x.link,sourceName:googleLink?"Google Search":"Public web search",evidence,
       emailStatus:buyerMode?"not_collected":(email?(x.contacts.emails.length?"public_on_website":"public_on_search"):"not_found"),
@@ -920,14 +977,20 @@ router.get("/campaigns/:id/leads-export", async (req,res,next) => {
       "SELECT business_name,country_code,website,email,phone,source_name,source_url,evidence,score,created_at FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 5000",
       [campaign.id]
     );
-    const rows=result.rows.map(row=>{
+    const rows=result.rows.flatMap(row=>{
       const evidence=safeJson(row.evidence,{});
-      return {
+      const decisionMakers=Array.isArray(evidence.decisionMakers)?evidence.decisionMakers:[];
+      // Keep every company and its decision makers together in one worksheet.
+      // A company without a verified public decision-maker still gets one row.
+      return (decisionMakers.length?decisionMakers:[null]).map(person=>({
         businessName:row.business_name,country:row.country_code,website:row.website,email:row.email,
-        phone:row.phone,sourceName:row.source_name,sourceUrl:row.source_url,
+        phone:row.phone,decisionMakerName:person?.name||"",decisionMakerTitle:person?.title||"",
+        decisionMakerEmail:person?.publicEmail||"",decisionMakerPhone:person?.publicPhone||"",
+        decisionMakerSourceUrl:person?.sourceUrl||"",decisionMakerEvidence:person?.evidence||"",
+        sourceName:row.source_name,sourceUrl:row.source_url,
         addressEvidence:evidence.addressEvidence||[],socialProfiles:evidence.socials||[],
         evidence:evidence,score:row.score,createdAt:row.created_at
-      };
+      }));
     });
     const workbook=buildLeadWorkbook(rows);
     const filename=("flowbot-leads-"+campaign.id.slice(0,8)+".xlsx").replace(/[^a-zA-Z0-9._-]/g,"");
