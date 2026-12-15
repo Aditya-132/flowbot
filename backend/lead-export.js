@@ -9,6 +9,8 @@ const COLUMNS = [
   ["Company public phone", "phone"],
   ["Decision maker name", "decisionMakerName"],
   ["Decision maker designation", "decisionMakerTitle"],
+  ["Decision maker public email", "decisionMakerEmail"],
+  ["Decision maker public phone", "decisionMakerPhone"],
   ["Decision maker source URL", "decisionMakerSourceUrl"],
   ["Decision maker evidence", "decisionMakerEvidence"],
   ["Company source name", "sourceName"],
