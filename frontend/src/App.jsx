@@ -136,6 +136,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [greenCreds, setGreenCreds] = useState({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
   const [whapiCreds, setWhapiCreds] = useState({ token: "", apiUrl: "https://gate.whapi.cloud" });
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
+  const [wasenderCreds, setWasenderCreds] = useState({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
@@ -555,7 +556,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
   const webhookFor = (p, id) =>
-    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : `/whatsapp/${id}`;
+    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : p === "wasender" ? `/wasender/webhook/${id}` : `/whatsapp/${id}`;
 
   /* ---------- persistence ---------- */
   // Returns the bot id on success, null on failure (avoids stale-state reads
@@ -608,6 +609,7 @@ function Builder({ user, onAuthed, onLogout }) {
       });
       setWhapiCreds({ token: "", apiUrl: f.whapi?.apiUrl || "https://gate.whapi.cloud" });
       setWhintaCreds({ token: "", apiUrl: f.whinta?.apiUrl || "https://app.whinta.com/api" });
+      setWasenderCreds({ apiKey: "", apiUrl: f.wasender?.apiUrl || "https://www.wasenderapi.com/api", webhookSecret: "" });
       setActivation(f.active ? { webhook: webhookFor(f.provider, f.id), verifyToken: f.meta?.verifyToken } : null);
       setDirty(false); setSel(null); setChat([]); setTab(0);
       flash("📂 Loaded: " + f.name);
@@ -622,6 +624,7 @@ function Builder({ user, onAuthed, onLogout }) {
     setGreenCreds({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
     setWhapiCreds({ token: "", apiUrl: "https://gate.whapi.cloud" });
     setWhintaCreds({ token: "", apiUrl: "https://app.whinta.com/api" });
+    setWasenderCreds({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
     setActivation(null);
     setDirty(true); setSel(null); setChat([]); setTab(0);
   }
@@ -816,6 +819,8 @@ function Builder({ user, onAuthed, onLogout }) {
               ? { provider: "whapi", ...whapiCreds }
               : provider === "whinta"
                 ? { provider: "whinta", ...whintaCreds }
+                : provider === "wasender"
+                  ? { provider: "wasender", ...wasenderCreds }
             : creds;
       payload.voiceInputEnabled = voiceInputEnabled;
       const r = await api.activate(botId, payload);
@@ -1015,6 +1020,8 @@ function Builder({ user, onAuthed, onLogout }) {
           ? whapiCreds.token
           : provider === "whinta"
             ? whintaCreds.token
+            : provider === "wasender"
+              ? wasenderCreds.apiKey
         : creds.sid && creds.token && creds.number;
 
   return (
@@ -2805,7 +2812,7 @@ function Builder({ user, onAuthed, onLogout }) {
           <div className="fb-connect-providers" style={S.credCard}>
             <div className="fb-connect-heading" style={S.paneTitle}>Connect a provider</div>
             <div className="fb-connect-tabs" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
+              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["wasender", "WasenderAPI"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
                 <button key={p} onClick={() => setProvider(p)}
                   style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
               ))}
@@ -2899,6 +2906,30 @@ function Builder({ user, onAuthed, onLogout }) {
               </button>
             </>)}
 
+            {provider === "wasender" && (<>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
+                From <b>wasenderapi.com → connect a WhatsApp session → Session Management</b> → copy that session's API key. The key stays on your backend.
+              </div>
+              <Field label="Session API Key">
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="WasenderAPI session API key (Bearer token)" value={wasenderCreds.apiKey}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiKey: e.target.value })} />
+              </Field>
+              <Field label="API URL">
+                <input style={S.input} placeholder="https://www.wasenderapi.com/api" value={wasenderCreds.apiUrl}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiUrl: e.target.value })} />
+              </Field>
+              <Field label="Webhook Secret (optional)">
+                <input style={S.input} type="password" placeholder="Only if you set one in Wasender's Webhook Secret field" value={wasenderCreds.webhookSecret}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, webhookSecret: e.target.value })} />
+              </Field>
+              <button
+                style={{ ...S.primaryBtn, width: "100%", opacity: hasWelcome && providerReady && !busy ? 1 : 0.45 }}
+                disabled={!(hasWelcome && providerReady) || busy}
+                onClick={activateBot}>
+                🚀 Activate bot
+              </button>
+            </>)}
+
             {provider === "twilio" && (<>
               <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
                 From <b>Twilio Console → WhatsApp Sandbox</b>. Stored on your backend; the auth token is never sent back to the browser.
@@ -2980,6 +3011,14 @@ function Builder({ user, onAuthed, onLogout }) {
                       <ol style={{ margin: 0, paddingLeft: 18 }}>
                         <li>Whinta → Developer Tools → Webhooks → Add Webhook: paste this URL, select the <b>Message.Received</b> event, save.</li>
                         <li>Message your connected Whinta WhatsApp number — the bot replies via Whinta's API. Done. 🎉</li>
+                      </ol>
+                    </>) : provider === "wasender" ? (<>
+                      Webhook URL (paste in Wasender → your session → Webhook URL field):
+                      <CodeRow text={`${base}/wasender/webhook/${botId}`} label="Webhook URL" />
+                      <ol style={{ margin: 0, paddingLeft: 18 }}>
+                        {isLocal && <li>Expose the backend: <code style={S.inlineCode}>ngrok http 3001</code>.</li>}
+                        <li>Wasender dashboard → your connected session → paste this URL into <b>Webhook URL</b> (must be HTTPS) and save.</li>
+                        <li>Message the connected WhatsApp number — the bot replies via WasenderAPI. Done. 🎉</li>
                       </ol>
                     </>) : (<>
                       Webhook endpoint:

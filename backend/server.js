@@ -32,6 +32,7 @@ const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
+const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 
@@ -850,6 +851,7 @@ async function sendToCustomer(flow, channel, to, text) {
   if (channel === "green" && flow.green) return greenApi.sendText(flow.green, to, text);
   if (channel === "whapi" && flow.whapi) return whapi.sendText(flow.whapi, to, text);
   if (channel === "whinta" && flow.whinta) return whintaApi.sendText(flow.whinta, to, text);
+  if (channel === "wasender" && flow.wasender) return wasenderApi.sendText(flow.wasender, to, text);
   if (channel === "widget") return; // delivered by the widget's poll
   throw new Error(`no credentials to send on channel "${channel}"`);
 }
@@ -1063,7 +1065,7 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   // never leak auth tokens back to the client
-  const { twilio, meta, green, whapi: whapiCreds, payments: _payments, ...rest } = f; // payment keys never leave the server
+  const { twilio, meta, green, whapi: whapiCreds, wasender, payments: _payments, ...rest } = f; // payment keys never leave the server
   res.json({
     ...rest,
     twilio: twilio ? { sid: twilio.sid, number: twilio.number, hasToken: !!twilio.token } : null,
@@ -1073,6 +1075,9 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
       : null,
     whapi: whapiCreds
       ? { apiUrl: whapiCreds.apiUrl, hasToken: !!whapiCreds.token }
+      : null,
+    wasender: wasender
+      ? { apiUrl: wasender.apiUrl, hasToken: !!wasender.apiKey, hasWebhookSecret: !!wasender.webhookSecret }
       : null,
   });
 }));
@@ -1197,6 +1202,24 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
       active: true,
     });
     return res.json({ ok: true, provider: "whinta", webhook: `/whinta/webhook/${f.id}` });
+  }
+
+  if (b.provider === "wasender") {
+    // WasenderAPI (wasenderapi.com) — connect a WhatsApp session in their dashboard, then
+    // paste its session API key here and point its Webhook URL at the returned webhook path.
+    if (!b.apiKey) return res.status(400).json({ error: "apiKey is required" });
+    await store.upsert({
+      id: f.id,
+      provider: "wasender",
+      wasender: {
+        apiKey: b.apiKey,
+        apiUrl: (b.apiUrl || wasenderApi.WASENDER_API_BASE).replace(/\/+$/, ""),
+        webhookSecret: b.webhookSecret || "",
+      },
+      voiceInputEnabled: b.voiceInputEnabled === true,
+      active: true,
+    });
+    return res.json({ ok: true, provider: "wasender", webhook: `/wasender/webhook/${f.id}` });
   }
 
   // default: Twilio
@@ -1650,6 +1673,21 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
     (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
+}));
+
+// Incoming messages: parse WasenderAPI's webhook payload, run the same engine, reply
+// via its POST /api/send-message. Status/ack events are ignored by extractIncoming so
+// the bot never talks to itself; a Webhook Secret (if the user set one) is checked here.
+app.post("/wasender/webhook/:id", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !f.active || f.provider !== "wasender" || !f.wasender) return res.sendStatus(200);
+  if (!wasenderApi.verifySignature(req.get("X-Webhook-Signature"), f.wasender.webhookSecret)) return res.sendStatus(401);
+  const incoming = wasenderApi.extractIncoming(req.body);
+  if (!incoming || !incoming.text) return res.sendStatus(200);
+  res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  handleInbound(f, "wasender", incoming,
+    (msg, to = incoming.from) => wasenderApi.sendText(f.wasender, to, msg),
+    null, null);
 }));
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */

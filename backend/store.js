@@ -103,6 +103,7 @@ async function init() {
       green      JSONB,
       whapi      JSONB,
       whinta     JSONB,
+      wasender   JSONB,
       provider   TEXT NOT NULL DEFAULT 'twilio',
       active     BOOLEAN NOT NULL DEFAULT false,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -113,6 +114,7 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS green JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whapi JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS wasender JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS voice_input_enabled BOOLEAN NOT NULL DEFAULT false;`);
 
@@ -669,6 +671,7 @@ const rowToFlow = (r) =>
     green: r.green,
     whapi: r.whapi,
     whinta: r.whinta,
+    wasender: r.wasender,
     payments: r.payments,
     provider: r.provider,
     active: r.active,
@@ -1213,9 +1216,9 @@ module.exports = {
 
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -1229,6 +1232,7 @@ module.exports = {
          active     = COALESCE($10, flows.active),
          user_id    = COALESCE($11, flows.user_id),
          voice_input_enabled = COALESCE($13, flows.voice_input_enabled),
+         wasender   = COALESCE($14, flows.wasender),
          updated_at = now()
        RETURNING *`,
       [
@@ -1245,6 +1249,7 @@ module.exports = {
         flow.userId ?? null,
         flow.whinta ? JSON.stringify(flow.whinta) : null,
         typeof flow.voiceInputEnabled === "boolean" ? flow.voiceInputEnabled : null,
+        flow.wasender ? JSON.stringify(flow.wasender) : null,
       ]
     );
     dropFlow(flow.id);

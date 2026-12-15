@@ -178,7 +178,7 @@ export default function WorkspaceShell({
       <div className="fbw-callout"><b>Connect your stack from one place.</b><span>Manage the channels, commerce platforms, payments and developer connections used by your FlowBot workspace. Credentials stay in their secure integration settings.</span></div>
       <div className="fbw-section-head"><div><h3>Messaging channels</h3><p>Connect a WhatsApp provider for each bot.</p></div></div>
       <div className="fbw-grid fbw-grid-2">
-        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">◉</span><div><b>WhatsApp providers</b><small>Meta Cloud API · Twilio · Green API · Whapi.cloud · Whinta</small></div></div><p>Choose a provider, add its credentials and activate your bot webhook.</p><button className="fbw-primary" onClick={onOpenActivation}>Connect WhatsApp provider →</button></div>
+        <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">◉</span><div><b>WhatsApp providers</b><small>Meta Cloud API · Twilio · Green API · Whapi.cloud · Whinta · WasenderAPI</small></div></div><p>Choose a provider, add its credentials and activate your bot webhook.</p><button className="fbw-primary" onClick={onOpenActivation}>Connect WhatsApp provider →</button></div>
         <div className="fbw-integration-card"><div className="fbw-integration-head"><span className="fbw-integration-icon">🛍</span><div><b>Shopify</b><small>Store, products, orders and webhooks</small></div></div><ShopifyIntegration hasPremiumAccess={hasPremiumAccess}/></div>
       </div>
       <div className="fbw-section-head"><div><h3>Payments</h3><p>Connect your own payment gateway for the selected bot.</p></div></div>
