@@ -147,6 +147,13 @@ function Builder({ user, onAuthed, onLogout }) {
   const [micBusy, setMicBusy] = useState(false);
   const [voiceUsage, setVoiceUsage] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
+  // /api/ai/usage omits daily/monthly entirely when token budgeting does not apply
+  // (every plan outside starter/test_1rs), yet Connect to WhatsApp and test still shows
+  // Free users their explicit zero balances — so read the counters through a zeroed
+  // default rather than off the response, which would crash the whole builder.
+  const NO_TOKENS = { input: 0, output: 0, cachedInput: 0 };
+  const aiDaily = aiUsage?.daily || NO_TOKENS;
+  const aiMonthly = aiUsage?.monthly || NO_TOKENS;
   const micRecorderRef = useRef(null);
   const micStreamRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -2777,12 +2784,12 @@ function Builder({ user, onAuthed, onLogout }) {
               <div className="fb-connect-heading" style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>AI token usage <span style={{fontSize:10,fontWeight:600,color:"#8290a5",marginLeft:6}}>Live usage</span></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
                 {[
-                  ["Daily input used", aiUsage.daily.input],
-                  ["Daily output used", aiUsage.daily.output],
-                  ["Monthly input used", aiUsage.monthly.input],
-                  ["Monthly output used", aiUsage.monthly.output],
-                  ["Daily cached input used", aiUsage.daily.cachedInput],
-                  ["Monthly cached input used", aiUsage.monthly.cachedInput],
+                  ["Daily input used", aiDaily.input],
+                  ["Daily output used", aiDaily.output],
+                  ["Monthly input used", aiMonthly.input],
+                  ["Monthly output used", aiMonthly.output],
+                  ["Daily cached input used", aiDaily.cachedInput],
+                  ["Monthly cached input used", aiMonthly.cachedInput],
                 ].map(([label, used]) => (
                   <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
                     <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label}</div>
@@ -2794,8 +2801,8 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
               {(() => {
                 const groups = [
-                  { title: "Daily tokens", values: [["Input", aiUsage.daily.input], ["Output", aiUsage.daily.output], ["Cached input", aiUsage.daily.cachedInput]] },
-                  { title: "Monthly tokens", values: [["Input", aiUsage.monthly.input], ["Output", aiUsage.monthly.output], ["Cached input", aiUsage.monthly.cachedInput]] },
+                  { title: "Daily tokens", values: [["Input", aiDaily.input], ["Output", aiDaily.output], ["Cached input", aiDaily.cachedInput]] },
+                  { title: "Monthly tokens", values: [["Input", aiMonthly.input], ["Output", aiMonthly.output], ["Cached input", aiMonthly.cachedInput]] },
                 ];
                 return <div className="fb-connect-token-chart">{groups.map((group) => {
                   const max = Math.max(1, ...group.values.map(([, value]) => Number(value || 0)));
