@@ -424,7 +424,7 @@ async function discoverDecisionMakersFromSearch(name,country,locale) {
   return {
     query,
     decisionMakers:extractDecisionMakerCandidates(results,name),
-    sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\\/\\//i.test(x.url))
+    sources:results.slice(0,8).map(x=>({title:norm(x.title),url:String(x.link||""),snippet:String(x.snippet||"").slice(0,500)})).filter(x=>/^https?:\/\//i.test(x.url))
   };
 }
 async function extractPublicContacts(url) {
