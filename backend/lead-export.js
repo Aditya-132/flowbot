@@ -46,8 +46,9 @@ function buildLeadWorkbook(inputRows) {
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="18"/><cols>' +
     '<col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/>' +
-    '<col min="3" max="5" width="34" customWidth="1"/><col min="6" max="7" width="48" customWidth="1"/>' +
-    '<col min="8" max="10" width="54" customWidth="1"/><col min="11" max="12" width="18" customWidth="1"/>' +
+    '<col min="3" max="5" width="34" customWidth="1"/><col min="6" max="7" width="28" customWidth="1"/>' +
+    '<col min="8" max="11" width="48" customWidth="1"/><col min="12" max="14" width="54" customWidth="1"/>' +
+    '<col min="15" max="16" width="18" customWidth="1"/>' +
     '</cols><sheetData>' + sheetRows + '</sheetData><autoFilter ref="A1:' + lastCell + '"/></worksheet>';
   const files = [
     { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
