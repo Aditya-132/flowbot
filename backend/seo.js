@@ -275,6 +275,7 @@ const CTA_BAND = `
 
 function renderPage(page) {
   const url = `${CANONICAL}${page.path}`;
+  const faviconHref = page.path === "/global-lead-finder" ? "/columbus-leads-favicon.svg" : "/favicon.svg";
   const jsonLd = [];
   if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd, videoJsonLd);
   else jsonLd.push(breadcrumbJsonLd(page), orgJsonLd);
@@ -301,7 +302,7 @@ function renderPage(page) {
 <link rel="canonical" href="${url}">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#25D366">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="${faviconHref}">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FlowBot">
