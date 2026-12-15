@@ -409,17 +409,23 @@ function extractDecisionMakerCandidates(items, companyName) {
       if (tokens.some(token=>companyTokens.has(token))) continue;
       if (/^(the|our|their|company|business|group|team|board)$/i.test(candidate)) continue;
       const key = candidate.toLowerCase();
-      if (!found.has(key)) found.set(key,{
-        name:candidate, title:role, sourceUrl:String(item.link||""),
-        sourceTitle:title, evidence:snippet.slice(0,500)
-      });
+      if (!found.has(key)) {
+        const emails=[...new Set((snippet.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(value=>value.toLowerCase()))];
+        const phones=[...new Set((snippet.match(/(?:\\+?\\d[\\d().\\s-]{6,}\\d)/g)||[]).map(value=>value.trim().replace(/[.()\\s-]/g,"")).filter(value=>/^\\+?\\d{7,15}$/.test(value)))];
+        found.set(key,{
+          name:candidate, title:role, sourceUrl:String(item.link||""),
+          sourceTitle:title, evidence:snippet.slice(0,500),
+          publicEmail:emails.length===1?emails[0]:"",
+          publicPhone:phones.length===1?phones[0]:""
+        });
+      }
     }
   }
   return [...found.values()].slice(0,8);
 }
 async function discoverDecisionMakersFromSearch(name,country,locale) {
   const cleanName=String(name||"").replace(/["\\\\]/g," ").trim().slice(0,140);
-  const query='"'+cleanName+'" "'+String(country||"").trim()+'" (director OR founder OR owner OR CEO OR "managing director" OR "general manager" OR "operations manager")';
+  const query='"'+cleanName+'" "'+String(country||"").trim()+'" (director OR founder OR owner OR CEO OR "managing director" OR "general manager" OR "operations manager") (public email OR business phone OR contact)';
   const results=await serper(query,locale);
   return {
     query,
@@ -979,6 +985,7 @@ router.get("/campaigns/:id/leads-export", async (req,res,next) => {
       return (decisionMakers.length?decisionMakers:[null]).map(person=>({
         businessName:row.business_name,country:row.country_code,website:row.website,email:row.email,
         phone:row.phone,decisionMakerName:person?.name||"",decisionMakerTitle:person?.title||"",
+        decisionMakerEmail:person?.publicEmail||"",decisionMakerPhone:person?.publicPhone||"",
         decisionMakerSourceUrl:person?.sourceUrl||"",decisionMakerEvidence:person?.evidence||"",
         sourceName:row.source_name,sourceUrl:row.source_url,
         addressEvidence:evidence.addressEvidence||[],socialProfiles:evidence.socials||[],
