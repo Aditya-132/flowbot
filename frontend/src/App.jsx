@@ -1307,8 +1307,8 @@ function Builder({ user, onAuthed, onLogout }) {
                       {c.agentMode && <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 999, padding: "1px 7px", fontWeight: 700 }}>🧑 you</span>}
                       <span style={{ fontSize: 10.5, color: "#94a3b8", flexShrink: 0 }}>{fmtTs(c.lastTs)}</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
+                    <div style={{ fontSize: 11.5, color: c.lastDirection === "delivery_failed" ? "#b91c1c" : "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {c.lastDirection === "delivery_failed" ? "⚠️ Delivery failed: " : c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
                     </div>
                   </div>
                 ))}
@@ -1341,7 +1341,17 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6, background: "#f8fafc" }}>
                     {!inboxThread ? (
                       <div style={{ margin: "auto", fontSize: 12, color: "#94a3b8" }}>Loading…</div>
-                    ) : inboxThread.messages.map((m) => (
+                    ) : inboxThread.messages.map((m) => m.direction === "delivery_failed" ? (
+                      <div key={m.id} style={{ display: "flex", justifyContent: "center" }}>
+                        <div title={fmtTs(m.ts)} style={{
+                          maxWidth: "90%", padding: "6px 11px", borderRadius: 10, fontSize: 11, lineHeight: 1.5,
+                          whiteSpace: "pre-wrap", wordBreak: "break-word",
+                          background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b",
+                        }}>
+                          ⚠️ Delivery failed — the bot's reply was not actually sent: {m.body}
+                        </div>
+                      </div>
+                    ) : (
                       <div key={m.id} style={{ display: "flex", justifyContent: m.direction === "in" ? "flex-start" : "flex-end" }}>
                         <div title={fmtTs(m.ts)} style={{
                           maxWidth: "78%", padding: "7px 11px", borderRadius: 12, fontSize: 12.5, lineHeight: 1.5,

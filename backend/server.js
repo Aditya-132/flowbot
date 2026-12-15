@@ -704,7 +704,15 @@ function parseClickableMenu(text) {
 
 // Deliver replies over a live channel: pause on Delay, send native media when the
 // channel supports it, and render Clickable Menu blocks as native buttons when possible.
-async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
+// failCtx (optional): {botId, sessionKey, channel} — when a message has no further fallback
+// left to try, its delivery failure is also written to chat_messages as a "delivery_failed"
+// row (same table/session as the rest of the conversation) so it shows up in the Inbox
+// instead of only ever reaching the server console.
+function logDeliveryFailure(failCtx, error) {
+  if (!failCtx) return;
+  store.logChatMessages(failCtx.botId, failCtx.sessionKey, failCtx.channel, [["delivery_failed", String(error?.message || error).slice(0, 500)]]).catch(() => {});
+}
+async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn, failCtx) {
   for (const m of replies) {
     const menu = parseClickableMenu(m);
     if (menu) {
@@ -714,19 +722,19 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
       } catch (e) {
         console.error("interactive menu send failed, falling back to text:", e.message);
         try { await sendFn(`${menu.prompt}\n\n${menu.options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`); }
-        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); }
+        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); logDeliveryFailure(failCtx, fallbackError); }
       }
       continue;
     }
     const ctl = parseControl(m);
-    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); } continue; }
+    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } continue; }
     if (ctl.kind === "delay") { await new Promise((r) => setTimeout(r, ctl.seconds * 1000)); continue; }
     if (ctl.kind === "media") {
       if (ctl.spec && sendMediaFn) {
         try { await sendMediaFn(ctl.spec); continue; }
         catch (e) { console.error("media send failed, falling back to link:", e.message); }
       }
-      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); } }
+      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } }
     }
   }
 }
@@ -829,7 +837,8 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
     }
-    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null);
+    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null,
+      { botId: f.id, sessionKey: `${f.id}|${incoming.from}`, channel });
   })().catch((e) => console.error(`${channel} inbound failed:`, e.message));
 }
 
@@ -1471,7 +1480,8 @@ async function resumeAfterPayment(f, row, outcome) {
   if (!row.session_key || !row.contact) return; // "Test connection" payments have no conversation
   const replies = await runBot(f, row.channel, row.contact, "", undefined, { payOutcome: outcome, payNodeId: row.node_id, payId: row.id });
   if (!replies.length || row.channel === "widget" || row.channel === "simulator") return; // widget polls for its own
-  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null);
+  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null,
+    { botId: f.id, sessionKey: row.session_key, channel: row.channel });
 }
 
 /* ------------------- Code export ------------------- */
@@ -1539,7 +1549,8 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
       null,
-      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu)
+      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu),
+      { botId: f.id, sessionKey: `${f.id}|${from}`, channel: "twilio" }
     );
   })().catch((e) => console.error("twilio inbound failed:", e.message));
 }));
