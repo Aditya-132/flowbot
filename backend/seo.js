@@ -1090,7 +1090,7 @@ const GLOBAL_LEAD_FINDER = {
     { q: "Does Columbus Leads guarantee verified email addresses?", a: "No. Columbus Leads does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
     { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Columbus Leads workspace. Saved leads remain available when research is stopped." },
     { q: "Is Columbus Leads suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
-    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid lead credits. Available credit packs and current pricing are shown inside the product before purchase." },
+    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid, one-time lead credits — no subscription or per-seat fee. Current packs are ₹100 for 200 leads and ₹500 for 1,200 leads; always check the product for the latest pricing before purchase." },
   ],
   schema: [{
     "@context": "https://schema.org",
@@ -1244,7 +1244,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 @media(prefers-reduced-motion:reduce){.glf-hero-bold .glf-cta-primary{transition:none}}
 </style>
 <div class="glf-page">
-<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#decision-makers">Decision-makers</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
+<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#decision-makers">Decision-makers</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
 <section class="glf-hero glf-hero-bold">
   <div class="glf-hero-copy">
     <div class="glf-eyebrow"><span class="glf-eyebrow-pulse"></span> GLOBAL B2B LEAD RESEARCH</div>
@@ -1342,6 +1342,16 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
     <article class="glf-card"><h3>Startups and founders</h3><p>Explore potential customer segments and new markets for your offer.</p></article>
     <article class="glf-card"><h3>Agencies and consultants</h3><p>Build focused business prospect lists around a service niche and ideal client.</p></article>
   </div>
+</section>
+
+<section class="glf-section" id="pricing">
+  <div class="glf-section-head"><div class="glf-kicker">No seat, no subscription</div><h2>Pay once for leads, not a monthly seat</h2><p class="glf-intro">Most lead-gen tools charge a recurring per-seat fee before you see a single lead. Columbus Leads uses prepaid, one-time credits — buy leads only when you need them.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">₹</div><h3>Columbus Leads</h3><p>₹100 for 200 leads, or ₹500 for 1,200 leads. One-time purchase, no subscription, no per-seat fee.</p></article>
+    <article class="glf-card"><h3>Typical SMB tools</h3><p>Budget competitors like Apollo.io or Lusha start around $29–$49 per seat, per month — a recurring charge regardless of how many leads you actually use that month.</p></article>
+    <article class="glf-card"><h3>Enterprise platforms</h3><p>Database-first platforms like ZoomInfo typically start at $15,000+ per year, built for large sales teams rather than a founder or small agency.</p></article>
+  </div>
+  <p class="glf-intro" style="margin-top:18px">Prices above are independently published rates as of research at time of writing; verify current competitor pricing directly with each vendor before comparing.</p>
 </section>
 
 <div class="glf-band"><div><h2>Make your next prospecting campaign more focused.</h2><p>Define your ideal customer, choose your markets and start a source-aware B2B lead research campaign with Columbus Leads.</p><small style="display:block;margin-top:10px;color:#c8e6d4">A lead research product by FlowBot.</small></div><a class="glf-cta" href="/app#lead-finder">Start finding B2B leads <span aria-hidden="true">→</span></a></div>
