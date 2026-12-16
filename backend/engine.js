@@ -693,6 +693,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return;
       }
 
+      if (cur.type === "image_reader") {
+        out.push(interp(c.prompt || "Please send a photo and I'll take a look.", session.vars));
+        session.state = cur.id;
+        session.imageTries = 0;
+        return;
+      }
+
       if (collectConfig[cur.type]) {
         // AI Takeover may already have collected this value conversationally.
         // Reuse it instead of asking the customer the same question again.
@@ -2237,6 +2244,39 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     } else {
       out.push(`Sorry, I didn't catch that.\n\n${optionPrompt(c, session.vars)}`);
     }
+    return out;
+  }
+
+  if (cur.type === "image_reader") {
+    const field = String(c.field || "image_text").trim() || "image_text";
+    if (hooks?.incomingImage && hooks?.readImage) {
+      try {
+        const readText = await hooks.readImage(interp(c.instructions || "", session.vars));
+        session.vars[field] = readText;
+        session.imageTries = 0;
+        if (c.ack) out.push(interp(c.ack, session.vars));
+        await continueOrEnd(cur, 0);
+      } catch (error) {
+        // The customer hears one plain sentence; the reason goes to the owner's logs.
+        console.error("image read failed:", error?.code || "", error?.message || error);
+        session.vars[`${field}_error`] = String(error?.code || "FAILED");
+        out.push(interp(c.failureMessage || "I couldn't read that image, sorry.", session.vars));
+        session.imageTries = 0;
+        await continueOrEnd(cur, 1);
+      }
+      return out;
+    }
+    // Text instead of a photo: ask again, but only so many times — a customer who does
+    // not have the photo should not be stuck in a loop with no way out.
+    const limit = Math.max(1, Math.min(5, Number(c.maxAttempts) || 2));
+    session.imageTries = Number(session.imageTries || 0) + 1;
+    if (session.imageTries >= limit) {
+      session.imageTries = 0;
+      out.push(interp(c.skipMessage || "No problem — let's carry on without the photo.", session.vars));
+      await continueOrEnd(cur, 1);
+      return out;
+    }
+    out.push(interp(c.retryMessage || "I need a photo for this — please send the picture itself.", session.vars));
     return out;
   }
 

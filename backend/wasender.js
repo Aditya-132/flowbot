@@ -101,6 +101,16 @@ function extractIncoming(body) {
   const from = digitsOnly(msg.key.cleanedSenderPn) || digitsOnly(msg.key.senderPn) || digitsOnly(msg.key.remoteJid);
   if (!from) return null;
   const text = msg.messageBody ?? msg.message?.conversation ?? "";
+  // WasenderAPI relays the Baileys message object. A photo is imageMessage; whether a
+  // fetchable URL comes with it depends on the plan, so the Image Reader block reports
+  // "could not read" rather than pretending when only the encrypted path is present.
+  const image = msg.imageMessage || msg.message?.imageMessage || null;
+  if (image) {
+    const caption = String(image.caption || msg.messageBody || "");
+    return { from, text: caption, type: "image", caption,
+      imageUrl: String(image.url || image.directPath || image.mediaUrl || msg.mediaUrl || ""),
+      mimeType: String(image.mimetype || image.mimeType || "image/jpeg") };
+  }
   return { from, text: String(text || ""), type: "text" };
 }
 

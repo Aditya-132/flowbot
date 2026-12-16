@@ -38,6 +38,7 @@ const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const proContext = require("./ai-employee-pro");
+const vision = require("./vision");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -404,6 +405,14 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
   hooks.simulator = !live;
+  // The Image Reader block never sees the raw photo: it asks whether one arrived, and
+  // asks for it to be read. Downloading and model choice stay on this side.
+  hooks.incomingImage = opts.image || null;
+  hooks.readImage = async (instructions) => {
+    if (!opts.image) throw new vision.VisionError("NO_IMAGE", "No photo arrived with this message.");
+    const { buffer, contentType } = await fetchProviderImage(opts.image, channel, providerCredsFor(flow, channel));
+    return vision.readImage(buffer, contentType || opts.image.mimeType, instructions);
+  };
   hooks.shopifyAction = async (config, vars) => {
     if (!live) {
       const action = config.action || "get_products";
@@ -836,6 +845,29 @@ async function handleResolverCommand(f, incoming, sendFn) {
   return true; // authorized resolver commands never enter the engine
 }
 
+const providerCredsFor = (flow, channel) =>
+  ({ meta: flow.meta, green: flow.green, whapi: flow.whapi, whinta: flow.whinta, wasender: flow.wasender, twilio: flow.twilio })[channel] || {};
+
+// Fetch a photo the customer sent. Meta hands out a media id that only its own token
+// can resolve; the rest give a URL, which Whapi still gates behind the account token.
+async function fetchProviderImage(incoming, provider, creds) {
+  if (provider === "meta" && incoming.imageId) return metaApi.downloadMedia(creds, incoming.imageId);
+  let url = String(incoming.imageUrl || "");
+  if (!url && provider === "whapi" && incoming.imageId) {
+    const base = String(creds?.apiUrl || "https://gate.whapi.cloud").replace(/\/+$/, "");
+    url = `${base}/media/${encodeURIComponent(incoming.imageId)}`;
+  }
+  if (!url) throw new vision.VisionError("NO_MEDIA", "This provider did not send a downloadable photo.");
+  const headers = {};
+  if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new vision.VisionError("DOWNLOAD", `Could not download the photo (${response.status}).`);
+  return {
+    buffer: Buffer.from(await response.arrayBuffer()),
+    contentType: response.headers.get("content-type") || incoming.mimeType || "",
+  };
+}
+
 function voiceTranscriptionErrorMessage(error) {
   if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Enable it in Activate & Test to use the simulator microphone.";
   if (error?.code === "VOICE_DAILY_LIMIT") {
@@ -895,7 +927,10 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
     // the business's own device.
     if (await handleAiEmployeeOwnerCommand(f, incoming, sendFn)) return;
     if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
-    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, { voiceInput: incoming.isVoice === true });
+    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, {
+      voiceInput: incoming.isVoice === true,
+      image: incoming.type === "image" ? incoming : null,
+    });
     const customerReplies = [];
     for (const reply of replies) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
