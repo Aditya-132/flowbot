@@ -495,6 +495,47 @@ const HOME = {
     <li><strong>Launch.</strong> Connect Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud — or <a href="/export-whatsapp-bot-code">export the code</a> and host it yourself.</li>
   </ol>
   <p>New to WhatsApp bots? Read the full guide: <a href="/how-to-make-a-whatsapp-bot">How to make a WhatsApp bot (free, step by step)</a>.</p>
+</section>
+ 
+<section>
+  <h2>WhatsApp chatbot automation for everyday business tasks</h2>
+  <p>A WhatsApp chatbot can do more than send an automatic greeting. A well-planned business chatbot can answer frequently asked questions, collect enquiry details, guide customers through product options, qualify leads and pass conversations to a person when a request needs individual attention. FlowBot lets you map these steps visually, so you can decide what the bot asks, which answer leads to each branch and when a human should take over.</p>
+  <p>For example, a service business can collect a customer's name, preferred service and appointment details before routing the enquiry. A retailer can show a product catalog, collect an order and share the next step. A support team can use menus and FAQ replies to handle routine questions while keeping a clear route to human support.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot ideas for small businesses</h2>
+  <div class="grid">
+    <div class="card"><h3>Restaurants and cafes</h3><p>Help customers browse menu options, ask common questions, collect takeaway or booking details and route special requests. Explore the <a href="/whatsapp-bot-for-restaurants">restaurant WhatsApp bot example</a>.</p></div>
+    <div class="card"><h3>Online stores and retailers</h3><p>Let shoppers browse products, ask questions, add items to a cart and follow an order journey through WhatsApp. See the <a href="/whatsapp-bot-for-ecommerce">e-commerce WhatsApp bot</a>.</p></div>
+    <div class="card"><h3>Hotels and hospitality</h3><p>Answer guest questions, share useful information and guide guests through common service requests with a structured conversation. View the <a href="/whatsapp-bot-for-hotels">hotel concierge bot</a>.</p></div>
+    <div class="card"><h3>Consultants and service providers</h3><p>Collect project requirements, qualify enquiries, capture contact details and send complex questions to the right person.</p></div>
+  </div>
+  <p>These are starting points, not fixed scripts. You can adapt a <a href="/whatsapp-bot-templates">ready-made WhatsApp bot template</a> or create a new flow for your own products, services and customer journey.</p>
+</section>
+
+<section>
+  <h2>Why use a visual no-code WhatsApp chatbot builder?</h2>
+  <p>Traditional chatbot development often means writing and maintaining conversation logic in code. A visual WhatsApp chatbot builder makes that logic easier to inspect: each message, question, condition and action is represented by a block on a canvas. You can follow the path a customer takes, change a branch without rewriting the whole conversation and test the result before connecting a live WhatsApp number.</p>
+  <p>FlowBot combines a drag-and-drop <a href="/chatbot-flow-builder">chatbot flow builder</a> with a live simulator and optional AI assistance. The core flow remains under your control. You can connect a supported WhatsApp provider, use the same flow as a website chat widget, or export a Node.js project when you want to customize and host the bot yourself.</p>
+</section>
+
+<section>
+  <h2>Build a WhatsApp automation workflow that fits your process</h2>
+  <p>Start by listing the questions customers ask most often and the information your team needs before responding. Turn each step into a message, menu, question, condition or action. Keep simple requests short, make important choices clear and provide a human handoff for exceptions. Then test common paths—including unexpected answers—before publishing the workflow.</p>
+  <ol class="steps">
+    <li><strong>Map the customer journey.</strong> Decide what customers need and what information your team must collect.</li>
+    <li><strong>Create the conversation.</strong> Add messages, menus, questions, conditions and integrations on the visual canvas.</li>
+    <li><strong>Test realistic scenarios.</strong> Use the simulator to check the main path, alternate choices and handoff points.</li>
+    <li><strong>Connect and improve.</strong> Activate through your chosen provider, review conversations and refine the flow as your process changes.</li>
+  </ol>
+  <p>For a practical walkthrough, read <a href="/how-to-make-a-whatsapp-bot">how to make a WhatsApp bot step by step</a> or browse the <a href="/docs">FlowBot documentation</a>.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot builder: frequently considered features</h2>
+  <p>When comparing a free WhatsApp chatbot builder, check more than the number of templates. Look for a visual editor, a way to test conversations before launch, support for the WhatsApp provider you already use, clear human handoff options and a practical way to keep control of your workflow.</p>
+  <p>FlowBot brings these parts into one browser-based workspace: visual flow design, reusable templates, a live simulator, supported provider connections, optional AI steps, a website chat widget and Node.js code export on eligible plans. You can <a href="/app">open the builder and try a flow</a> before deciding how to launch it.</p>
 </section>`,
   faqs: [
     {
