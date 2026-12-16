@@ -91,7 +91,7 @@ function formatDocumentFacts(facts) {
 }
 
 function parseTableRow(line) {
-  const cells = String(line || "").split("\\t").map((cell) => cell.trim());
+  const cells = String(line || "").split("\t").map((cell) => cell.trim());
   return cells.length >= 2 && cells.filter(Boolean).length >= 2 ? cells : null;
 }
 
@@ -99,7 +99,7 @@ function extractTables(pageTexts) {
   const pages = Array.isArray(pageTexts) ? pageTexts : [];
   const tables = [];
   const pageRows = pages.map((text, index) => {
-    const lines = normalizePageText(text).split("\\n");
+    const lines = normalizePageText(text).split("\n");
     const rows = [];
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       const cells = parseTableRow(lines[lineIndex]);
@@ -155,7 +155,7 @@ function extractTables(pageTexts) {
     header: table.header,
     rows: table.rows.map((row) => ({ page: row.page, line: row.line, cells: row.cells })),
     continuedAcrossPages: table.continuedAcrossPages,
-    sourceText: table.rows.map((row) => "[PDF page " + row.page + "] " + row.cells.join(" | ")).join("\\n"),
+    sourceText: table.rows.map((row) => "[PDF page " + row.page + "] " + row.cells.join(" | ")).join("\n"),
   }));
 }
 
@@ -170,9 +170,9 @@ function formatTableContext(tables, question, limit = 8) {
     .slice(0, limit);
   return scored.map(({ table }) =>
     "[Structured PDF table " + table.id + "; pages " + table.startPage + "-" + table.endPage +
-    (table.continuedAcrossPages ? "; continues across page break" : "") + "]\\n" +
+    (table.continuedAcrossPages ? "; continues across page break" : "") + "]\n" +
     table.sourceText
-  ).join("\\n\\n");
+  ).join("\n\n");
 }
 
 function buildPdfIndex(pageTexts, options = {}) {
@@ -187,7 +187,8 @@ function buildPdfIndex(pageTexts, options = {}) {
     chunks.push(...pageChunks);
     pageManifest.push({ page: i + 1, characters: text.length, chunks: pageChunks.length, readable: text.length > 0 });
   }
-  const facts = extractDocumentFacts(pages);\n  const tables = extractTables(pages);
+  const facts = extractDocumentFacts(pages);
+  const tables = extractTables(pages);
   return {
     chunks,
     facts,
@@ -199,9 +200,13 @@ function buildPdfIndex(pageTexts, options = {}) {
       unreadablePages: pageManifest.filter((p) => !p.readable).map((p) => p.page),
       extractedCharacters,
       chunkCount: chunks.length,
-      factCount: facts.length,\n      tableCount: tables.length,\n      tables,
+      factCount: facts.length,
+      tableCount: tables.length,
+      tables,
       factTypes: [...new Set(facts.map((fact) => fact.type))],
       preservesSourceText: true,
+      sourcePages: pages.map((page) => String(page || "")),
+      sourceTextCharacters: pages.reduce((sum, page) => sum + String(page || "").length, 0),
       pages: pageManifest,
       facts,
     },
