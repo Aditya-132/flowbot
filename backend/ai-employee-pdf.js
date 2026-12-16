@@ -105,11 +105,11 @@ function extractTables(pageTexts) {
       const cells = parseTableRow(lines[lineIndex]);
       if (cells) rows.push({ page: index + 1, line: lineIndex + 1, cells });
     }
-    return rows;
+    return { rows, lineCount: lines.length };
   });
   let active = null;
   for (let pageIndex = 0; pageIndex < pageRows.length; pageIndex++) {
-    const rows = pageRows[pageIndex];
+    const rows = pageRows[pageIndex].rows;
     const groups = [];
     for (const row of rows) {
       const previous = groups[groups.length - 1];
@@ -122,11 +122,13 @@ function extractTables(pageTexts) {
       const first = group[0];
       const canContinue = active &&
         active.lastPage === pageIndex &&
+        active.lastLine >= pageRows[pageIndex - 1].lineCount - 5 &&
         active.columnCount === width &&
         first.line <= 5;
       if (canContinue) {
         active.rows.push(...group);
         active.lastPage = pageIndex + 1;
+        active.lastLine = group[group.length - 1].line;
         active.continuedAcrossPages = true;
       } else {
         active = {
@@ -134,6 +136,7 @@ function extractTables(pageTexts) {
           startPage: pageIndex + 1,
           endPage: pageIndex + 1,
           lastPage: pageIndex + 1,
+          lastLine: group[group.length - 1].line,
           columnCount: width,
           header: group[0].cells,
           rows: group.slice(),
