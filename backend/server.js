@@ -216,7 +216,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         }
       }
       res.status(201).json({ document: {
-        file_name: fileName, page_count: Number(parsed.numpages) || 0,
+        file_name: fileName, page_count: Number(parsed.numpages) || pageTexts.length,
         word_count: extractedText.split(/\s+/).filter(Boolean).length,
         chunk_count: chunks.length,
         indexed_pages: pdfIndex.manifest.readablePages,
@@ -518,6 +518,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
           for (const row of fallback.rows) {
             if (!known.has(row.content)) { pdfKnowledge.push(row.content); known.add(row.content); }
           }
+          pdfKnowledge = pdfKnowledge.slice(0, 8);
         }
       }
     }
@@ -527,7 +528,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const combined = [];
     let knowledgeBudget = broadListRequest ? 18000 : 16000;
     const factContext = formatDocumentFacts(documentFacts);
-    const contextItems = [...structured, factContext, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson, ...pdfKnowledge, ...verified];
+    const contextItems = [factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
     for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
