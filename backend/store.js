@@ -1885,6 +1885,15 @@ module.exports = {
     );
   },
 
+  // One contact's saved variables, which outlive the chat session they were collected
+  // in — a cart checkout writes the order here, and the session is cleaned after 12
+  // hours. This is how a returning customer's name and last order are still known.
+  getBotVariablesForContact: async (botId, contact) => {
+    const { rows } = await pool.query(
+      `SELECT name, vars, updated_at FROM bot_variables WHERE bot_id = $1 AND contact = $2 LIMIT 1`,
+      [String(botId), String(contact)]);
+    return rows[0] || null;
+  },
   listBotVariables: async (botId, limit = 500) => {
     const { rows } = await pool.query(
       `SELECT phone, name, channel, vars, created_at, updated_at FROM bot_variables

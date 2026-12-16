@@ -113,3 +113,38 @@ test("the whole block stays inside its character budget",()=>{
   assert.ok(built.length<=1800,`context was ${built.length} chars`);
   assert.equal(P.buildProContext({},{now:NOW}),"");
 });
+
+test("a returning customer is greeted by name and their last order is known",()=>{
+  const text = P.formatKnownCustomer({
+    name: "Asha Pawar",
+    updated_at: "2026-11-12T10:00:00Z",
+    vars: { item_list: "1. Classic Watch × 2 — ₹3,998", total: "3998", order_id: "ORD-7741" },
+  });
+  assert.match(text, /Their name is Asha Pawar\. Use it\./);
+  assert.match(text, /ordered before/i);
+  assert.match(text, /Classic Watch × 2/);
+  assert.match(text, /total 3998/);
+  assert.match(text, /order ORD-7741/);
+  assert.match(text, /on 2026-11-12/);
+  assert.match(text, /do not re-ask what they bought/i);
+});
+
+test("a name with no order, and an order with no name, both still land",()=>{
+  assert.match(P.formatKnownCustomer({ name: "Ravi", vars: {} }), /Their name is Ravi/);
+  assert.doesNotMatch(P.formatKnownCustomer({ name: "Ravi", vars: {} }), /ordered before/i);
+  const anon = P.formatKnownCustomer({ vars: { product: "Leather Strap", total: "499" } });
+  assert.match(anon, /Leather Strap/);
+  assert.doesNotMatch(anon, /Their name is/);
+  // Nothing known about them: nothing sent.
+  assert.equal(P.formatKnownCustomer({ vars: {} }), "");
+  assert.equal(P.formatKnownCustomer(null), "");
+});
+
+test("the name and last order lead the 'who is this' context",()=>{
+  const built = P.buildProContext({
+    saved: { name: "Asha", vars: { item_list: "Classic Watch × 2" } },
+    profile: { messages: 9, firstSeen: "2026-09-01T00:00:00Z", lastSeen: "2026-12-14T00:00:00Z", bookings: [] },
+  }, { now: NOW });
+  assert.ok(built.indexOf("Their name is Asha") < built.indexOf("Not a new contact"),
+    "the two facts a customer notices being forgotten come first");
+});

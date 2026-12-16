@@ -400,7 +400,7 @@ const NODE_TYPES = {
       context: "You sell for this business. Follow the SOP and product information given to you exactly. Never invent a price, discount, stock level or delivery promise.",
       tone: "friendly",
       customTone: "",
-      captureInstructions: "Save what the customer is looking for, their budget, the product they chose, objections they raised and anything else they tell you about themselves.",
+      captureInstructions: "Save the customer's name, what they are looking for, their budget, the product they chose, what they have ordered before, objections they raised, and anything else they tell you about themselves.",
       schedulerEnabled: true,
       imageReading: true,
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",

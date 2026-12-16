@@ -124,6 +124,39 @@ function formatSessionFacts(vars, { maxFields = 6, maxValue = 100 } = {}) {
     `- ${String(key).replace(/_/g, " ")}: ${clean(typeof value === "object" ? JSON.stringify(value) : value, maxValue)}`)].join("\n");
 }
 
+/**
+ * The customer's name and their last order, from the variables saved against their
+ * contact. These outlive the chat session — a cart checkout writes the order here and
+ * the session is cleaned twelve hours later — so this is what makes a customer who
+ * comes back next month still known by name and by what they bought.
+ */
+function formatKnownCustomer(saved) {
+  if (!saved) return "";
+  const vars = saved.vars && typeof saved.vars === "object" ? saved.vars : {};
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const value = vars[key];
+      if (value != null && String(value).trim() !== "") return clean(value, 160);
+    }
+    return "";
+  };
+  const name = clean(saved.name || pick("name", "customer_name", "full_name"), 60);
+  const items = pick("item_list", "items", "order_items", "product", "selected_product");
+  const total = pick("total", "order_total", "amount");
+  const orderId = pick("order_id", "orderId", "order_number");
+  const when = saved.updated_at ? new Date(saved.updated_at).toISOString().slice(0, 10) : "";
+
+  const lines = [];
+  if (name) lines.push(`- Their name is ${name}. Use it.`);
+  if (items || total || orderId) {
+    const parts = [items, total ? `total ${total}` : "", orderId ? `order ${orderId}` : "", when ? `on ${when}` : ""].filter(Boolean);
+    lines.push(`- They have ordered before: ${parts.join(" · ").slice(0, 300)}`);
+    lines.push("  Refer to that order naturally if it is relevant; do not re-ask what they bought.");
+  }
+  if (!lines.length) return "";
+  return ["YOU ALREADY KNOW THIS PERSON:", ...lines].join("\n");
+}
+
 /** The record shape the employee has taught itself, so it knows what it keeps. */
 function formatRecordSchema(fields) {
   const known = (fields || []).filter((f) => f && f.field);
@@ -143,7 +176,7 @@ function formatRecordSchema(fields) {
  * Assemble the Pro additions. Capped as a whole: context is the one place where a
  * busy business quietly becomes an expensive one.
  */
-function buildProContext({ updates, profile, record, vars, fields, capture = true } = {}, { maxChars = 1800, now = Date.now() } = {}) {
+function buildProContext({ updates, profile, saved, record, vars, fields, capture = true } = {}, { maxChars = 1800, now = Date.now() } = {}) {
   const recordBlock = formatCustomerRecord(record, { priority: fields });
   // The schema exists to tell the employee which names to save under. A customer who
   // already has a record demonstrates those names in the block above, so sending both
@@ -154,6 +187,9 @@ function buildProContext({ updates, profile, record, vars, fields, capture = tru
   // this conversation, and only last the shape of the store.
   const parts = [
     formatDailyUpdates(updates),
+    // Name and last order go first among the "who is this" blocks: they are the two
+    // facts a customer notices being forgotten.
+    formatKnownCustomer(saved),
     formatCustomerProfile(profile, now),
     recordBlock,
     formatSessionFacts(vars),
@@ -163,4 +199,4 @@ function buildProContext({ updates, profile, record, vars, fields, capture = tru
   return parts.join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { formatDailyUpdates, formatCustomerProfile, formatCustomerRecord, formatSessionFacts, formatRecordSchema, buildProContext, describeGap };
+module.exports = { formatDailyUpdates, formatKnownCustomer, formatCustomerProfile, formatCustomerRecord, formatSessionFacts, formatRecordSchema, buildProContext, describeGap };
