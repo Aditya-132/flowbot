@@ -94,11 +94,20 @@ function buildBotStructureJson(nodes, employeeNodeId, maxChars = 18000) {
   const priority = list.filter((n) => n === employee || /faq|catalog|location|booking|appointment|product|store|payment|human|handoff|schedule/i.test(String(n?.type || "")));
   const fallback = { schema: "flowbot.canvas.v1", employeeNodeId: String(employeeNodeId || ""), nodes: safeFlowValue(priority), truncated: true, originalNodeCount: list.length };
   let result = JSON.stringify(fallback);
-  while (result.length > maxChars && fallback.nodes.length > 1) {
+  while (result.length > maxChars && fallback.nodes.length > 0) {
     fallback.nodes.pop();
     result = JSON.stringify(fallback);
   }
-  return result.slice(0, maxChars);
+  if (result.length > maxChars) {
+    return JSON.stringify({
+      schema: "flowbot.canvas.v1",
+      employeeNodeId: String(employeeNodeId || ""),
+      truncated: true,
+      originalNodeCount: list.length,
+      note: "Canvas exceeds the safe context budget; use the relevant configured nodes and ask for missing details only when needed.",
+    });
+  }
+  return result;
 }
 
 module.exports = { normalizePageText, splitPage, buildPdfIndex, buildBotStructureJson };
