@@ -72,10 +72,17 @@ function extractDocumentFacts(pageTexts) {
 
 function scoreDocumentFacts(facts, question, limit = 24) {
   const terms = String(question || "").toLowerCase().match(/[a-z0-9]{2,}/g) || [];
-  const uniqueTerms = [...new Set(terms)];
+  const aliases = {
+    cost: "price", pricing: "price", amount: "price", fee: "price", fees: "price", charges: "price",
+    mobile: "phone", telephone: "phone", call: "phone", contact: "phone",
+    expiry: "date", expires: "date", expiration: "date", validity: "date", valid: "date",
+    website: "url", link: "url", mail: "email",
+    sku: "identifier", model: "identifier", code: "identifier", reference: "identifier",
+  };
+  const uniqueTerms = [...new Set(terms.flatMap((term) => [term, aliases[term] || ""]))];
   return (Array.isArray(facts) ? facts : []).map((fact) => {
     const haystack = [fact.type, fact.value, fact.source].join(" ").toLowerCase();
-    const score = uniqueTerms.reduce((sum, term) => sum + (haystack.includes(term) ? (fact.value.toLowerCase().includes(term) ? 3 : 1) : 0), 0);
+    const score = uniqueTerms.reduce((sum, term) => sum + (term && haystack.includes(term) ? (fact.value.toLowerCase().includes(term) ? 3 : 1) : 0), 0);
     return { ...fact, score };
   }).filter((fact) => fact.score > 0).sort((a, b) => b.score - a.score || a.page - b.page).slice(0, limit);
 }
