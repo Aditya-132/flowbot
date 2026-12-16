@@ -109,16 +109,31 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
           pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
             const lines = [];
             for (const item of (content.items || [])) {
-              const value = String(item.str || "").trim();
-              if (!value) continue;
+              const value = String(item.str || "");
+              if (!value.trim()) continue;
               const x = Number(item.transform?.[4]) || 0;
               const y = Number(item.transform?.[5]) || 0;
+              const width = Number(item.width) || 0;
               let line = lines.find((entry) => Math.abs(entry.y - y) < 2.5);
               if (!line) { line = { y, items: [] }; lines.push(line); }
-              line.items.push({ x, value });
+              line.items.push({ x, width, value });
             }
             const rendered = lines.sort((a, b) => b.y - a.y)
-              .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
+              .map((line) => {
+                const items = line.items.sort((a, b) => a.x - b.x);
+                let output = "";
+                let previous = null;
+                for (const item of items) {
+                  if (previous) {
+                    const gap = item.x - (previous.x + previous.width);
+                    // Tabs preserve likely cell boundaries for table reconstruction.
+                    output += gap >= 22 ? "\\t" : gap >= 4 ? "  " : " ";
+                  }
+                  output += item.value;
+                  previous = item;
+                }
+                return output;
+              })
               .join("\n");
             extractedPages.push(rendered);
             return rendered;
