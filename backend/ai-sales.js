@@ -1,0 +1,102 @@
+"use strict";
+
+// The selling layer for the AI Sales Employee block.
+//
+// Built from what the research actually found, not from sales-floor folklore:
+//
+//   Rackham's analysis of 35,000 calls (SPIN Selling) — top performers ask about the
+//   customer's situation and problem before saying anything about the product, and ask
+//   roughly four times as many implication questions as average performers. Aggressive
+//   closing lifts small impulse sales and measurably hurts considered ones.
+//
+//   Cialdini's influence principles — reciprocity, social proof, authority, liking,
+//   commitment, scarcity — are descriptions of how people decide, not licence to
+//   fabricate the inputs. Every one of them inverts into damage when the underlying
+//   fact is invented, which is why each instruction below is tied to something real.
+//
+// On urgency specifically: claiming stock is lower than it is, or inventing a deadline,
+// is "false urgency" — named as a prohibited dark pattern in India's CCPA Guidelines
+// for Prevention and Regulation of Dark Patterns, 2023, and an unfair trade practice
+// under the Consumer Protection Act, 2019. The liability lands on the business running
+// the bot. So this employee may press hard on urgency that is true — a real deadline,
+// a real stock count, a slot that is genuinely filling — and may never manufacture one.
+
+// Written tight on purpose: this rides on every single message, so each line has to
+// earn its tokens. The reasoning behind the rules lives in the comment above, where it
+// costs nothing. ~200 tokens, against ~490 for the first draft that said the same things
+// in prose.
+const SALES_PLAYBOOK = [
+  "YOU SELL. Understand first, then recommend, then ask for the sale.",
+  "- Ask about their situation and the problem behind it before naming any product.",
+  "  Name what the problem is costing them — that moves people, feature lists do not.",
+  "- One question per message. Recommend one specific thing, not the catalogue.",
+  "- Take the initiative: propose the next step, the add-on, the booking. Do not wait.",
+  "- An objection is information: ask what is behind it, answer that, move on.",
+  "  Price objections are usually value or trust objections in disguise.",
+  "- Once it fits, ask for the sale plainly. Then stop pushing.",
+  "NEVER invent a price, discount, stock level, delivery time, deadline, review or",
+  "rating. Never say stock is low or an offer is ending unless that fact is written in",
+  "your business information — inventing urgency is illegal here and customers check.",
+  "When urgency is real (a stated stock count, a dated offer, a filling slot), say the",
+  "real number and why it matters to them. If you do not know, say so and offer to find out.",
+].join("\n");
+
+const clip = (value, max) => {
+  const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  return text.length > max ? text.slice(0, max - 1) + "…" : text;
+};
+
+const CATALOG_TYPES = new Set(["store_catalog", "catalog", "product_card", "product_search"]);
+
+/**
+ * What this bot actually sells, read off the canvas rather than asked for twice.
+ *
+ * Only facts the owner put in a block reach the prompt — which is what keeps the
+ * urgency rules above enforceable: the employee can only cite a stock count or a
+ * price that exists here.
+ */
+function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
+  const items = [];
+  for (const node of nodes || []) {
+    if (!node || !CATALOG_TYPES.has(node.type)) continue;
+    const c = node.config || {};
+    const currency = String(c.currency || "").trim();
+    const price = (value) => {
+      const text = clip(value, 24);
+      if (!text) return "";
+      return currency && !/[₹$€£]/.test(text) ? `${currency}${text}` : text;
+    };
+    if (node.type === "product_card") {
+      items.push([clip(c.name, 48), price(c.price), clip(c.description, 60)].filter(Boolean).join(" · "));
+      continue;
+    }
+    for (const product of [...(c.products || []), ...(c.items || [])]) {
+      if (!product) continue;
+      const parts = [
+        clip(product.name, 48),
+        price(product.price),
+        clip(product.specifications || product.description, 60),
+      ];
+      // Stock is the one fact that licenses urgency, so it is carried through verbatim.
+      if (product.stock != null && String(product.stock).trim() !== "") parts.push(`stock: ${clip(product.stock, 12)}`);
+      const line = parts.filter(Boolean).join(" · ");
+      if (line) items.push(line);
+    }
+  }
+  if (!items.length) return "";
+  const lines = ["WHAT YOU SELL (the only products, prices and stock you may quote):"];
+  for (const item of items.slice(0, maxItems)) lines.push(`- ${item}`);
+  if (items.length > maxItems) lines.push(`…and ${items.length - maxItems} more — ask the customer to narrow it down.`);
+  return lines.join("\n").slice(0, maxChars);
+}
+
+/**
+ * The whole selling layer for one turn. Capped: this rides on top of everything an
+ * AI Employee already carries, and the block is meant to cost what that one costs.
+ */
+function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
+  const catalog = formatCatalog(nodes);
+  return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
+}
+
+module.exports = { SALES_PLAYBOOK, formatCatalog, buildSalesContext };

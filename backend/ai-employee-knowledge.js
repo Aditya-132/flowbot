@@ -50,7 +50,7 @@ function normalizeAiEmployeeSearchTerms(value) {
 
 function getStructuredAiEmployeeKnowledge(nodes, nodeId, question) {
   const list = Array.isArray(nodes) ? nodes : [];
-  const employee = list.find((node) => String(node?.id) === String(nodeId) && ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(node?.type));
+  const employee = list.find((node) => String(node?.id) === String(nodeId) && ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node?.type));
   if (!employee) return [];
   const q = String(question || "").toLowerCase();
   const queryTerms = normalizeAiEmployeeSearchTerms(q);

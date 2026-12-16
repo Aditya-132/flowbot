@@ -103,7 +103,7 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
     Promise.all(employees.map(async n => {
       try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:"AI Employee"})); }
       catch { return []; }
@@ -113,9 +113,9 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "learning" || !botId) { setAiEmployeeLearningRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
     Promise.all(employees.map(async n => {
-      const label = n.type === "ai_employee_pro" ? "AI Employee Pro" : n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
+      const label = n.type === "ai_sales_employee" ? "AI Sales Employee" : n.type === "ai_employee_pro" ? "AI Employee Pro" : n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
       try {
         // Settings ride along with the questions: the owner numbers that receive
         // escalations belong on the same page where those questions are answered.
@@ -128,7 +128,7 @@ function Builder({ user, onAuthed, onLogout }) {
           isPro ? api.aiEmployeeUpdates(botId,n.id).catch(() => ({updates:[],fields:[]})) : Promise.resolve({updates:[],fields:[]}),
         ]);
         return {nodeId:n.id,employeeLabel:label,isPro,questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{},updates:pro.updates||[],fields:pro.fields||[]};
-      } catch { return {nodeId:n.id,employeeLabel:label,isPro:n.type==="ai_employee_pro",questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
+      } catch { return {nodeId:n.id,employeeLabel:label,isPro:["ai_employee_pro","ai_sales_employee"].includes(n.type),questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
     })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
@@ -473,7 +473,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(selNode?.type)) {
+    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
@@ -2538,9 +2538,9 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
-                {["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(selNode.type) && (<>
+                {["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode.type) && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
-                    ✓ {selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
+                    ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}

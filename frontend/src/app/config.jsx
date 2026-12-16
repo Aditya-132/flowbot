@@ -392,6 +392,20 @@ const NODE_TYPES = {
     },
     outputs: () => 2,
   },
+  ai_sales_employee: {
+    label: "AI Sales Employee", icon: "🤝", color: "#C2410C",
+    desc: "Everything AI Employee Pro does, tuned to sell: understands the customer's problem before pitching, recommends from your Store Catalog blocks, handles objections, takes the initiative and asks for the sale. Quotes only real prices, stock and offers.",
+    defaults: () => ({
+      greeting: "👋 Hi! Tell me what you're looking for and I'll help you find the right one.",
+      context: "You sell for this business. Follow the SOP and product information given to you exactly. Never invent a price, discount, stock level or delivery promise.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save what the customer is looking for, their budget, the product they chose, objections they raised and anything else they tell you about themselves.",
+      schedulerEnabled: true,
+      imageReading: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+  },
   ai_shopping_assistant: {
     label: "AI Shopping Assistant", icon: "🛍️", color: "#0D9488",
     desc: "Understands what shoppers want, recommends matching products from your Store Catalog blocks, and adds selections to the shared Cart.",
@@ -469,7 +483,7 @@ const NODE_TYPES = {
     defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
   },
 };
-const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam", "ai_employee_pro"]);
+const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"]);
 const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type || "").startsWith("shopify_");
 
 const BLOCK_CATEGORIES = [
@@ -478,7 +492,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_shopping_assistant", "image_reader"] },
+  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },

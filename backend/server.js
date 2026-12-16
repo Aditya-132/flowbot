@@ -546,7 +546,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   };
   hooks.executeAiEmployeeBookingAction = async (nodeId, action) => {
     const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId));
-    if (!node || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(node.type) || node.config?.schedulerEnabled !== true)
+    if (!node || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type) || node.config?.schedulerEnabled !== true)
       return { status: "rejected" };
     if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
       return { status: "rejected" };
@@ -697,7 +697,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // actions are available to the employee, while Welcome/Menu/Collector blocks
   // are not executed as a customer-facing state machine.
   const employeeNodes = (flow.nodes || []).filter((node) =>
-    ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(node.type));
+    ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type));
   if (employeeNodes.length === 1) {
     const employee = employeeNodes[0];
     session.aiEmployeeAutonomousNodeId = employee.id;
@@ -1276,6 +1276,7 @@ const planFlowError = (nodes, plan) => {
     ["ai_employee", "AI Employee"],
     ["ai_employee_sarvam", "AI Employee"],
     ["ai_employee_pro", "AI Employee"],
+    ["ai_sales_employee", "AI Employee"],
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
@@ -2013,7 +2014,7 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
 
 // AI Employee dynamic memory: owner-only settings, records and immutable edit history.
 function aiEmployeeNode(flow,nodeId) {
-  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(n.type));
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
 }
 app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);

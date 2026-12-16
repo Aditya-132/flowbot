@@ -9,13 +9,19 @@
 // exactly as it did, and nobody's customers start receiving new messages because the
 // product gained a feature. Opting in means dropping the Pro block on the canvas.
 
-const AI_EMPLOYEE_TYPES = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"];
+const AI_EMPLOYEE_TYPES = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"];
 const PRO_EMPLOYEE_TYPE = "ai_employee_pro";
+const SALES_EMPLOYEE_TYPE = "ai_sales_employee";
+// Blocks that opted into the owner loop, the reminders and the customer recall. Sales
+// is Pro with a selling layer on top, so it carries the same machinery — and the same
+// deliberate exclusion of the two original blocks.
+const OWNER_LOOP_TYPES = [PRO_EMPLOYEE_TYPE, SALES_EMPLOYEE_TYPE];
 
 const isAiEmployee = (type) => AI_EMPLOYEE_TYPES.includes(String(type || ""));
-const isProEmployee = (type) => String(type || "") === PRO_EMPLOYEE_TYPE;
+const isProEmployee = (type) => OWNER_LOOP_TYPES.includes(String(type || ""));
+const isSalesEmployee = (type) => String(type || "") === SALES_EMPLOYEE_TYPE;
 
-/** The Pro nodes on a flow — the only ones the owner loop and reminders act on. */
+/** The nodes on a flow that run the owner loop and the reminders. */
 const proEmployeeNodes = (flow) => (flow?.nodes || []).filter((node) => isProEmployee(node?.type));
 
-module.exports = { AI_EMPLOYEE_TYPES, PRO_EMPLOYEE_TYPE, isAiEmployee, isProEmployee, proEmployeeNodes };
+module.exports = { AI_EMPLOYEE_TYPES, PRO_EMPLOYEE_TYPE, SALES_EMPLOYEE_TYPE, OWNER_LOOP_TYPES, isAiEmployee, isProEmployee, isSalesEmployee, proEmployeeNodes };

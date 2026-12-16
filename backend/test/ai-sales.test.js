@@ -1,0 +1,70 @@
+"use strict";
+const test=require("node:test");const assert=require("node:assert/strict");
+const S=require("../ai-sales");
+const types=require("../ai-employee-types");
+
+test("the Sales block carries the Pro machinery, the original blocks still do not",()=>{
+  assert.ok(types.isAiEmployee("ai_sales_employee"));
+  assert.ok(types.isProEmployee("ai_sales_employee"), "owner loop, reminders and recall");
+  assert.ok(types.isSalesEmployee("ai_sales_employee"));
+  for (const old of ["ai_employee","ai_employee_sarvam"]) {
+    assert.equal(types.isProEmployee(old), false, old + " must stay out of the owner loop");
+    assert.equal(types.isSalesEmployee(old), false);
+  }
+  assert.equal(types.isSalesEmployee("ai_employee_pro"), false);
+});
+
+test("the playbook sells by understanding first, and refuses invented urgency",()=>{
+  const p = S.SALES_PLAYBOOK;
+  // SPIN, in the order the research found it works: situation, problem, cost, then fit.
+  assert.match(p, /Understand first/i);
+  assert.match(p, /problem behind it before naming any product/i);
+  assert.match(p, /costing them/i);
+  assert.match(p, /initiative/i);
+  assert.match(p, /objection is information/i);
+  assert.match(p, /ask for the sale/i);
+  // The lines that keep this legal in India.
+  assert.match(p, /Never say stock is low[\s\S]*unless that fact is written/i);
+  assert.match(p, /NEVER invent a price, discount, stock level/i);
+  assert.match(p, /When urgency is real/i);
+  // It rides on every message, so its size is part of the contract.
+  assert.ok(p.length <= 1100, `playbook grew to ${p.length} chars`);
+});
+
+test("the catalogue is read off the canvas, prices and stock included",()=>{
+  const nodes = [
+    { type: "welcome", config: { message: "hi" } },
+    { type: "store_catalog", config: { currency: "₹", products: [
+      { name: "Classic Watch", price: 1999, specifications: "Steel · Water resistant", stock: 3 },
+      { name: "Leather Strap", price: 499, description: "Brown, 20mm" },
+    ] } },
+    { type: "product_card", config: { name: "Gift Box", price: "₹2,499", description: "Watch plus strap" } },
+  ];
+  const text = S.formatCatalog(nodes);
+  assert.match(text, /Classic Watch · ₹1999 · Steel · Water resistant · stock: 3/);
+  assert.match(text, /Leather Strap · ₹499 · Brown, 20mm/);
+  assert.match(text, /Gift Box · ₹2,499/);
+  // The heading is the licence boundary: these are the only quotable facts.
+  assert.match(text, /only products, prices and stock you may quote/i);
+  assert.equal(S.formatCatalog([{ type: "welcome", config: {} }]), "");
+});
+
+test("a catalogue too long to send asks the customer to narrow it down",()=>{
+  const products = Array.from({ length: 30 }, (_, i) => ({ name: `Item ${i}`, price: 100 + i }));
+  const text = S.formatCatalog([{ type: "store_catalog", config: { currency: "₹", products } }]);
+  assert.match(text, /and 16 more — ask the customer to narrow it down/);
+});
+
+test("the selling layer stays inside its budget",()=>{
+  const products = Array.from({ length: 40 }, (_, i) => ({
+    name: `Product with a fairly long name ${i}`, price: 9999, specifications: "x".repeat(120), stock: i,
+  }));
+  const built = S.buildSalesContext([{ type: "store_catalog", config: { currency: "₹", products } }]);
+  // Playbook plus the biggest catalogue it will ever send, on every message.
+  assert.ok(built.length <= 2000, `selling layer was ${built.length} chars`);
+  assert.match(built, /YOU SELL\./);
+  // No catalogue on the canvas yet: the playbook still applies, with nothing to quote.
+  const bare = S.buildSalesContext([]);
+  assert.match(bare, /YOU SELL\./);
+  assert.doesNotMatch(bare, /only products, prices and stock/i);
+});

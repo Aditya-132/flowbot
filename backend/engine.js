@@ -2359,7 +2359,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
+  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       // In autonomous AI Employee mode the flow is a knowledge/action manual,
       // not a customer-facing navigation graph. Never exit into a menu or
@@ -2376,14 +2376,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
     // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
-    const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? "sarvam_glm" : "groq";
+    const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
     // A photo the customer sent becomes words before anything else happens, so it can
     // drive document search and the reply in the same turn — a prescription photo with
     // no caption should still find the prescription page. The reply model never sees
     // image bytes; only this description travels on.
     let employeeText = t;
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && hooks?.incomingImage) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.incomingImage) {
       const caption = t ? t + "\n\n" : "";
       // imageReading is opt-out, not opt-in: a customer who photographs the thing they
       // are asking about expects it to be looked at. The owner can switch it off per block.
@@ -2401,7 +2401,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         employeeText = `${caption}[The customer sent a photo. You cannot see photos — say so and ask them to type the details instead.]`;
       }
     }
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
       const schedulerEnabled = c.schedulerEnabled === true;
       const knowledgeQuery = schedulerEnabled
         ? `${employeeText}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
@@ -2439,7 +2439,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       };
     }
     let employeeMemory = null;
-    if (["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+    if (["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
       employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
@@ -2459,7 +2459,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
     }
 
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && c.schedulerEnabled === true) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && c.schedulerEnabled === true) {
       const instant = new Date();
       const localNow = new Intl.DateTimeFormat("en-GB", {
         timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
@@ -2477,9 +2477,16 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       };
     }
 
-    // AI Employee Pro only: the owner's updates for today, who this customer is, and
-    // the record shape it keeps. Appended last so it outranks the older context above.
-    if (cur.type === "ai_employee_pro" && hooks?.getAiEmployeeProContext) {
+    // Sales only: how to sell, and what there is to sell. Placed before the Pro context
+    // so today's updates and this customer's history still land closest to the reply.
+    if (cur.type === "ai_sales_employee") {
+      const sales = require("./ai-sales").buildSalesContext(flow.nodes || []);
+      if (sales) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + sales };
+    }
+
+    // Pro and Sales: the owner's updates for today, who this customer is, and the
+    // record shape it keeps. Appended last so it outranks the older context above.
+    if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.getAiEmployeeProContext) {
       const extra = await hooks.getAiEmployeeProContext(cur.id).catch(() => "");
       if (extra) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + extra };
     }
@@ -2508,7 +2515,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, employeeText, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)
+      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
@@ -2590,7 +2597,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       // History keeps the described photo, not an empty turn, so the next message can
       // refer back to "the one I sent" and still make sense.
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? 16 : 12;
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
