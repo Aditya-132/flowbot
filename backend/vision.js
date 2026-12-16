@@ -104,7 +104,9 @@ async function callGroq(modelId, task, mime, buffer, maxChars, signal) {
       throw new VisionError("BAD_MODEL",
         `Groq rejected the vision model "${modelId}". ${String(detail).slice(0, 160)}`);
     }
-    throw new VisionError("PROVIDER", `Image reading failed (${res.status}).`);
+    // Carry the provider's sentence. A bare status code sent the first production
+    // debugging session hunting through four possible causes.
+    throw new VisionError("PROVIDER", `Image reading failed (${res.status}): ${String(detail).slice(0, 200)}`);
   }
   const body = await res.json().catch(() => null);
   const text = String(body?.choices?.[0]?.message?.content || "").trim();
