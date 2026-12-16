@@ -488,7 +488,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
-  const { buildBotStructureJson, scoreDocumentFacts, formatDocumentFacts } = require("./ai-employee-pdf");
+  const { buildBotStructureJson, scoreDocumentFacts, formatDocumentFacts, formatTableContext } = require("./ai-employee-pdf");
   hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
@@ -543,7 +543,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const combined = [];
     let knowledgeBudget = broadListRequest ? 18000 : 16000;
     const factContext = formatDocumentFacts(documentFacts);
-    const contextItems = [factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
+    const tableContext = formatTableContext(manifest.tables || [], q, broadListRequest ? 20 : 8);
+    const contextItems = [tableContext, factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
     for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
