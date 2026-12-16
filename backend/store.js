@@ -801,12 +801,33 @@ module.exports = {
   },
   // Claim the people waiting on a question: returns them and marks them answered in one
   // statement, so a retry or a second owner reply cannot message the same customer twice.
-  claimAiEmployeeLearningWaiters: async (questionId) => {
+  //
+  // olderThanHours limits the claim to customers who have waited that long. The timeout
+  // sweep needs it: without a cutoff it would also sweep up someone who asked seconds
+  // ago and tell them nobody could answer. An actual answer passes no cutoff, because
+  // everyone waiting should receive it.
+  claimAiEmployeeLearningWaiters: async (questionId,olderThanHours=null) => {
     if(!questionId) return [];
+    const cutoff=olderThanHours==null?null:Math.max(0,Math.trunc(Number(olderThanHours)||0));
     const {rows}=await pool.query(`UPDATE ai_employee_learning_waiters
       SET status='answered',answered_at=now()
       WHERE question_id=$1 AND status='waiting'
-      RETURNING contact,channel`,[String(questionId)]);
+        AND ($2::int IS NULL OR created_at <= now() - make_interval(hours => $2::int))
+      RETURNING contact,channel`,[String(questionId),cutoff]);
+    return rows;
+  },
+  // Customers still waiting on a question the owner has not answered, grouped by the
+  // question so one timeout message can cover everyone who asked it.
+  listStaleAiEmployeeLearningWaiters: async (hours,limit=50) => {
+    const {rows}=await pool.query(`
+      SELECT w.question_id,w.bot_id,w.node_id,q.question,MIN(w.created_at) AS oldest_waiting,
+             json_agg(json_build_object('contact',w.contact,'channel',w.channel)) AS waiters
+        FROM ai_employee_learning_waiters w
+        JOIN ai_employee_learning_questions q ON q.id=w.question_id
+       WHERE w.status='waiting' AND q.status='open'
+         AND w.created_at <= now() - make_interval(hours => $1::int)
+       GROUP BY w.question_id,w.bot_id,w.node_id,q.question
+       ORDER BY w.question_id LIMIT $2`,[Number(hours)||24,Number(limit)||50]);
     return rows;
   },
   // Appointments starting within the lead window that have not been reminded yet.
@@ -905,13 +926,17 @@ module.exports = {
     // Whitelist: anything not named here is dropped, so a new setting must be added
     // both to this shape and to whoever reads it.
     const reminderMinutes=Math.trunc(Number(settings?.bookingReminderMinutes));
+    const followUpHours=settings?.learningFollowUpHours==null||settings.learningFollowUpHours===""?24:Math.trunc(Number(settings.learningFollowUpHours));
     const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false,
       // Owner-in-the-loop learning: who gets escalations, and whether they are sent.
       learningOwnerNumbers:require("./ai-employee-learning").ownerNumbers(settings),
       learningOwnerAlerts:settings?.learningOwnerAlerts!==false,
       // Appointment reminder lead time in minutes; 0 (or absent) means no reminders.
       // Capped at a week, below which an out-of-range value is treated as "off".
-      bookingReminderMinutes:Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0};
+      bookingReminderMinutes:Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0,
+      // How long a customer may wait on an unanswered escalation before the employee
+      // goes back and says so. Absent means the default (24h); 0 means never.
+      learningFollowUpHours:Number.isFinite(followUpHours)&&followUpHours>=0&&followUpHours<=168?followUpHours:24};
     const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
       ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
       [String(botId),String(nodeId),JSON.stringify(safe)]);

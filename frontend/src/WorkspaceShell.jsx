@@ -116,8 +116,9 @@ export default function WorkspaceShell({
           const draft = alertDrafts[employee.nodeId] || {};
           const numbers = draft.numbers ?? (Array.isArray(saved.learningOwnerNumbers) ? saved.learningOwnerNumbers.join(", ") : String(saved.learningOwnerNumbers || ""));
           const lead = draft.lead ?? String(saved.bookingReminderMinutes || "");
+          const followUp = draft.followUp ?? String(saved.learningFollowUpHours ?? 24);
           const key = employee.nodeId + ":settings";
-          const edit = (patch) => setAlertDrafts(old => ({...old, [employee.nodeId]: {numbers, lead, ...old[employee.nodeId], ...patch}}));
+          const edit = (patch) => setAlertDrafts(old => ({...old, [employee.nodeId]: {numbers, lead, followUp, ...old[employee.nodeId], ...patch}}));
           return <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
             <b style={{fontSize:12}}>Reach you on WhatsApp</b>
             <p style={{margin:"6px 0 12px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
@@ -131,11 +132,14 @@ export default function WorkspaceShell({
             <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",margin:"12px 0 4px"}}>Appointment reminder (minutes before)</label>
             <input value={lead} onChange={e=>edit({lead:e.target.value.replace(/[^\d]/g,"")})} inputMode="numeric" placeholder="120 — leave empty for no reminders"
               style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
+            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",margin:"12px 0 4px"}}>Go back to the customer if unanswered after (hours)</label>
+            <input value={followUp} onChange={e=>edit({followUp:e.target.value.replace(/[^\d]/g,"")})} inputMode="numeric" placeholder="24 — set 0 to let questions wait indefinitely"
+              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
             <div className="fbw-actions" style={{marginTop:10}}>
               <button className="fbw-primary" disabled={!!learningBusy[key]} onClick={async()=>{
                 setLearningBusy(old=>({...old,[key]:true}));setLearningError("");
                 try {
-                  await onSaveLearningSettings?.(employee.nodeId, saved, {learningOwnerNumbers:numbers, bookingReminderMinutes:Number(lead||0)});
+                  await onSaveLearningSettings?.(employee.nodeId, saved, {learningOwnerNumbers:numbers, bookingReminderMinutes:Number(lead||0), learningFollowUpHours:Number(followUp||0)});
                   setAlertDrafts(old=>({...old,[employee.nodeId]:undefined}));
                 } catch(error){ setLearningError(error.message||"Could not save these settings."); }
                 finally { setLearningBusy(old=>({...old,[key]:false})); }

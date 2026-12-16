@@ -2234,6 +2234,54 @@ if (!process.env.VERCEL) {
 //
 // Opt-in per block: bookingReminderMinutes in the block's settings is how far ahead to
 // remind. Absent or 0 means the owner has not asked for reminders, and nothing is sent.
+// An escalation the owner never answers used to leave the customer waiting forever,
+// having been told the team would come back to them. After the block's configured
+// window the employee goes back and says plainly that it still has no answer, and the
+// owner gets a second ping naming what the silence cost. Set the window to 0 to let a
+// question wait indefinitely instead.
+let staleEscalationsRunning = false;
+async function closeStaleLearningEscalations() {
+  if (staleEscalationsRunning) return { timedOut: 0 };
+  staleEscalationsRunning = true;
+  let timedOut = 0;
+  try {
+    // Sweep everything older than an hour, then each block's own window decides.
+    const stale = await store.listStaleAiEmployeeLearningWaiters(1, 50);
+    for (const row of stale) {
+      const settings = await store.getAiEmployeeSettings(row.bot_id, row.node_id).catch(() => null);
+      const hours = Number(settings?.learningFollowUpHours ?? 24);
+      if (!Number.isFinite(hours) || hours <= 0) continue;
+      const waitedHours = (Date.now() - new Date(row.oldest_waiting).getTime()) / 3600000;
+      if (waitedHours < hours) continue;
+
+      const flow = await store.get(row.bot_id).catch(() => null);
+      if (!flow || !flow.active) continue;
+      // Claim first: these customers get one honest message, never a repeat every minute.
+      // The cutoff keeps someone who asked moments ago out of this sweep — their own
+      // wait has not run out yet.
+      const waiters = await store.claimAiEmployeeLearningWaiters(row.question_id, hours).catch(() => []);
+      if (!waiters.length) continue;
+      const text = learning.customerNoAnswerYet(row.question);
+      for (const waiter of waiters) {
+        const channel = waiter.channel || ownerPushChannel(flow);
+        try {
+          await sendToCustomer(flow, channel, waiter.contact, text);
+          timedOut += 1;
+          store.logChatMessages(flow.id, `${flow.id}|${waiter.contact}`, channel, [["out", text]]).catch(() => {});
+        } catch (e) { console.error(`escalation timeout to ${waiter.contact} failed:`, e.message); }
+      }
+      await notifyAiEmployeeOwners(flow, row.node_id,
+        learning.ownerStaleAlert(row.question, row.question_id, Math.round(hours), waiters.length)
+      ).catch((e) => console.error("stale escalation owner alert failed:", e.message));
+    }
+  } catch (e) {
+    console.error("stale escalation sweep failed:", e.message);
+  } finally {
+    staleEscalationsRunning = false;
+  }
+  return { timedOut };
+}
+
 let bookingRemindersRunning = false;
 async function sendDueBookingReminders() {
   if (bookingRemindersRunning) return { reminded: 0 };
@@ -2276,6 +2324,7 @@ async function sendDueBookingReminders() {
 }
 if (!process.env.VERCEL) {
   setInterval(() => sendDueBookingReminders().catch((e) => console.error("reminder tick failed:", e.message)), 60000).unref();
+  setInterval(() => closeStaleLearningEscalations().catch((e) => console.error("escalation tick failed:", e.message)), 300000).unref();
 }
 
 // Cron entry point (Vercel Cron / any external scheduler). Drains queued
@@ -2291,10 +2340,11 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   // cron-job.org gives up after 30s, so stay under that; leftovers resume on the next minute's hit
   await processBroadcasts(20000);
   const reminders = await sendDueBookingReminders();
+  const escalations = await closeStaleLearningEscalations();
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   const accountPurge = await store.purgeExpiredAccounts();
-  res.json({ ok: true, ...reminders, ...accountPurge });
+  res.json({ ok: true, ...reminders, ...escalations, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,

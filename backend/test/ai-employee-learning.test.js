@@ -51,6 +51,23 @@ test("question list tells the owner exactly what to type back",()=>{
   assert.equal(L.ownerQuestionList([]),"✅ No open questions. Your AI employee is answering everything it is asked.");
 });
 
+test("a timed-out escalation admits it instead of going quiet",()=>{
+  const text=L.customerNoAnswerYet("Do you treat children under 5?");
+  assert.match(text,/Do you treat children under 5\?/);
+  assert.match(text,/still don't have a confirmed answer/);
+  assert.doesNotMatch(text,/undefined|null/);
+});
+
+test("the second owner ping names the cost of the silence",()=>{
+  const one=L.ownerStaleAlert("Do you deliver?",9,24,1);
+  assert.match(one,/24 hours/);
+  assert.match(one,/#a9/);
+  assert.match(one,/1 customer was told/);
+  const many=L.ownerStaleAlert("Do you deliver?",9,1,3);
+  assert.match(many,/1 hour\b/);
+  assert.match(many,/3 customers were told/);
+});
+
 test("reminder names the business timezone and skips a missing time",()=>{
   const withTime=L.bookingReminder({booking_date:"2026-12-20",booking_time:"15:30",timezone:"Asia/Kolkata",customer_name:"Asha"},"My Body Clinic");
   assert.match(withTime,/Hi Asha/);

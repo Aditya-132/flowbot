@@ -134,6 +134,30 @@ function ownerQuestionList(rows) {
   return lines.join("\n");
 }
 
+/**
+ * Sent to a customer whose question the owner never answered. Saying nothing is worse
+ * than admitting it: the employee promised to come back, so it comes back either way.
+ */
+function customerNoAnswerYet(question) {
+  return [
+    `About "${shorten(question, 160)}" — I'm sorry, I still don't have a confirmed answer for you.`,
+    "",
+    "I've passed it to our team. Reply here any time and someone will pick it up.",
+  ].join("\n");
+}
+
+/** Second ping to the owner, naming what their silence cost. */
+function ownerStaleAlert(question, questionId, hours, customerCount) {
+  return [
+    `⏰ Still unanswered after ${hours} hour${hours === 1 ? "" : "s"}:`,
+    "",
+    `"${shorten(question, 300)}"`,
+    "",
+    `${customerCount} customer${customerCount === 1 ? " was" : "s were"} told we would get back to them, and ${customerCount === 1 ? "has" : "have"} now been told we still don't have an answer.`,
+    `Answer it with:  #a${questionId} your answer`,
+  ].join("\n");
+}
+
 function ownerLearnConfirmation(question) {
   return `✅ Learned: "${shorten(question, 160)}"\nYour AI employee will use this from now on.`;
 }
@@ -167,6 +191,8 @@ module.exports = {
   ownerQuestionList,
   ownerLearnConfirmation,
   customerFollowUp,
+  customerNoAnswerYet,
+  ownerStaleAlert,
   bookingReminder,
   LEARN_USAGE,
 };
