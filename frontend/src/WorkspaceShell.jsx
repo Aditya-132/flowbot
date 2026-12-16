@@ -317,7 +317,9 @@ export default function WorkspaceShell({
     if (page === "catalog") {
       const used = catalogProducts.length;
       const full = catalogLimit != null && used >= catalogLimit;
-      const blank = { name: "", price: "", currency: "₹", stock: "", description: "", image: "" };
+      // trackStock is form state, not a stored field: a product either has a stock
+      // number or it does not, and the toggle is how you say which.
+      const blank = { name: "", price: "", currency: "₹", stock: "", description: "", image: "", trackStock: false };
       const draft = productDraft;
       const set = (patch) => setProductDraft((old) => ({ ...old, ...patch }));
       return <div className="fbw-page fbl">
@@ -356,8 +358,25 @@ export default function WorkspaceShell({
               </div>
               <div>
                 <label className="fbl-label">Stock</label>
-                <input value={draft.stock} onChange={(e) => set({ stock: e.target.value })} placeholder="12"/>
-                <small className="fbl-unit">Leave empty if you do not track it</small>
+                <button type="button" onClick={() => set({ trackStock: !draft.trackStock, stock: draft.trackStock ? "" : draft.stock })}
+                  aria-pressed={draft.trackStock}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 9, width: "100%", cursor: "pointer", marginTop: 10,
+                    padding: "9px 12px", borderRadius: 9, fontSize: 12, fontWeight: 700, textAlign: "left",
+                    border: draft.trackStock ? "1px solid #bbf7d0" : "1px solid #e2e8f0",
+                    background: draft.trackStock ? "#ecfdf5" : "#f8fafc", color: draft.trackStock ? "#166534" : "#64748b",
+                  }}>
+                  <span style={{ width: 32, height: 18, borderRadius: 999, flexShrink: 0, position: "relative", background: draft.trackStock ? "#16a34a" : "#cbd5e1" }}>
+                    <span style={{ position: "absolute", top: 2, left: draft.trackStock ? 16 : 2, width: 14, height: 14, borderRadius: "50%", background: "#fff", transition: "left .15s" }}/>
+                  </span>
+                  {draft.trackStock ? "Tracking stock" : "Not tracking stock"}
+                </button>
+                {draft.trackStock && <input value={draft.stock} onChange={(e) => set({ stock: e.target.value })} placeholder="12" autoFocus/>}
+                <small className="fbl-unit">
+                  {draft.trackStock
+                    ? "Your AI Sales Employee may mention this number when it runs low."
+                    : "Off means it will never claim this product is running out."}
+                </small>
               </div>
             </div>
             <label className="fbl-label">Description</label>
@@ -384,7 +403,11 @@ export default function WorkspaceShell({
             <div className="fbl-actions">
               <button className="fbw-primary" disabled={productBusy || !draft.name.trim()} onClick={async () => {
                 setProductBusy(true); setProductError("");
-                try { await onSaveProduct?.(draft); setProductDraft(null); }
+                try {
+                  const { trackStock, ...product } = draft;
+                  await onSaveProduct?.({ ...product, stock: trackStock ? product.stock : "" });
+                  setProductDraft(null);
+                }
                 catch (error) { setProductError(error.message || "Could not save that product."); }
                 finally { setProductBusy(false); }
               }}>{productBusy ? "Saving…" : draft.id ? "Save changes" : "Add product"}</button>
@@ -407,7 +430,7 @@ export default function WorkspaceShell({
             {product.description && <div style={{fontSize:11,color:"#7b887f",marginTop:4,lineHeight:1.5}}>{product.description}</div>}
           </div>
           <div style={{display:"flex",gap:7,flexShrink:0}}>
-            <button className="fbw-secondary" onClick={() => { setProductError(""); setProductDraft({ ...blank, ...product }); }}>Edit</button>
+            <button className="fbw-secondary" onClick={() => { setProductError(""); setProductDraft({ ...blank, ...product, trackStock: !!String(product.stock || "").trim() }); }}>Edit</button>
             <button className="fbw-secondary" onClick={async () => {
               if (!window.confirm(`Remove "${product.name}" from your catalog?`)) return;
               try { await onDeleteProduct?.(product.id); } catch (error) { setProductError(error.message || "Could not remove that product."); }
