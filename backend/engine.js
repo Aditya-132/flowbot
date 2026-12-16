@@ -2410,7 +2410,10 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
 
     // Supplemental context from existing flow variables and owner-approved records.
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
+    // Pro is excluded because it builds its own, unfiltered version above: this one
+    // keeps only field names matching a fixed list, which is right for a block whose
+    // fields were always these, and wrong for one whose storage shape is dynamic.
+    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;
       const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
       const sessionFacts = Object.entries(session.vars || {})

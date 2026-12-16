@@ -7,6 +7,7 @@
 //   - what the owner said today, which outranks a PDF written months ago
 //   - who this customer is, so "when is my appointment?" does not need a phone number
 //   - which details we keep on file, learned from the records actually written
+//   - everything already saved about the person now typing, whatever it is called
 //
 // Everything here is text for a prompt, built from already-fetched rows. Keeping it
 // pure keeps it testable and keeps token budgets visible in one place.
@@ -72,6 +73,48 @@ function formatCustomerProfile(profile, now = Date.now()) {
   return lines.length > 1 ? lines.join("\n") : "";
 }
 
+const SENSITIVE = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+
+/**
+ * Everything already on file about the customer who just wrote in.
+ *
+ * Deliberately not filtered by a list of expected field names. The storage is dynamic —
+ * a clinic saves "allergy", a salon saves "preferred stylist", a gym saves "membership
+ * id" — and a whitelist silently drops exactly the details that make a returning
+ * customer feel known. Newest record wins per field; sensitive-looking keys never
+ * travel into a prompt at all.
+ */
+function formatCustomerRecord(records, { maxFields = 24, maxValue = 120 } = {}) {
+  const merged = new Map();
+  for (const record of records || []) {
+    const data = record && typeof record.data === "object" && !Array.isArray(record.data) ? record.data : null;
+    if (!data) continue;
+    for (const [key, value] of Object.entries(data)) {
+      const field = String(key).trim();
+      if (!field || SENSITIVE.test(field) || merged.has(field)) continue;
+      if (value == null || String(value).trim() === "") continue;
+      merged.set(field, clean(typeof value === "object" ? JSON.stringify(value) : value, maxValue));
+      if (merged.size >= maxFields) break;
+    }
+    if (merged.size >= maxFields) break;
+  }
+  if (!merged.size) return "";
+  const lines = ["ALREADY ON FILE FOR THIS CUSTOMER (from earlier conversations — use it, never ask for it again):"];
+  for (const [field, value] of merged) lines.push(`- ${field.replace(/_/g, " ")}: ${value}`);
+  lines.push("If something here looks out of date, confirm that one detail rather than starting over.");
+  return lines.join("\n");
+}
+
+/** Facts from the live conversation, kept whatever they are named. */
+function formatSessionFacts(vars, { maxFields = 10, maxValue = 120 } = {}) {
+  const entries = Object.entries(vars || {})
+    .filter(([key, value]) => key && !SENSITIVE.test(key) && value != null && String(value).trim() !== "")
+    .slice(0, maxFields);
+  if (!entries.length) return "";
+  return ["FROM THIS CONVERSATION SO FAR:", ...entries.map(([key, value]) =>
+    `- ${String(key).replace(/_/g, " ")}: ${clean(typeof value === "object" ? JSON.stringify(value) : value, maxValue)}`)].join("\n");
+}
+
 /** The record shape the employee has taught itself, so it knows what it keeps. */
 function formatRecordSchema(fields) {
   const known = (fields || []).filter((f) => f && f.field);
@@ -90,10 +133,18 @@ function formatRecordSchema(fields) {
  * Assemble the Pro additions. Capped as a whole: context is the one place where a
  * busy business quietly becomes an expensive one.
  */
-function buildProContext({ updates, profile, fields } = {}, { maxChars = 2200, now = Date.now() } = {}) {
-  const parts = [formatDailyUpdates(updates), formatCustomerProfile(profile, now), formatRecordSchema(fields)].filter(Boolean);
+function buildProContext({ updates, profile, record, vars, fields } = {}, { maxChars = 2600, now = Date.now() } = {}) {
+  // Order matters: today's news, then who they are, then what we hold on them, then
+  // this conversation, and only last the shape of the store — the least urgent of the five.
+  const parts = [
+    formatDailyUpdates(updates),
+    formatCustomerProfile(profile, now),
+    formatCustomerRecord(record),
+    formatSessionFacts(vars),
+    formatRecordSchema(fields),
+  ].filter(Boolean);
   if (!parts.length) return "";
   return parts.join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { formatDailyUpdates, formatCustomerProfile, formatRecordSchema, buildProContext, describeGap };
+module.exports = { formatDailyUpdates, formatCustomerProfile, formatCustomerRecord, formatSessionFacts, formatRecordSchema, buildProContext, describeGap };

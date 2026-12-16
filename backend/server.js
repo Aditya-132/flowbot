@@ -632,12 +632,15 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.getAiEmployeeProContext = async (nodeId) => {
     const node = (flow.nodes || []).find((n) => String(n.id) === String(nodeId));
     if (!employeeTypes.isProEmployee(node?.type)) return "";
-    const [updates, profile, fields] = await Promise.all([
+    const [updates, profile, record, fields] = await Promise.all([
       store.listAiEmployeeDailyUpdates(flow.id, nodeId, { liveOnly: true, limit: 10 }).catch(() => []),
       store.getAiEmployeeCustomerProfile(flow.id, nodeId, key, String(from || "")).catch(() => null),
+      // Keyed by contact, so a customer returning weeks later — long after their chat
+      // session was cleaned up — still arrives with everything already known about them.
+      store.listAiEmployeeRecords(flow.id, nodeId, 5, key).catch(() => []),
       store.listAiEmployeeRecordFields(flow.id, nodeId, 20).catch(() => []),
     ]);
-    return proContext.buildProContext({ updates, profile, fields });
+    return proContext.buildProContext({ updates, profile, record, vars: session.vars, fields });
   };
   hooks.saveAiEmployeeConversationMemory = async (nodeId, events) => {
     const { normalizeMemoryDelta } = require("./ai-employee-memory");

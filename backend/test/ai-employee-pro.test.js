@@ -34,6 +34,35 @@ test("a first-time contact gets no profile at all",()=>{
   assert.equal(P.formatCustomerProfile({messages:1,firstSeen:"2026-12-16T08:00:00Z",lastSeen:"2026-12-16T08:00:00Z",bookings:[]},NOW),"");
 });
 
+test("a returning customer's saved data comes back whatever the fields are called",()=>{
+  const text=P.formatCustomerRecord([
+    {data:{name:"Asha",allergy:"penicillin",membership_id:"GX-4471",preferred_stylist:"Meera",api_key:"sk-live-must-not-appear"}},
+    {data:{name:"Asha (old)",gluten_free:true}},
+  ]);
+  // Nothing here matches the original block's whitelist — that is the point.
+  assert.match(text,/allergy: penicillin/);
+  assert.match(text,/membership id: GX-4471/);
+  assert.match(text,/preferred stylist: Meera/);
+  assert.match(text,/gluten free: true/);
+  assert.doesNotMatch(text,/sk-live/);
+  assert.doesNotMatch(text,/api/i);
+  // Newest record wins per field.
+  assert.match(text,/name: Asha\n/);
+  assert.doesNotMatch(text,/Asha \(old\)/);
+  assert.match(text,/never ask for it again/i);
+  assert.equal(P.formatCustomerRecord([]),"");
+  assert.equal(P.formatCustomerRecord([{data:{}}]),"");
+});
+
+test("live conversation facts are kept under any name, minus secrets",()=>{
+  const text=P.formatSessionFacts({pet_name:"Bruno",quantity:3,otp:"884421",blank:""});
+  assert.match(text,/pet name: Bruno/);
+  assert.match(text,/quantity: 3/);
+  assert.doesNotMatch(text,/884421/);
+  assert.doesNotMatch(text,/blank/);
+  assert.equal(P.formatSessionFacts({}),"");
+});
+
 test("the record schema describes itself from what was saved",()=>{
   const text=P.formatRecordSchema([
     {field:"preferred_time",kind:"text",occurrences:12,sample:"evening"},
@@ -56,7 +85,9 @@ test("gaps read the way a person would say them",()=>{
 test("the whole block stays inside its character budget",()=>{
   const updates=Array.from({length:10},(_,i)=>({body:"x".repeat(300),created_at:"2026-12-16T04:00:00Z"}));
   const fields=Array.from({length:30},(_,i)=>({field:`field_${i}`,kind:"text",occurrences:i,sample:"y".repeat(60)}));
-  const built=P.buildProContext({updates,profile:{messages:9,firstSeen:"2026-01-01T00:00:00Z",lastSeen:"2026-12-01T00:00:00Z",bookings:[]},fields},{now:NOW});
-  assert.ok(built.length<=2200,`context was ${built.length} chars`);
+  const record=[{data:Object.fromEntries(Array.from({length:40},(_,i)=>[`detail_${i}`,"z".repeat(200)]))}];
+  const vars=Object.fromEntries(Array.from({length:20},(_,i)=>[`var_${i}`,"w".repeat(200)]));
+  const built=P.buildProContext({updates,profile:{messages:9,firstSeen:"2026-01-01T00:00:00Z",lastSeen:"2026-12-01T00:00:00Z",bookings:[]},record,vars,fields},{now:NOW});
+  assert.ok(built.length<=2600,`context was ${built.length} chars`);
   assert.equal(P.buildProContext({},{now:NOW}),"");
 });
