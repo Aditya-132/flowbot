@@ -30,6 +30,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
     await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS booking_time TEXT`);
     await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS slot_key TEXT`);
     await store.pool.query(`ALTER TABLE ai_employee_bookings ALTER COLUMN starts_at DROP NOT NULL`);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
     await store.pool.query(`DROP INDEX IF EXISTS ai_employee_bookings_active_slot`);
     await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);

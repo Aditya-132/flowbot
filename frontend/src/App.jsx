@@ -115,10 +115,16 @@ function Builder({ user, onAuthed, onLogout }) {
     let active = true;
     const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
     Promise.all(employees.map(async n => {
+      const label = n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
       try {
-        const result = await api.aiEmployeeLearning(botId,n.id);
-        return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:result.questions||[],knowledge:result.knowledge||[]};
-      } catch { return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:[],knowledge:[],error:true}; }
+        // Settings ride along with the questions: the owner numbers that receive
+        // escalations belong on the same page where those questions are answered.
+        const [result, settings] = await Promise.all([
+          api.aiEmployeeLearning(botId,n.id),
+          api.aiEmployeeSettings(botId,n.id).catch(() => ({})),
+        ]);
+        return {nodeId:n.id,employeeLabel:label,questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{}};
+      } catch { return {nodeId:n.id,employeeLabel:label,questions:[],knowledge:[],settings:{},error:true}; }
     })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
@@ -1044,6 +1050,7 @@ function Builder({ user, onAuthed, onLogout }) {
       onApproveLearning={async (nodeId, questionId, answer) => { await api.approveAiEmployeeLearning(botId,nodeId,questionId,answer); refreshLearning(); }}
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
+      onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
       onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}

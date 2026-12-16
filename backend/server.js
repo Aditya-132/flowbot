@@ -35,6 +35,7 @@ const whintaApi = require("./whinta");
 const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
+const learning = require("./ai-employee-learning");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -442,9 +443,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
-  hooks.getAiEmployeeKnowledge = async (nodeId, question) => {
+  hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
+    // What a person reads when this question is escalated: the customer's own words,
+    // never the retrieval query, which carries internal scheduler instructions with it.
+    const askedText = String(userText || question || "").slice(0, 500).trim() || q;
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
     const terms = normalizeAiEmployeeSearchTerms(q);
     const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
@@ -492,7 +496,23 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
     if (!combined.length && businessSpecific) {
-      await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
+      const queued = await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,askedText).catch(() => null);
+      if (queued) {
+        // Close the loop instead of leaving the question in a dashboard nobody opened:
+        // remember this customer so the owner's answer reaches them, ping the owner on
+        // WhatsApp, and tell the model to promise a follow-up rather than improvise one.
+        if (live && from) {
+          await store.addAiEmployeeLearningWaiter(queued.id,flow.id,nodeId,from,channel).catch(() => null);
+        }
+        if (live && Number(queued.occurrences) === 1) {
+          alertAiEmployeeOwners(flow,nodeId,queued).catch((e) => console.error("ai employee owner alert failed:",e.message));
+        }
+        combined.push(
+          "NO VERIFIED ANSWER EXISTS for this question, and it has just been escalated to the business owner. " +
+          "Tell the customer plainly that you are checking this with the team and will reply here shortly. " +
+          "Never invent prices, availability, policies or timings to fill the gap."
+        );
+      }
     }
     return combined;
   };
@@ -511,9 +531,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
         slot_key TEXT NOT NULL, starts_at TIMESTAMPTZ, timezone TEXT NOT NULL DEFAULT 'UTC',
         status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
         notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), reminded_at TIMESTAMPTZ
       )
     `);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
     await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     const date = String(action.date || "").trim();
@@ -542,6 +563,13 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
           [id,flow.id,nodeId,contact,String(action.customerName || "").slice(0,120),
            String(action.customerPhone || from || "").slice(0,40),date,time,slotKey,timezone,String(action.notes || "").slice(0,1000)]);
+        // The owner finds out an appointment was booked when it happens, not when they
+        // next open the dashboard. Fire-and-forget: a failed alert must not fail a booking.
+        notifyAiEmployeeOwners(flow, nodeId,
+          `📅 New appointment booked by your AI employee\n\n${date}${time ? ` at ${time}` : ""} (${timezone})\n` +
+          `${String(action.customerName || "Customer").slice(0, 120)} · ${String(action.customerPhone || from || "").slice(0, 40)}` +
+          (action.notes ? `\n\nNote: ${String(action.notes).slice(0, 200)}` : "")
+        ).catch((e) => console.error("booking owner alert failed:", e.message));
         return { status: "created", bookingId: inserted.rows[0].id };
       } catch (error) {
         if (error.code === "23505") return { status: "slot_full" };
@@ -822,6 +850,10 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
+    // Owner teaching the AI Employee (#a<id>, #learn, #q). Like resolver commands these
+    // are checked before the echo guard, because the owner may well be messaging from
+    // the business's own device.
+    if (await handleAiEmployeeOwnerCommand(f, incoming, sendFn)) return;
     if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
     const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, { voiceInput: incoming.isVoice === true });
     const customerReplies = [];
@@ -863,6 +895,120 @@ async function sendToCustomer(flow, channel, to, text) {
   if (channel === "wasender" && flow.wasender) return wasenderApi.sendText(flow.wasender, to, text);
   if (channel === "widget") return; // delivered by the widget's poll
   throw new Error(`no credentials to send on channel "${channel}"`);
+}
+
+// ---------------------------------------------------------------------------
+// AI Employee: owner-in-the-loop learning.
+//
+// A question the employee cannot answer used to stop at a database row. These two
+// functions carry it the rest of the way: out to the owner's WhatsApp, and back to
+// every customer who was left waiting once the owner replies.
+// ---------------------------------------------------------------------------
+
+// The owner is reached on the bot's own provider, never on the asking customer's
+// channel — a widget visitor's question still has to reach a phone.
+const ownerPushChannel = (flow) => String(flow.provider || "");
+
+async function notifyAiEmployeeOwners(flow, nodeId, text) {
+  const settings = await store.getAiEmployeeSettings(flow.id, nodeId).catch(() => null);
+  if (!learning.alertsEnabled(settings)) return 0;
+  const channel = ownerPushChannel(flow);
+  let sent = 0;
+  for (const owner of learning.ownerNumbers(settings)) {
+    try { await sendToCustomer(flow, channel, owner, text); sent += 1; }
+    catch (e) { console.error(`ai employee owner alert to ${owner} failed:`, e.message); }
+  }
+  return sent;
+}
+
+async function alertAiEmployeeOwners(flow, nodeId, question) {
+  return notifyAiEmployeeOwners(flow, nodeId, learning.ownerAlert(question.question, question.id, 1));
+}
+
+// Owner commands sent to the bot's own number: #a<id> <answer>, #learn q | a, #q.
+// Returns true when the message was an owner command, so it never enters the engine.
+async function handleAiEmployeeOwnerCommand(f, incoming, sendFn) {
+  const command = learning.parseOwnerCommand(incoming.text);
+  if (!command) return false;
+  const employeeNodes = (f.nodes || []).filter((n) => ["ai_employee", "ai_employee_sarvam"].includes(n.type));
+  if (!employeeNodes.length) return false;
+
+  // Owner numbers are configured per AI Employee block, so the sender picks the block.
+  let node = null;
+  for (const candidate of employeeNodes) {
+    const settings = await store.getAiEmployeeSettings(f.id, candidate.id).catch(() => null);
+    if (settings && learning.isOwnerNumber(settings, incoming.from)) { node = candidate; break; }
+  }
+  // Not a configured owner: a customer whose message merely starts with "#" must still
+  // reach the bot normally.
+  if (!node) return false;
+
+  const reply = async (text) => {
+    try { await sendFn(text, incoming.from); }
+    catch (e) { console.error("ai employee owner reply failed:", e.message); }
+  };
+
+  if (command.kind === "list") {
+    const rows = await store.listOpenAiEmployeeLearningQuestionsForBot(f.id).catch(() => []);
+    await reply(learning.ownerQuestionList(rows));
+    return true;
+  }
+  if (command.kind === "answer_missing_text") {
+    await reply(`Add the answer after the id, like:\n#a${command.questionId} We open at 9am on Sundays.`);
+    return true;
+  }
+  if (command.kind === "learn_malformed") {
+    await reply(learning.LEARN_USAGE);
+    return true;
+  }
+  if (command.kind === "learn") {
+    if (!command.question || !command.answer) { await reply(learning.LEARN_USAGE); return true; }
+    try {
+      await store.addAiEmployeeVerifiedKnowledge(f.id, node.id, command.question, command.answer);
+      await reply(learning.ownerLearnConfirmation(command.question));
+    } catch (e) {
+      console.error("ai employee #learn failed:", e.message);
+      await reply("Could not save that just now. Please try again.");
+    }
+    return true;
+  }
+
+  // command.kind === "answer"
+  const question = await store.getAiEmployeeLearningQuestion(f.id, command.questionId).catch(() => null);
+  if (!question) { await reply(`No open question #${command.questionId} on this bot. Send #q to see the list.`); return true; }
+  if (question.status !== "open") { await reply(`Question #${command.questionId} was already answered.`); return true; }
+  try {
+    await store.approveAiEmployeeLearningQuestion(f.id, question.node_id, question.id, command.answer);
+  } catch (e) {
+    console.error("ai employee owner answer failed:", e.message);
+    await reply("Could not save that answer just now. Please try again.");
+    return true;
+  }
+  const delivered = await deliverLearningAnswer(f, question, command.answer);
+  await reply(learning.ownerAnswerConfirmation(question.question, delivered));
+  return true;
+}
+
+// Send a freshly approved answer to everyone who asked while it was missing. Both ways
+// of answering — the owner's WhatsApp reply and the Learning Center's Approve button —
+// come through here, so the waiting customer hears back either way.
+//
+// Claim-then-send: the waiters are marked answered inside the claiming UPDATE, so a
+// double approval cannot message the same customer twice.
+async function deliverLearningAnswer(flow, question, answer) {
+  const waiters = await store.claimAiEmployeeLearningWaiters(question.id).catch(() => []);
+  if (!waiters.length) return 0;
+  const followUp = learning.customerFollowUp(question.question, answer);
+  let delivered = 0;
+  for (const waiter of waiters) {
+    const channel = waiter.channel || ownerPushChannel(flow);
+    try {
+      await sendToCustomer(flow, channel, waiter.contact, followUp);
+      delivered += 1;
+      store.logChatMessages(flow.id, `${flow.id}|${waiter.contact}`, channel, [["out", followUp]]).catch(() => {});
+    } catch (e) { console.error(`learning follow-up to ${waiter.contact} failed:`, e.message); }
+  }
+  return delivered;
 }
 
 const NODE_LIMIT = 150;
@@ -1772,7 +1918,10 @@ app.post("/api/flows/:id/ai-employee/:nodeId/learning/:questionId/approve", wrap
   if(!answer || answer.length>6000) return res.status(400).json({error:"Write an approved answer (up to 6,000 characters)."});
   try {
     const knowledge=await store.approveAiEmployeeLearningQuestion(f.id,req.params.nodeId,req.params.questionId,answer);
-    res.json({knowledge});
+    // Approving here is the same promise as answering over WhatsApp: the customers who
+    // were told "I'm checking with the team" get their answer.
+    const delivered=await deliverLearningAnswer(f,{id:req.params.questionId,question:knowledge?.question||""},answer);
+    res.json({knowledge,delivered});
   } catch(error) {
     if(["learning_question_not_found","learning_question_not_open"].includes(error.message))
       return res.status(error.message==="learning_question_not_found"?404:409).json({error:error.message});
@@ -2079,6 +2228,56 @@ if (!process.env.VERCEL) {
   setInterval(() => processBroadcasts().catch((e) => console.error("broadcast tick failed:", e.message)), 15000).unref();
 }
 
+// Appointment reminders for AI Employee bookings. This rides the broadcast cron rather
+// than adding a schedule of its own, so an existing FlowBot install gains reminders
+// without touching whatever scheduler is already hitting /api/cron/broadcasts.
+//
+// Opt-in per block: bookingReminderMinutes in the block's settings is how far ahead to
+// remind. Absent or 0 means the owner has not asked for reminders, and nothing is sent.
+let bookingRemindersRunning = false;
+async function sendDueBookingReminders() {
+  if (bookingRemindersRunning) return { reminded: 0 };
+  bookingRemindersRunning = true;
+  let reminded = 0;
+  try {
+    // One wide sweep, then each block's own lead time decides — a block set to remind
+    // 2 hours ahead must not fire on a booking a different block wants flagged a day out.
+    const due = await store.listDueAiEmployeeBookingReminders(1440, 100);
+    for (const booking of due) {
+      const settings = await store.getAiEmployeeSettings(booking.bot_id, booking.node_id).catch(() => null);
+      const lead = Number(settings?.bookingReminderMinutes || 0);
+      if (!Number.isFinite(lead) || lead <= 0) continue;
+      const minutesAway = (new Date(booking.starts_at_effective).getTime() - Date.now()) / 60000;
+      if (minutesAway > lead) continue;
+
+      const flow = await store.get(booking.bot_id).catch(() => null);
+      if (!flow || !flow.active) continue;
+      const to = String(booking.customer_phone || booking.contact || "").trim();
+      if (!to) continue;
+      // Mark first: a reminder that was sent but not marked would repeat every minute,
+      // which is far worse for the customer than one that is marked but never arrives.
+      if (!(await store.markAiEmployeeBookingReminded(booking.id).catch(() => false))) continue;
+      const channel = ownerPushChannel(flow);
+      const text = learning.bookingReminder(booking, flow.name || "");
+      try {
+        await sendToCustomer(flow, channel, to, text);
+        reminded += 1;
+        store.logChatMessages(flow.id, `${flow.id}|${to}`, channel, [["out", text]]).catch(() => {});
+      } catch (e) { console.error(`booking reminder for ${booking.id} failed:`, e.message); }
+    }
+  } catch (e) {
+    // The bookings table is created lazily by the booking router, so an install that has
+    // never used the scheduler simply has nothing to remind about.
+    if (!/relation .* does not exist/i.test(e.message)) console.error("booking reminders failed:", e.message);
+  } finally {
+    bookingRemindersRunning = false;
+  }
+  return { reminded };
+}
+if (!process.env.VERCEL) {
+  setInterval(() => sendDueBookingReminders().catch((e) => console.error("reminder tick failed:", e.message)), 60000).unref();
+}
+
 // Cron entry point (Vercel Cron / any external scheduler). Drains queued
 // broadcasts and runs session/message cleanup — the serverless stand-in for the
 // background timers above. Vercel automatically sends "Authorization: Bearer
@@ -2091,10 +2290,11 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   }
   // cron-job.org gives up after 30s, so stay under that; leftovers resume on the next minute's hit
   await processBroadcasts(20000);
+  const reminders = await sendDueBookingReminders();
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   const accountPurge = await store.purgeExpiredAccounts();
-  res.json({ ok: true, ...accountPurge });
+  res.json({ ok: true, ...reminders, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,

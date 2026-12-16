@@ -68,7 +68,7 @@ export default function WorkspaceShell({
   onOpenInbox, onOpenBroadcast, onOpenData, onRunTimeMachine, onToggleHeatmap,
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
-  onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge,
+  onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge, onSaveLearningSettings,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -76,6 +76,8 @@ export default function WorkspaceShell({
   const [learningDrafts, setLearningDrafts] = React.useState({});
   const [learningBusy, setLearningBusy] = React.useState({});
   const [learningError, setLearningError] = React.useState("");
+  // Drafts for the per-employee alert settings; undefined means "show what is saved".
+  const [alertDrafts, setAlertDrafts] = React.useState({});
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -109,12 +111,44 @@ export default function WorkspaceShell({
       {aiEmployeeLearningRows.map(employee => <section key={employee.nodeId} style={{marginBottom:24}}>
         <div className="fbw-section-head"><div><h3>{employee.employeeLabel}</h3><p>Questions waiting for staff review and approved business knowledge.</p></div></div>
         {employee.error && <div className="fbw-empty">Could not load this employee's Learning Center. Refresh the page and try again.</div>}
+        {(() => {
+          const saved = employee.settings || {};
+          const draft = alertDrafts[employee.nodeId] || {};
+          const numbers = draft.numbers ?? (Array.isArray(saved.learningOwnerNumbers) ? saved.learningOwnerNumbers.join(", ") : String(saved.learningOwnerNumbers || ""));
+          const lead = draft.lead ?? String(saved.bookingReminderMinutes || "");
+          const key = employee.nodeId + ":settings";
+          const edit = (patch) => setAlertDrafts(old => ({...old, [employee.nodeId]: {numbers, lead, ...old[employee.nodeId], ...patch}}));
+          return <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
+            <b style={{fontSize:12}}>Reach you on WhatsApp</b>
+            <p style={{margin:"6px 0 12px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
+              When your employee hits a question it cannot answer, it messages these numbers and holds the customer.
+              Answer from your phone with <code>#a&lt;id&gt; your answer</code> — everyone waiting gets it and the employee
+              remembers it. <code>#q</code> lists open questions, and <code>#learn question | answer</code> teaches something nobody asked yet.
+            </p>
+            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",marginBottom:4}}>Owner WhatsApp numbers</label>
+            <input value={numbers} onChange={e=>edit({numbers:e.target.value})} placeholder="+91 73850 41646, +91 98492 69933"
+              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
+            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",margin:"12px 0 4px"}}>Appointment reminder (minutes before)</label>
+            <input value={lead} onChange={e=>edit({lead:e.target.value.replace(/[^\d]/g,"")})} inputMode="numeric" placeholder="120 — leave empty for no reminders"
+              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
+            <div className="fbw-actions" style={{marginTop:10}}>
+              <button className="fbw-primary" disabled={!!learningBusy[key]} onClick={async()=>{
+                setLearningBusy(old=>({...old,[key]:true}));setLearningError("");
+                try {
+                  await onSaveLearningSettings?.(employee.nodeId, saved, {learningOwnerNumbers:numbers, bookingReminderMinutes:Number(lead||0)});
+                  setAlertDrafts(old=>({...old,[employee.nodeId]:undefined}));
+                } catch(error){ setLearningError(error.message||"Could not save these settings."); }
+                finally { setLearningBusy(old=>({...old,[key]:false})); }
+              }}>{learningBusy[key]?"Saving…":"Save"}</button>
+            </div>
+          </div>;
+        })()}
         <div className="fbw-section-head"><div><h3>Unanswered questions</h3><p>{employee.questions.length} waiting for approval</p></div></div>
         {!employee.questions.length && <div className="fbw-empty">No unanswered business questions right now.</div>}
         <div className="fbw-list">{employee.questions.map(question => {
           const key = employee.nodeId + ":" + question.id;
           return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
-            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}><span className="fbw-bot-mark">?</span><div className="fbw-list-main"><b>{question.question}</b><small>Asked {question.occurrences} time{question.occurrences===1?"":"s"} · Last seen {new Date(question.last_seen).toLocaleString()}</small></div></div>
+            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}><span className="fbw-bot-mark">?</span><div className="fbw-list-main"><b>{question.question}</b><small>Asked {question.occurrences} time{question.occurrences===1?"":"s"} · Last seen {new Date(question.last_seen).toLocaleString()}{Number(question.waiting)>0 ? ` · ${question.waiting} customer${Number(question.waiting)===1?"":"s"} waiting for this answer` : ""}</small></div></div>
             <textarea aria-label="Approved business answer" placeholder="Write the correct, business-approved answer…" value={learningAnswers[key]||""} onChange={e=>setLearningAnswers(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:12,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
             <div className="fbw-actions" style={{marginTop:9}}><button className="fbw-primary" disabled={!!learningBusy[key]||!String(learningAnswers[key]||"").trim()} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onApproveLearning?.(employee.nodeId,question.id,learningAnswers[key]);setLearningAnswers(old=>({...old,[key]:""}));}catch(error){setLearningError(error.message||"Could not approve this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>{learningBusy[key]?"Saving…":"Approve & Teach"}</button></div>
           </div>;

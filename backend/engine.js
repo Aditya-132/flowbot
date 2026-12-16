@@ -2331,8 +2331,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const knowledgeQuery = schedulerEnabled
         ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
         : t;
+      // The retrieval query may carry internal scheduler instructions; the customer's own
+      // words go along separately, because that is what a human ends up reading when the
+      // question is escalated.
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery).catch(() => [])
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, t).catch(() => [])
         : [];
       employeeConfig = {
         ...c,
@@ -2517,7 +2520,10 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
 }
 
 function isNewBookingRequest(text) {
-  return /\bbook\s+(?:me|my|an?\s+)?(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+  // Each filler word carries its own trailing space, so "book my appointment" and
+  // "book me a meeting" match as readily as "book appointment" — the old group
+  // swallowed the word but not the space after it, and missed the common phrasings.
+  return /\bbook\s+(?:(?:me|my|an?)\s+){0,2}(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
 }
 
 function claimsBookingConfirmation(reply) {

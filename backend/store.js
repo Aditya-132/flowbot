@@ -613,6 +613,30 @@ async function init() {
   await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_verified_knowledge_scope
     ON ai_employee_verified_knowledge (bot_id,node_id,status,updated_at DESC);`);
 
+  // Customers who asked something the employee could not answer. The question row is
+  // deduplicated across everyone who asked it; this remembers each individual asker so
+  // the owner's eventual answer can be delivered back to all of them.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_learning_waiters (
+      id BIGSERIAL PRIMARY KEY,
+      question_id BIGINT NOT NULL REFERENCES ai_employee_learning_questions(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      contact TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','answered')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      answered_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_learning_waiter_dedupe
+    ON ai_employee_learning_waiters (question_id,contact) WHERE status='waiting';`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_learning_waiter_scope
+    ON ai_employee_learning_waiters (bot_id,node_id,status,created_at DESC);`);
+
+  // Appointment reminders are sent once per booking; the timestamp is the sent marker.
+  await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
+
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -743,10 +767,77 @@ module.exports = {
     return rows[0]||null;
   },
   listAiEmployeeLearningQuestions: async (botId,nodeId) => {
-    const {rows}=await pool.query(`SELECT id,question,occurrences,first_seen,last_seen
-      FROM ai_employee_learning_questions WHERE bot_id=$1 AND node_id=$2 AND status='open'
-      ORDER BY last_seen DESC,id DESC LIMIT 200`,[String(botId),String(nodeId)]);
+    const {rows}=await pool.query(`SELECT q.id,q.question,q.occurrences,q.first_seen,q.last_seen,
+        (SELECT COUNT(*)::int FROM ai_employee_learning_waiters w
+          WHERE w.question_id=q.id AND w.status='waiting') AS waiting
+      FROM ai_employee_learning_questions q WHERE q.bot_id=$1 AND q.node_id=$2 AND q.status='open'
+      ORDER BY q.last_seen DESC,q.id DESC LIMIT 200`,[String(botId),String(nodeId)]);
     return rows;
+  },
+  // Every open question on the bot, across blocks — what the owner sees over WhatsApp,
+  // where there is no block to pick from.
+  listOpenAiEmployeeLearningQuestionsForBot: async (botId) => {
+    const {rows}=await pool.query(`SELECT id,node_id,question,occurrences,last_seen,
+        (SELECT COUNT(*)::int FROM ai_employee_learning_waiters w
+          WHERE w.question_id=ai_employee_learning_questions.id AND w.status='waiting') AS waiting
+      FROM ai_employee_learning_questions WHERE bot_id=$1 AND status='open'
+      ORDER BY last_seen DESC,id DESC LIMIT 20`,[String(botId)]);
+    return rows;
+  },
+  getAiEmployeeLearningQuestion: async (botId,questionId) => {
+    if(!/^\d+$/.test(String(questionId||""))) return null;
+    const {rows}=await pool.query(`SELECT id,node_id,question,status FROM ai_employee_learning_questions
+      WHERE bot_id=$1 AND id=$2`,[String(botId),String(questionId)]);
+    return rows[0]||null;
+  },
+  addAiEmployeeLearningWaiter: async (questionId,botId,nodeId,contact,channel) => {
+    const who=String(contact||"").trim();
+    if(!questionId||!who) return null;
+    const {rows}=await pool.query(`INSERT INTO ai_employee_learning_waiters
+      (question_id,bot_id,node_id,contact,channel) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT DO NOTHING RETURNING id`,
+      [String(questionId),String(botId),String(nodeId),who,String(channel||"")]);
+    return rows[0]||null;
+  },
+  // Claim the people waiting on a question: returns them and marks them answered in one
+  // statement, so a retry or a second owner reply cannot message the same customer twice.
+  claimAiEmployeeLearningWaiters: async (questionId) => {
+    if(!questionId) return [];
+    const {rows}=await pool.query(`UPDATE ai_employee_learning_waiters
+      SET status='answered',answered_at=now()
+      WHERE question_id=$1 AND status='waiting'
+      RETURNING contact,channel`,[String(questionId)]);
+    return rows;
+  },
+  // Appointments starting within the lead window that have not been reminded yet.
+  // Date-only bookings are skipped: without a time there is no sensible moment to
+  // remind at, and guessing one would wake customers at the wrong hour.
+  listDueAiEmployeeBookingReminders: async (leadMinutes=120,limit=50) => {
+    const start=`COALESCE(b.starts_at,((b.booking_date::text||' '||b.booking_time)::timestamp AT TIME ZONE b.timezone))`;
+    const {rows}=await pool.query(`
+      SELECT b.id,b.bot_id,b.node_id,b.contact,b.customer_name,b.customer_phone,
+             b.booking_date,b.booking_time,b.timezone,${start} AS starts_at_effective
+        FROM ai_employee_bookings b
+       WHERE b.status='confirmed' AND b.reminded_at IS NULL
+         AND (b.starts_at IS NOT NULL OR b.booking_time IS NOT NULL)
+         AND ${start} > now()
+         AND ${start} <= now() + make_interval(mins => $1::int)
+       ORDER BY starts_at_effective ASC LIMIT $2`,[Number(leadMinutes)||120,Number(limit)||50]);
+    return rows;
+  },
+  markAiEmployeeBookingReminded: async (bookingId) => {
+    const {rowCount}=await pool.query(`UPDATE ai_employee_bookings SET reminded_at=now()
+      WHERE id=$1 AND reminded_at IS NULL`,[String(bookingId)]);
+    return rowCount>0;
+  },
+  addAiEmployeeVerifiedKnowledge: async (botId,nodeId,question,answer) => {
+    const q=String(question||"").replace(/\s+/g," ").trim().slice(0,1200);
+    const a=String(answer||"").trim().slice(0,6000);
+    if(!q||!a) throw new Error("question_and_answer_required");
+    const {rows}=await pool.query(`INSERT INTO ai_employee_verified_knowledge
+      (bot_id,node_id,question,answer,status) VALUES ($1,$2,$3,$4,'active')
+      RETURNING id,question,answer,created_at,updated_at`,[String(botId),String(nodeId),q,a]);
+    return rows[0];
   },
   listAiEmployeeVerifiedKnowledge: async (botId,nodeId) => {
     const {rows}=await pool.query(`SELECT id,question,answer,created_at,updated_at
@@ -811,7 +902,16 @@ module.exports = {
     return rows[0]?.settings || {};
   },
   setAiEmployeeSettings: async (botId,nodeId,settings) => {
-    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false};
+    // Whitelist: anything not named here is dropped, so a new setting must be added
+    // both to this shape and to whoever reads it.
+    const reminderMinutes=Math.trunc(Number(settings?.bookingReminderMinutes));
+    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false,
+      // Owner-in-the-loop learning: who gets escalations, and whether they are sent.
+      learningOwnerNumbers:require("./ai-employee-learning").ownerNumbers(settings),
+      learningOwnerAlerts:settings?.learningOwnerAlerts!==false,
+      // Appointment reminder lead time in minutes; 0 (or absent) means no reminders.
+      // Capped at a week, below which an out-of-range value is treated as "off".
+      bookingReminderMinutes:Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0};
     const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
       ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
       [String(botId),String(nodeId),JSON.stringify(safe)]);
