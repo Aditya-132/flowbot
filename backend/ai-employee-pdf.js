@@ -36,6 +36,57 @@ function splitPage(pageText, pageNumber, { maxChars = 1400, overlap = 120 } = {}
   return chunks;
 }
 
+const FACT_PATTERNS = [
+  ["email", /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi],
+  ["url", /\\bhttps?:\\/\\/[^\\s<>"]+/gi],
+  ["phone", /(?:\\+?\\d[\\d ().-]{7,}\\d)/g],
+  ["price", /(?:₹|Rs\\.?|INR|\\$|USD|€|EUR|£|GBP)\\s?\\d[\\d,]*(?:\\.\\d{1,2})?/gi],
+  ["date", /\\b(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2},?\\s+\\d{4})\\b/gi],
+  ["identifier", /\\b(?:SKU|item|product|model|code|ref(?:erence)?)\\s*[:#-]?\\s*[A-Z0-9][A-Z0-9._/-]{2,}\\b/gi],
+];
+
+function extractDocumentFacts(pageTexts) {
+  const facts = [];
+  const seen = new Set();
+  const add = (type, value, page, source) => {
+    const cleanValue = String(value || "").trim().replace(/[.,;:]+$/, "");
+    const key = type + "|" + cleanValue.toLowerCase();
+    if (!cleanValue || seen.has(key) || cleanValue.length > 180) return;
+    seen.add(key);
+    facts.push({ type, value: cleanValue, page, source: String(source || "").trim().slice(0, 260) });
+  };
+  (Array.isArray(pageTexts) ? pageTexts : []).forEach((pageText, index) => {
+    const page = normalizePageText(pageText);
+    for (const [type, pattern] of FACT_PATTERNS) {
+      pattern.lastIndex = 0;
+      let match;
+      while ((match = pattern.exec(page)) && facts.length < 800) {
+        const start = Math.max(0, page.lastIndexOf("\\n", match.index) + 1);
+        const end = page.indexOf("\\n", match.index);
+        add(type, match[0], index + 1, page.slice(start, end < 0 ? Math.min(page.length, match.index + 180) : end));
+      }
+    }
+  });
+  return facts;
+}
+
+function scoreDocumentFacts(facts, question, limit = 24) {
+  const terms = String(question || "").toLowerCase().match(/[a-z0-9]{2,}/g) || [];
+  const uniqueTerms = [...new Set(terms)];
+  return (Array.isArray(facts) ? facts : []).map((fact) => {
+    const haystack = [fact.type, fact.value, fact.source].join(" ").toLowerCase();
+    const score = uniqueTerms.reduce((sum, term) => sum + (haystack.includes(term) ? (fact.value.toLowerCase().includes(term) ? 3 : 1) : 0), 0);
+    return { ...fact, score };
+  }).filter((fact) => fact.score > 0).sort((a, b) => b.score - a.score || a.page - b.page).slice(0, limit);
+}
+
+function formatDocumentFacts(facts) {
+  const list = Array.isArray(facts) ? facts : [];
+  if (!list.length) return "";
+  return "[Exact facts detected in uploaded PDF — verify against source excerpts]\n" +
+    list.map((fact) => `- ${fact.type}: ${fact.value} (PDF page ${fact.page}) | Source: ${fact.source}`).join("\\n");
+}
+
 function buildPdfIndex(pageTexts, options = {}) {
   const pages = Array.isArray(pageTexts) ? pageTexts : [];
   const chunks = [];
@@ -48,18 +99,23 @@ function buildPdfIndex(pageTexts, options = {}) {
     chunks.push(...pageChunks);
     pageManifest.push({ page: i + 1, characters: text.length, chunks: pageChunks.length, readable: text.length > 0 });
   }
+  const facts = extractDocumentFacts(pages);
   return {
     chunks,
+    facts,
     manifest: {
-      version: 1,
+      version: 2,
       extraction: "pdf-parse-text-layout",
       pageCount: pages.length,
       readablePages: pageManifest.filter((p) => p.readable).length,
       unreadablePages: pageManifest.filter((p) => !p.readable).map((p) => p.page),
       extractedCharacters,
       chunkCount: chunks.length,
+      factCount: facts.length,
+      factTypes: [...new Set(facts.map((fact) => fact.type))],
       preservesSourceText: true,
       pages: pageManifest,
+      facts,
     },
   };
 }
@@ -110,4 +166,4 @@ function buildBotStructureJson(nodes, employeeNodeId, maxChars = 18000) {
   return result;
 }
 
-module.exports = { normalizePageText, splitPage, buildPdfIndex, buildBotStructureJson };
+module.exports = { normalizePageText, splitPage, buildPdfIndex, extractDocumentFacts, scoreDocumentFacts, formatDocumentFacts, buildBotStructureJson };
