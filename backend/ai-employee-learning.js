@@ -12,6 +12,7 @@
 //   #a12 <answer>              answer open question 12
 //   #learn <question> | <answer>   teach a fact nobody asked for yet
 //   #q                         list the open questions
+//   #update <text>             post today's update (closed early, new offer, staff out)
 // They mirror the existing "#<ticket id>" resolver command, so one number can do both.
 
 const MAX_QUESTION = 1200;
@@ -83,6 +84,10 @@ function parseOwnerCommand(text) {
       answer: body.slice(split + 1).trim().slice(0, MAX_ANSWER),
     };
   }
+
+  const update = /^#\s*update\s+([\s\S]+)$/i.exec(clean);
+  if (update) return { kind: "update", body: update[1].trim().slice(0, 600) };
+  if (/^#\s*update\s*$/i.test(clean)) return { kind: "update_missing_text" };
 
   if (/^#\s*q(uestions)?\s*$/i.test(clean)) return { kind: "list" };
   return null;
@@ -162,6 +167,16 @@ function ownerLearnConfirmation(question) {
   return `✅ Learned: "${shorten(question, 160)}"\nYour AI employee will use this from now on.`;
 }
 
+/** Confirms a note the owner posted from their phone. */
+function ownerUpdateConfirmation(body, hours) {
+  const until = hours > 0
+    ? `It stays live for ${hours} hour${hours === 1 ? "" : "s"}, then expires on its own.`
+    : "It stays live until you remove it from the Learning Center.";
+  return [`📌 Noted: "${shorten(body, 200)}"`, until, "Your employee will follow this over anything older."].join("\n");
+}
+
+const UPDATE_USAGE = "To post today's update, send:\n#update <what changed>\n\nExample:\n#update Closing at 5pm today — Dr. Shah is away.";
+
 const LEARN_USAGE = "To teach an answer, send:\n#learn <question> | <answer>\n\nExample:\n#learn Do you offer home visits? | Yes, within 10 km for ₹300 extra.";
 
 /** Appointment reminder for the customer, in the business's own timezone. */
@@ -190,6 +205,8 @@ module.exports = {
   ownerAnswerConfirmation,
   ownerQuestionList,
   ownerLearnConfirmation,
+  ownerUpdateConfirmation,
+  UPDATE_USAGE,
   customerFollowUp,
   customerNoAnswerYet,
   ownerStaleAlert,

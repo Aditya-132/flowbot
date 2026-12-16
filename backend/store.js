@@ -637,6 +637,42 @@ async function init() {
   // Appointment reminders are sent once per booking; the timestamp is the sent marker.
   await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
 
+  // --- AI Employee Pro only -------------------------------------------------
+  // What the owner tells the employee today: "closed at 5", "new offer", "Dr. Shah is
+  // on leave". A PDF is the manual and changes rarely; this is the day's news, outranks
+  // the manual while it is live, and expires on its own so stale notices cannot leak.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_daily_updates (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'dashboard',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      expires_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_daily_updates_live
+    ON ai_employee_daily_updates (bot_id,node_id,created_at DESC);`);
+
+  // The shape of what the employee keeps about customers, learned from the records it
+  // actually writes rather than declared up front. Every JSONB key it has ever saved
+  // shows up here with how often it is used, which is what lets the Data view render
+  // columns and lets the employee tell a customer what it already has on file.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_record_fields (
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      field TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'text',
+      occurrences INTEGER NOT NULL DEFAULT 1,
+      sample TEXT NOT NULL DEFAULT '',
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (bot_id,node_id,field)
+    );
+  `);
+
 }
 
 // Serverless-safe schema init: run init() at most once per instance, memoizing
@@ -816,6 +852,88 @@ module.exports = {
       RETURNING contact,channel`,[String(questionId),cutoff]);
     return rows;
   },
+  // --- AI Employee Pro: daily updates ---------------------------------------
+  addAiEmployeeDailyUpdate: async (botId,nodeId,body,{source="dashboard",hours=24}={}) => {
+    const text=String(body||"").replace(/\s+/g," ").trim().slice(0,600);
+    if(!text) throw new Error("update_body_required");
+    // hours <= 0 pins the note until the owner removes it; anything else expires itself.
+    const ttl=Number(hours);
+    const {rows}=await pool.query(`INSERT INTO ai_employee_daily_updates (bot_id,node_id,body,source,expires_at)
+      VALUES ($1,$2,$3,$4,CASE WHEN $5::int > 0 THEN now() + make_interval(hours => $5::int) ELSE NULL END)
+      RETURNING id,body,source,created_at,expires_at`,
+      [String(botId),String(nodeId),text,String(source).slice(0,32),Number.isFinite(ttl)?Math.trunc(ttl):24]);
+    return rows[0];
+  },
+  listAiEmployeeDailyUpdates: async (botId,nodeId,{liveOnly=true,limit=20}={}) => {
+    const {rows}=await pool.query(`SELECT id,body,source,created_at,expires_at
+      FROM ai_employee_daily_updates WHERE bot_id=$1 AND node_id=$2
+        AND ($3::bool IS NOT TRUE OR expires_at IS NULL OR expires_at > now())
+      ORDER BY created_at DESC LIMIT $4`,
+      [String(botId),String(nodeId),liveOnly,Number(limit)||20]);
+    return rows;
+  },
+  deleteAiEmployeeDailyUpdate: async (botId,nodeId,updateId) => {
+    if(!/^\d+$/.test(String(updateId||""))) return false;
+    const {rowCount}=await pool.query(`DELETE FROM ai_employee_daily_updates
+      WHERE bot_id=$1 AND node_id=$2 AND id=$3`,[String(botId),String(nodeId),String(updateId)]);
+    return rowCount>0;
+  },
+
+  // --- AI Employee Pro: dynamic record schema -------------------------------
+  // Learned from each record written, so the stored shape describes itself. Values are
+  // only sampled to show the owner what a field looks like — a short, redacted example.
+  registerAiEmployeeRecordFields: async (botId,nodeId,data) => {
+    if(!data||typeof data!=="object"||Array.isArray(data)) return 0;
+    const entries=Object.entries(data).slice(0,40);
+    if(!entries.length) return 0;
+    const SENSITIVE=/(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+    const rows=[];
+    for(const [rawKey,value] of entries){
+      const field=String(rawKey).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,64);
+      if(!field||SENSITIVE.test(field)) continue;
+      const kind=value==null?"text":Array.isArray(value)?"list":typeof value==="number"?"number":typeof value==="boolean"?"boolean":
+        /^\d{4}-\d{2}-\d{2}/.test(String(value))?"date":"text";
+      const sample=SENSITIVE.test(String(value))?"":String(typeof value==="object"?JSON.stringify(value):value).slice(0,60);
+      rows.push([field,kind,sample]);
+    }
+    if(!rows.length) return 0;
+    const values=rows.map((_,i)=>`($1,$2,$${i*3+3},$${i*3+4},$${i*3+5})`).join(",");
+    await pool.query(`INSERT INTO ai_employee_record_fields (bot_id,node_id,field,kind,sample) VALUES ${values}
+      ON CONFLICT (bot_id,node_id,field) DO UPDATE SET
+        occurrences=ai_employee_record_fields.occurrences+1,
+        last_seen=now(),
+        sample=CASE WHEN EXCLUDED.sample<>'' THEN EXCLUDED.sample ELSE ai_employee_record_fields.sample END`,
+      [String(botId),String(nodeId),...rows.flat()]);
+    return rows.length;
+  },
+  listAiEmployeeRecordFields: async (botId,nodeId,limit=40) => {
+    const {rows}=await pool.query(`SELECT field,kind,occurrences,sample,first_seen,last_seen
+      FROM ai_employee_record_fields WHERE bot_id=$1 AND node_id=$2
+      ORDER BY occurrences DESC,field ASC LIMIT $3`,[String(botId),String(nodeId),Number(limit)||40]);
+    return rows;
+  },
+
+  // --- AI Employee Pro: who this customer is --------------------------------
+  // One round trip for the things a human colleague would simply remember: how long
+  // they have been a customer, how often they talk to us, and their appointments.
+  // sessionKey identifies the conversation; bookingContact is the phone the booking
+  // rows were written under — the two differ, and a profile needs both.
+  getAiEmployeeCustomerProfile: async (botId,nodeId,sessionKey,bookingContact) => {
+    const who=String(sessionKey||"");
+    const booked=String(bookingContact||sessionKey||"");
+    if(!who) return null;
+    const [chat,bookings]=await Promise.all([
+      pool.query(`SELECT count(*)::int AS messages,min(ts) AS first_seen,max(ts) AS last_seen
+        FROM chat_messages WHERE bot_id=$1 AND session_key=$2 AND direction='in'`,[String(botId),who]),
+      pool.query(`SELECT booking_date,booking_time,status,timezone
+        FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND contact=ANY($3::text[])
+        ORDER BY booking_date DESC LIMIT 5`,[String(botId),String(nodeId),[...new Set([who,booked])]]).catch(()=>({rows:[]})),
+    ]);
+    const stats=chat.rows[0]||{};
+    if(!Number(stats.messages) && !bookings.rows.length) return null;
+    return {messages:Number(stats.messages||0),firstSeen:stats.first_seen||null,lastSeen:stats.last_seen||null,bookings:bookings.rows};
+  },
+
   // Customers still waiting on a question the owner has not answered, grouped by the
   // question so one timeout message can cover everyone who asked it.
   listStaleAiEmployeeLearningWaiters: async (hours,limit=50) => {

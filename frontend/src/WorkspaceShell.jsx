@@ -69,6 +69,7 @@ export default function WorkspaceShell({
   onLoadBot, onOpenBuilder, onLogout, onOpenAI, onOpenShare, onOpenBilling,
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
   onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge, onSaveLearningSettings,
+  onAddDailyUpdate, onDeleteDailyUpdate,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -78,6 +79,7 @@ export default function WorkspaceShell({
   const [learningError, setLearningError] = React.useState("");
   // Drafts for the per-employee alert settings; undefined means "show what is saved".
   const [alertDrafts, setAlertDrafts] = React.useState({});
+  const [updateDrafts, setUpdateDrafts] = React.useState({});
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -153,6 +155,63 @@ export default function WorkspaceShell({
             </div>
           </div>;
         })()}
+        {employee.isPro && (() => {
+          const draft = updateDrafts[employee.nodeId] || {};
+          const body = draft.body ?? "";
+          const pinned = draft.pinned === true;
+          const key = employee.nodeId + ":update";
+          const live = (employee.updates || []).filter(u => !u.expires_at || new Date(u.expires_at) > new Date());
+          return <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
+            <b style={{fontSize:12}}>Today's updates</b>
+            <p style={{margin:"6px 0 12px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
+              What changed today — closing early, a staff member away, a new offer. Your employee follows these over
+              anything in its documents, and each note expires after a day unless you pin it. You can also post one from
+              your phone with <code>#update closing at 5pm today</code>.
+            </p>
+            <textarea value={body} onChange={e=>setUpdateDrafts(old=>({...old,[employee.nodeId]:{...draft,body:e.target.value}}))}
+              rows={2} placeholder="Closing at 5pm today — Dr. Shah is away."
+              style={{display:"block",width:"100%",boxSizing:"border-box",padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
+            <label style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"#64748b",marginTop:9}}>
+              <input type="checkbox" checked={pinned} onChange={e=>setUpdateDrafts(old=>({...old,[employee.nodeId]:{...draft,body,pinned:e.target.checked}}))}/>
+              Keep until I remove it (otherwise it expires in 24 hours)
+            </label>
+            <div className="fbw-actions" style={{marginTop:9}}>
+              <button className="fbw-primary" disabled={!!learningBusy[key]||!body.trim()} onClick={async()=>{
+                setLearningBusy(old=>({...old,[key]:true}));setLearningError("");
+                try { await onAddDailyUpdate?.(employee.nodeId, body.trim(), pinned ? 0 : 24); setUpdateDrafts(old=>({...old,[employee.nodeId]:undefined})); }
+                catch(error){ setLearningError(error.message||"Could not post that update."); }
+                finally { setLearningBusy(old=>({...old,[key]:false})); }
+              }}>{learningBusy[key]?"Posting…":"Post update"}</button>
+            </div>
+            {!live.length && <div className="fbw-empty" style={{marginTop:12,textAlign:"left"}}>No updates live right now — your employee is going by its documents and verified answers.</div>}
+            {live.map(update => <div key={update.id} style={{display:"flex",gap:10,alignItems:"flex-start",marginTop:12,paddingTop:12,borderTop:"1px solid #eef2f0"}}>
+              <span className="fbw-bot-mark">📌</span>
+              <div className="fbw-list-main" style={{flex:1}}>
+                <b style={{fontWeight:600}}>{update.body}</b>
+                <small>{update.expires_at ? `Expires ${new Date(update.expires_at).toLocaleString()}` : "Pinned until you remove it"} · posted from {update.source === "whatsapp" ? "WhatsApp" : "the dashboard"}</small>
+              </div>
+              <button className="fbw-secondary" disabled={!!learningBusy[key+update.id]} onClick={async()=>{
+                setLearningBusy(old=>({...old,[key+update.id]:true}));
+                try { await onDeleteDailyUpdate?.(employee.nodeId, update.id); }
+                catch(error){ setLearningError(error.message||"Could not remove that update."); }
+                finally { setLearningBusy(old=>({...old,[key+update.id]:false})); }
+              }}>Remove</button>
+            </div>)}
+          </div>;
+        })()}
+        {employee.isPro && !!(employee.fields || []).length && <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
+          <b style={{fontSize:12}}>What it keeps on file</b>
+          <p style={{margin:"6px 0 10px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
+            Learned from the records it has actually saved — no schema to define. Your employee reuses these names so one
+            customer's details stay together.
+          </p>
+          <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
+            {employee.fields.map(field => <span key={field.field} title={field.sample ? `e.g. ${field.sample}` : ""}
+              style={{fontSize:11,padding:"5px 9px",borderRadius:999,background:"#f1f5f3",border:"1px solid #e2e8f0",color:"#334155"}}>
+              {String(field.field).replace(/_/g," ")} <span style={{opacity:.6}}>· {field.kind} · {field.occurrences}×</span>
+            </span>)}
+          </div>
+        </div>}
         <div className="fbw-section-head"><div><h3>Unanswered questions</h3><p>{employee.questions.length} waiting for approval</p></div></div>
         {!employee.questions.length && <div className="fbw-empty">No unanswered business questions right now.</div>}
         <div className="fbw-list">{employee.questions.map(question => {

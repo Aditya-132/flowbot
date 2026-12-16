@@ -37,6 +37,7 @@ const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
+const proContext = require("./ai-employee-pro");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -626,6 +627,18 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const conversationMemory=await store.getAiEmployeeConversationMemory(flow.id,nodeId,key);
     return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at})),conversationMemory};
   };
+  // AI Employee Pro only: today's owner updates, who this customer is, and the record
+  // shape the employee has taught itself. The original blocks never call this.
+  hooks.getAiEmployeeProContext = async (nodeId) => {
+    const node = (flow.nodes || []).find((n) => String(n.id) === String(nodeId));
+    if (!employeeTypes.isProEmployee(node?.type)) return "";
+    const [updates, profile, fields] = await Promise.all([
+      store.listAiEmployeeDailyUpdates(flow.id, nodeId, { liveOnly: true, limit: 10 }).catch(() => []),
+      store.getAiEmployeeCustomerProfile(flow.id, nodeId, key, String(from || "")).catch(() => null),
+      store.listAiEmployeeRecordFields(flow.id, nodeId, 20).catch(() => []),
+    ]);
+    return proContext.buildProContext({ updates, profile, fields });
+  };
   hooks.saveAiEmployeeConversationMemory = async (nodeId, events) => {
     const { normalizeMemoryDelta } = require("./ai-employee-memory");
     return store.appendAiEmployeeMemoryEvents(flow.id,nodeId,key,normalizeMemoryDelta(events));
@@ -641,7 +654,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if(!keys.length || keys.length>30) return null;
     const recordId=action.action==="update"?action.recordId:null;
     // Conflict detection and persistence share one transaction/advisory slot lock.
-    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
+    const saved=await store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
+    // Pro learns its own storage shape from the records it writes; the original blocks
+    // keep writing exactly as before, with nothing derived from them.
+    if(employeeTypes.isProEmployee((flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.type))
+      store.registerAiEmployeeRecordFields(flow.id,nodeId,action.data).catch(()=>{});
+    return saved;
   };
 
   // AI Employee is the conversation owner when a bot has exactly one employee
@@ -969,6 +987,22 @@ async function handleAiEmployeeOwnerCommand(f, incoming, sendFn) {
   }
   if (command.kind === "learn_malformed") {
     await reply(learning.LEARN_USAGE);
+    return true;
+  }
+  if (command.kind === "update_missing_text") {
+    await reply(learning.UPDATE_USAGE);
+    return true;
+  }
+  if (command.kind === "update") {
+    try {
+      // A note sent from a phone is about today; it expires itself a day later so a
+      // forgotten "closing early" cannot still be true next week.
+      await store.addAiEmployeeDailyUpdate(f.id, node.id, command.body, { source: "whatsapp", hours: 24 });
+      await reply(learning.ownerUpdateConfirmation(command.body, 24));
+    } catch (e) {
+      console.error("ai employee #update failed:", e.message);
+      await reply("Could not save that update just now. Please try again.");
+    }
     return true;
   }
   if (command.kind === "learn") {
@@ -1911,6 +1945,42 @@ app.get("/api/flows/:id/ai-employee/:nodeId/records/:recordId/history", wrap(asy
   const f=await store.get(req.params.id);
   if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
   res.json({history:await store.getAiEmployeeRecordHistory(f.id,req.params.nodeId,req.params.recordId)});
+}));
+
+// --- AI Employee Pro: daily updates and the learned record shape -------------
+// Pro-only by design: an original block has no place to show these and no code that
+// reads them, so the route behaves as if the block does not exist.
+const proEmployeeNode=(flow,nodeId)=>{
+  const node=aiEmployeeNode(flow,nodeId);
+  return employeeTypes.isProEmployee(node?.type)?node:null;
+};
+app.get("/api/flows/:id/ai-employee/:nodeId/updates", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const [updates,fields]=await Promise.all([
+    store.listAiEmployeeDailyUpdates(f.id,req.params.nodeId,{liveOnly:false,limit:30}),
+    store.listAiEmployeeRecordFields(f.id,req.params.nodeId,40),
+  ]);
+  res.json({updates,fields});
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/updates", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const body=String(req.body?.body||"").trim();
+  if(!body) return res.status(400).json({error:"Write the update first."});
+  if(body.length>600) return res.status(400).json({error:"Keep an update under 600 characters."});
+  // hours 0 pins it until removed; the default expires it a day later.
+  const hours=req.body?.hours==null?24:Number(req.body.hours);
+  if(!Number.isFinite(hours) || hours<0 || hours>720) return res.status(400).json({error:"Hours must be between 0 and 720."});
+  const update=await store.addAiEmployeeDailyUpdate(f.id,req.params.nodeId,body,{source:"dashboard",hours});
+  res.status(201).json({update});
+}));
+app.delete("/api/flows/:id/ai-employee/:nodeId/updates/:updateId", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const removed=await store.deleteAiEmployeeDailyUpdate(f.id,req.params.nodeId,req.params.updateId);
+  if(!removed) return res.status(404).json({error:"Update not found"});
+  res.json({ok:true});
 }));
 
 app.get("/api/flows/:id/ai-employee/:nodeId/learning", wrap(async (req,res) => {

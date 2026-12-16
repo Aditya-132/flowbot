@@ -2402,6 +2402,13 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       };
     }
 
+    // AI Employee Pro only: the owner's updates for today, who this customer is, and
+    // the record shape it keeps. Appended last so it outranks the older context above.
+    if (cur.type === "ai_employee_pro" && hooks?.getAiEmployeeProContext) {
+      const extra = await hooks.getAiEmployeeProContext(cur.id).catch(() => "");
+      if (extra) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + extra };
+    }
+
     // Supplemental context from existing flow variables and owner-approved records.
     if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
       const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;

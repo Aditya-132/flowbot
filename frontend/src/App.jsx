@@ -119,12 +119,16 @@ function Builder({ user, onAuthed, onLogout }) {
       try {
         // Settings ride along with the questions: the owner numbers that receive
         // escalations belong on the same page where those questions are answered.
-        const [result, settings] = await Promise.all([
+        // Daily updates and the learned record shape are Pro-only routes, so an
+        // original block never asks for them.
+        const isPro = n.type === "ai_employee_pro";
+        const [result, settings, pro] = await Promise.all([
           api.aiEmployeeLearning(botId,n.id),
           api.aiEmployeeSettings(botId,n.id).catch(() => ({})),
+          isPro ? api.aiEmployeeUpdates(botId,n.id).catch(() => ({updates:[],fields:[]})) : Promise.resolve({updates:[],fields:[]}),
         ]);
-        return {nodeId:n.id,employeeLabel:label,isPro:n.type==="ai_employee_pro",questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{}};
-      } catch { return {nodeId:n.id,employeeLabel:label,isPro:n.type==="ai_employee_pro",questions:[],knowledge:[],settings:{},error:true}; }
+        return {nodeId:n.id,employeeLabel:label,isPro,questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{},updates:pro.updates||[],fields:pro.fields||[]};
+      } catch { return {nodeId:n.id,employeeLabel:label,isPro:n.type==="ai_employee_pro",questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
     })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
@@ -1051,6 +1055,8 @@ function Builder({ user, onAuthed, onLogout }) {
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      onAddDailyUpdate={async (nodeId, body, hours) => { await api.addAiEmployeeUpdate(botId,nodeId,body,hours); refreshLearning(); }}
+      onDeleteDailyUpdate={async (nodeId, updateId) => { await api.deleteAiEmployeeUpdate(botId,nodeId,updateId); refreshLearning(); }}
       onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
