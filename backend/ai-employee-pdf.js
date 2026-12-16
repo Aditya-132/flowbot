@@ -192,6 +192,7 @@ function buildPdfIndex(pageTexts, options = {}) {
   return {
     chunks,
     facts,
+    tables,
     manifest: {
       version: 2,
       extraction: "pdf-parse-text-layout",
