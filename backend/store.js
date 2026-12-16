@@ -568,6 +568,8 @@ async function init() {
       PRIMARY KEY (bot_id, node_id)
     );
   `);
+  await pool.query(`ALTER TABLE ai_employee_documents
+    ADD COLUMN IF NOT EXISTS document_manifest JSONB NOT NULL DEFAULT '{}'::jsonb;`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_employee_knowledge_chunks (
       bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
