@@ -10,14 +10,28 @@
 // says exactly that.
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const DEFAULT_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+// Hosted vision models are retired faster than a deploy cycle — the first id here was
+// already gone by the time photos shipped. So this is a list, tried in order, and the
+// one that answers is remembered for the life of the process. GROQ_VISION_MODEL still
+// overrides everything, for the day a new model lands before this list is updated.
+const DEFAULT_MODELS = ["qwen/qwen3.8-27b", "meta-llama/llama-4-scout-17b-16e-instruct"];
+const DEFAULT_MODEL = DEFAULT_MODELS[0];
+let workingModel = null;
 
 // Only formats WhatsApp actually delivers as photos. A PDF or a video arrives as a
 // document and is not this block's job.
 const SUPPORTED = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
 const MAX_BYTES = 4 * 1024 * 1024;
 
-const model = () => String(process.env.GROQ_VISION_MODEL || DEFAULT_MODEL).trim();
+// Candidates for this call: an explicit override alone, or the known list with the
+// model that last worked moved to the front.
+function candidates() {
+  const override = String(process.env.GROQ_VISION_MODEL || "").trim();
+  if (override) return [override];
+  if (workingModel) return [workingModel, ...DEFAULT_MODELS.filter((m) => m !== workingModel)];
+  return [...DEFAULT_MODELS];
+}
+const model = () => candidates()[0];
 
 function normalizeMime(contentType) {
   const mime = String(contentType || "").split(";")[0].trim().toLowerCase();
@@ -43,12 +57,29 @@ async function readImage(buffer, contentType, instructions, { maxChars = 1200, s
 
   const task = String(instructions || "").trim() ||
     "Describe what this image shows, in plain language, in no more than four sentences.";
+  let lastModelError = null;
+  for (const candidate of candidates()) {
+    try {
+      const text = await callGroq(candidate, task, mime, buffer, maxChars, signal);
+      workingModel = candidate;
+      return text;
+    } catch (error) {
+      // Only a rejected model is worth retrying with another one. A bad key, a rate
+      // limit or an oversized image would fail identically on every candidate.
+      if (error?.code !== "BAD_MODEL") throw error;
+      lastModelError = error;
+    }
+  }
+  throw lastModelError;
+}
+
+async function callGroq(modelId, task, mime, buffer, maxChars, signal) {
   const res = await fetch(GROQ_URL, {
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: model(),
+      model: modelId,
       // Low temperature: this is extraction, not writing. The same photo should not
       // read differently on a retry.
       temperature: 0.1,
@@ -68,8 +99,10 @@ async function readImage(buffer, contentType, instructions, { maxChars = 1200, s
     if (res.status === 401 || res.status === 403) throw new VisionError("AUTH", "The GROQ_API_KEY was rejected.");
     if (res.status === 429) throw new VisionError("RATE_LIMIT", "The image reader is rate limited right now.");
     if (/model|decommission|not found/i.test(detail)) {
+      // Carry Groq's own words: the next person debugging this should not have to
+      // guess whether the model was retired, renamed or simply not on this account.
       throw new VisionError("BAD_MODEL",
-        `Groq rejected the vision model "${model()}". Set GROQ_VISION_MODEL to a current one.`);
+        `Groq rejected the vision model "${modelId}". ${String(detail).slice(0, 160)}`);
     }
     throw new VisionError("PROVIDER", `Image reading failed (${res.status}).`);
   }

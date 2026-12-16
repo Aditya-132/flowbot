@@ -107,13 +107,37 @@ test("the photo travels inline, and the model id stays swappable",async()=>{
   }
 });
 
-test("a retired model id is reported as something the owner can fix",async()=>{
+test("a retired model is retried on the next one, and Groq's own words survive",async()=>{
   const key=process.env.GROQ_API_KEY, realFetch=global.fetch;
   process.env.GROQ_API_KEY="test-key";
-  global.fetch=async()=>({ok:false,status:400,text:async()=>'{"error":{"message":"The model `x` has been decommissioned"}}'});
+  const tried=[];
+  // First candidate retired, second answers — exactly what happened in production when
+  // llama-4-scout disappeared from under a shipped default.
+  global.fetch=async(url,options)=>{
+    const modelId=JSON.parse(options.body).model;
+    tried.push(modelId);
+    if (tried.length===1) return {ok:false,status:400,text:async()=>'{"error":{"message":"The model `'+modelId+'` has been decommissioned"}}'};
+    return {ok:true,status:200,json:async()=>({choices:[{message:{content:"A red apple."}}]})};
+  };
   try {
+    assert.equal(await vision.readImage(Buffer.from("x"),"image/jpeg","read"),"A red apple.");
+    assert.equal(tried.length,2,"should have moved on to the next candidate");
+    // Every candidate rejected: the caller gets Groq's reason, not just "bad model".
+    tried.length=0;
+    global.fetch=async(url,options)=>({ok:false,status:400,text:async()=>'{"error":{"message":"The model `'+JSON.parse(options.body).model+'` does not exist"}}'});
     await assert.rejects(() => vision.readImage(Buffer.from("x"),"image/jpeg","read"),
-      (e) => e.code==="BAD_MODEL" && /GROQ_VISION_MODEL/.test(e.message));
+      (e) => e.code==="BAD_MODEL" && /does not exist/.test(e.message));
+  } finally { global.fetch=realFetch; if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key; }
+});
+
+test("a bad key is not retried against every model in the list",async()=>{
+  const key=process.env.GROQ_API_KEY, realFetch=global.fetch;
+  process.env.GROQ_API_KEY="test-key";
+  let calls=0;
+  global.fetch=async()=>{ calls+=1; return {ok:false,status:401,text:async()=>"unauthorized"}; };
+  try {
+    await assert.rejects(() => vision.readImage(Buffer.from("x"),"image/jpeg","read"), (e) => e.code==="AUTH");
+    assert.equal(calls,1,"a rejected key fails the same way on every model — try it once");
   } finally { global.fetch=realFetch; if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key; }
 });
 
