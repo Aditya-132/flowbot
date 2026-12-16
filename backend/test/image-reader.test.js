@@ -195,3 +195,17 @@ test("a configured acknowledgement is used exactly as written",async()=>{
   assert.equal(replies[0], "Received your x-ray: No fracture.");
   assert.doesNotMatch(replies[0], /here's what I can see/i);
 });
+
+test("the read-out can be switched off without losing the variable",async()=>{
+  const quiet = { id:"t1", nodes:[
+    { id:"w1", type:"welcome", config:{ message:"Hi!" } },
+    { id:"img1", type:"image_reader", config:{ prompt:"Send a photo.", field:"image_1_text", showOutput:false } },
+    { id:"ok1", type:"text", config:{ message:"(next block)" } },
+  ], edges:[{ from:"w1", fromPort:0, to:"img1" }, { from:"img1", fromPort:0, to:"ok1" }] };
+  const session = { state:null, vars:{} };
+  await handleMessage(quiet, "hi", session, null, false, {});
+  const replies = await handleMessage(quiet, "", session, null, false, photoHooks("A red apple."));
+  // Silent to the customer, still readable by every block downstream.
+  assert.deepEqual(replies, ["(next block)"]);
+  assert.equal(session.vars.image_1_text, "A red apple.");
+});

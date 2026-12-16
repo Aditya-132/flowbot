@@ -769,7 +769,8 @@ function Builder({ user, onAuthed, onLogout }) {
     const view = canvasRef.current;
     const baseX = (view?.scrollLeft || 0) + 120;
     const baseY = (view?.scrollTop || 0) + 80;
-    const n = { id: uid(), type, x: baseX + Math.random() * 120, y: baseY + Math.random() * 140, config: NODE_TYPES[type].defaults() };
+    // Defaults see the canvas so a block can number itself against its own kind.
+    const n = { id: uid(), type, x: baseX + Math.random() * 120, y: baseY + Math.random() * 140, config: NODE_TYPES[type].defaults(nodes) };
     setNodes((ns) => [...ns, n]); setSel(n.id); markDirty();
     return true;
   };
