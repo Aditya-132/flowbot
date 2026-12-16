@@ -88,7 +88,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
-  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
@@ -96,6 +96,13 @@ function Builder({ user, onAuthed, onLogout }) {
   const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
   const [aiEmployeeMemoryRows, setAiEmployeeMemoryRows] = useState([]);
   const [aiEmployeeLearningRows, setAiEmployeeLearningRows] = useState([]);
+  // The product library is workspace-wide, so it loads with the page rather than with
+  // whichever bot happens to be open.
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [catalogImport, setCatalogImport] = useState(null);
+  const [catalogImportBusy, setCatalogImportBusy] = useState(false);
+  const [catalogLimit, setCatalogLimit] = useState(null);
+  const [catalogTick, setCatalogTick] = useState(0);
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -133,6 +140,15 @@ function Builder({ user, onAuthed, onLogout }) {
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
   const refreshLearning = () => setLearningRefreshTick(value => value + 1);
+  useEffect(() => {
+    if (workspacePage !== "catalog") return;
+    let active = true;
+    api.catalogProducts()
+      .then(result => { if (!active) return; setCatalogProducts(result.products || []); setCatalogLimit(result.limit ?? null); })
+      .catch(() => { if (active) setCatalogProducts([]); });
+    return () => { active = false; };
+  }, [workspacePage, catalogTick]);
+  const refreshCatalog = () => setCatalogTick(value => value + 1);
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
@@ -1057,6 +1073,15 @@ function Builder({ user, onAuthed, onLogout }) {
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      catalogProducts={catalogProducts}
+      catalogLimit={catalogLimit}
+      onSaveProduct={async (product) => {
+        if (product.id) await api.updateCatalogProduct(product.id, product);
+        else await api.addCatalogProduct(product);
+        refreshCatalog();
+      }}
+      onDeleteProduct={async (id) => { await api.deleteCatalogProduct(id); refreshCatalog(); }}
+      onUploadProductImage={(file) => api.uploadMiniStoreImage(file)}
       onAddDailyUpdate={async (nodeId, body, hours) => { await api.addAiEmployeeUpdate(botId,nodeId,body,hours); refreshLearning(); }}
       onDeleteDailyUpdate={async (nodeId, updateId) => { await api.deleteAiEmployeeUpdate(botId,nodeId,updateId); refreshLearning(); }}
       onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
@@ -1165,6 +1190,59 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
       
+      {/* Catalog picker: copies chosen products into the selected Store Catalog block,
+          respecting the per-block limit the plan already enforces on save. */}
+      {catalogImport && (
+        <div role="dialog" aria-modal="true" aria-label="Import products from your Catalog"
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", display: "grid", placeItems: "center", zIndex: 70, padding: 16 }}
+          onClick={(e) => { if (e.target === e.currentTarget) setCatalogImport(null); }}>
+          <div style={{ width: "min(560px, 100%)", maxHeight: "80vh", overflow: "auto", boxSizing: "border-box", borderRadius: 16, padding: 20, background: "#fff" }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>Import from your Catalog</div>
+            <p style={{ margin: "7px 0 14px", color: "#64748b", fontSize: 12, lineHeight: 1.6 }}>
+              Pick what this block should sell. They are copied in, so editing them here leaves your Catalog untouched.
+            </p>
+            {catalogImport.products.map((product) => {
+              const picked = !!catalogImport.picked[product.id];
+              return (
+                <label key={product.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 10px", borderRadius: 10, cursor: "pointer", border: picked ? "1px solid #86efac" : "1px solid #e2e8f0", background: picked ? "#f0fdf4" : "#fff", marginBottom: 7 }}>
+                  <input type="checkbox" checked={picked}
+                    onChange={() => setCatalogImport((old) => ({ ...old, picked: { ...old.picked, [product.id]: !old.picked[product.id] } }))} />
+                  {product.image && <img src={product.image} alt="" style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 8 }} />}
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ display: "block", fontSize: 12.5 }}>{product.name}</b>
+                    <small style={{ color: "#64748b", fontSize: 11 }}>
+                      {[product.price ? `${product.currency || ""}${product.price}` : "", String(product.stock || "").trim() ? `stock ${product.stock}` : ""].filter(Boolean).join(" · ")}
+                    </small>
+                  </span>
+                </label>
+              );
+            })}
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <button type="button" style={{ ...S.primaryBtn, flex: 1 }}
+                onClick={() => {
+                  const chosen = catalogImport.products.filter((p) => catalogImport.picked[p.id]);
+                  if (!chosen.length) { setCatalogImport(null); return; }
+                  const node = nodes.find((n) => n.id === catalogImport.nodeId);
+                  const existing = node?.config?.products || [];
+                  // Same shape the block already stores, so nothing downstream has to know
+                  // these came from the library.
+                  const incoming = chosen.map((p) => ({
+                    name: p.name, price: Number(String(p.price).replace(/[^\d.]/g, "")) || p.price || "",
+                    specifications: p.description || "", description: p.description || "",
+                    image: p.image || "", ...(String(p.stock || "").trim() ? { stock: p.stock } : {}),
+                  }));
+                  updateConfig(catalogImport.nodeId, { products: [...existing, ...incoming], currency: node?.config?.currency || chosen[0].currency || "₹" });
+                  flash(`${chosen.length} product${chosen.length === 1 ? "" : "s"} imported. Save the bot to keep them.`);
+                  setCatalogImport(null);
+                }}>
+                Import selected
+              </button>
+              <button type="button" style={{ ...S.secondaryBtn, flex: 1 }} onClick={() => setCatalogImport(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
@@ -2123,6 +2201,28 @@ function Builder({ user, onAuthed, onLogout }) {
                     config={selNode.config}
                     onChange={(patch) => updateConfig(selNode.id, patch)}
                   />
+                )}
+                {/* Import from the workspace catalog, so a product typed once is not
+                    retyped into every block that sells it. The block's own plan limit
+                    still decides how many fit. */}
+                {selNode.type === "store_catalog" && (
+                  <Field label="Import from your Catalog">
+                    <button style={{ ...S.secondaryBtn, width: "100%" }} disabled={catalogImportBusy}
+                      onClick={async () => {
+                        setCatalogImportBusy(true);
+                        try {
+                          const { products = [] } = await api.catalogProducts();
+                          if (!products.length) { flash("Your Catalog is empty — add products in the Catalog page first.", true); return; }
+                          setCatalogImport({ nodeId: selNode.id, products, picked: {} });
+                        } catch (error) { flash(error.message || "Could not load your Catalog.", true); }
+                        finally { setCatalogImportBusy(false); }
+                      }}>
+                      {catalogImportBusy ? "Loading…" : "📦 Pick products from Catalog"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 6, lineHeight: 1.5 }}>
+                      Products live in the Catalog page. Importing copies them in, so editing one here does not change your Catalog.
+                    </div>
+                  </Field>
                 )}
 
                 {selNode.type === "global_variables" && (<>

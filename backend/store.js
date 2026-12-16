@@ -637,6 +637,25 @@ async function init() {
   // Appointment reminders are sent once per booking; the timestamp is the sent marker.
   await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
 
+  // The owner's product library: one list per workspace, imported into whichever
+  // Store Catalog blocks need it. Kept at the user level rather than per bot, because
+  // a business that runs three bots sells the same things through all of them.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS catalog_products (
+      id BIGSERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      price TEXT NOT NULL DEFAULT '',
+      currency TEXT NOT NULL DEFAULT '₹',
+      stock TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS catalog_products_owner ON catalog_products (user_id, created_at DESC);`);
+
   // --- AI Employee Pro only -------------------------------------------------
   // What the owner tells the employee today: "closed at 5", "new offer", "Dr. Shah is
   // on leave". A PDF is the manual and changes rarely; this is the day's news, outranks
@@ -852,6 +871,45 @@ module.exports = {
       RETURNING contact,channel`,[String(questionId),cutoff]);
     return rows;
   },
+  // --- Product library ------------------------------------------------------
+  listCatalogProducts: async (userId, limit = 1000) => {
+    const { rows } = await pool.query(
+      `SELECT id,name,price,currency,stock,description,image,created_at,updated_at
+         FROM catalog_products WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2`,
+      [String(userId), Number(limit) || 1000]);
+    return rows;
+  },
+  countCatalogProducts: async (userId) => {
+    const { rows } = await pool.query("SELECT COUNT(*)::int AS total FROM catalog_products WHERE user_id=$1", [String(userId)]);
+    return rows[0]?.total || 0;
+  },
+  // Every field is stored as given except for trimming and length caps — a price is
+  // text because "₹1,999" and "From 500" are both things businesses actually write.
+  saveCatalogProduct: async (userId, product, productId = null) => {
+    const value = (field, max) => String(product?.[field] ?? "").trim().slice(0, max);
+    const name = value("name", 120);
+    if (!name) throw new Error("product_name_required");
+    const fields = [name, value("price", 40), value("currency", 8) || "₹", value("stock", 24), value("description", 600), value("image", 600)];
+    if (productId) {
+      const { rows } = await pool.query(
+        `UPDATE catalog_products SET name=$3,price=$4,currency=$5,stock=$6,description=$7,image=$8,updated_at=now()
+          WHERE id=$1 AND user_id=$2 RETURNING id,name,price,currency,stock,description,image,created_at,updated_at`,
+        [String(productId), String(userId), ...fields]);
+      if (!rows[0]) throw new Error("product_not_found");
+      return rows[0];
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO catalog_products (user_id,name,price,currency,stock,description,image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,price,currency,stock,description,image,created_at,updated_at`,
+      [String(userId), ...fields]);
+    return rows[0];
+  },
+  deleteCatalogProduct: async (userId, productId) => {
+    if (!/^\d+$/.test(String(productId || ""))) return false;
+    const { rowCount } = await pool.query("DELETE FROM catalog_products WHERE id=$1 AND user_id=$2", [String(productId), String(userId)]);
+    return rowCount > 0;
+  },
+
   // --- AI Employee Pro: daily updates ---------------------------------------
   addAiEmployeeDailyUpdate: async (botId,nodeId,body,{source="dashboard",hours=24}={}) => {
     const text=String(body||"").replace(/\s+/g," ").trim().slice(0,600);

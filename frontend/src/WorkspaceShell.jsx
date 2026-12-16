@@ -15,6 +15,7 @@ const NAV = [
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
     ["learning", "✦", "Learning Center"],
+    ["catalog", "▦", "Catalog"],
   ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
@@ -38,6 +39,7 @@ const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
+  catalog: ["Catalog", "Your product list — add once here, import into any bot's Store Catalog block."],
   "lead-finder": ["Columbus Leads", "Discover and research B2B prospects across countries, with public-source evidence for every lead."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
@@ -70,6 +72,7 @@ export default function WorkspaceShell({
   onOpenActivation, onAddIntegrationBlock, hasPremiumAccess = false, flash, copyText, onLoadAIEmployeeHistory,
   onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge, onSaveLearningSettings,
   onAddDailyUpdate, onDeleteDailyUpdate,
+  catalogProducts = [], catalogLimit = null, onSaveProduct, onDeleteProduct, onUploadProductImage,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -80,6 +83,10 @@ export default function WorkspaceShell({
   // Drafts for the per-employee alert settings; undefined means "show what is saved".
   const [alertDrafts, setAlertDrafts] = React.useState({});
   const [updateDrafts, setUpdateDrafts] = React.useState({});
+  // null = the form is closed; an object = adding (no id) or editing (with id).
+  const [productDraft, setProductDraft] = React.useState(null);
+  const [productBusy, setProductBusy] = React.useState(false);
+  const [productError, setProductError] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -306,6 +313,108 @@ export default function WorkspaceShell({
       })}
       {learningError && <div role="alert" className="fbl-error">{learningError}</div>}
     </div>;
+    }
+    if (page === "catalog") {
+      const used = catalogProducts.length;
+      const full = catalogLimit != null && used >= catalogLimit;
+      const blank = { name: "", price: "", currency: "₹", stock: "", description: "", image: "" };
+      const draft = productDraft;
+      const set = (patch) => setProductDraft((old) => ({ ...old, ...patch }));
+      return <div className="fbw-page fbl">
+        <div className="fbl-stats">
+          <div className={"fbl-stat" + (full ? " urgent" : "")}>
+            <b>{used}{catalogLimit != null ? ` / ${catalogLimit}` : ""}</b>
+            <span>{used === 1 ? "product" : "products"}{full ? " · limit reached" : ""}</span>
+          </div>
+          <div className="fbl-stat"><b>{catalogProducts.filter(p => String(p.stock || "").trim()).length}</b><span>with a stock count</span></div>
+          <div className="fbl-stat"><b>{catalogProducts.filter(p => p.image).length}</b><span>with a photo</span></div>
+        </div>
+
+        <div className="fbl-card" style={{marginBottom:14}}>
+          <div className="fbl-card-head">
+            <b>{draft?.id ? "Edit product" : "Add a product"}</b>
+            {!draft && <span className="fbl-count">{full ? "limit reached" : "ready"}</span>}
+          </div>
+          <p className="fbl-hint">
+            Add it once here and import it into any bot's Store Catalog block. A stock count is the
+            only thing that lets your AI Sales Employee talk about running low — leave it empty and it will not.
+          </p>
+          {!draft && <div className="fbl-actions">
+            <button className="fbw-primary" disabled={full} onClick={() => { setProductError(""); setProductDraft(blank); }}>
+              + New product
+            </button>
+            {full && <span style={{fontSize:11,color:"#92400e"}}>Remove one, or upgrade your plan to hold more.</span>}
+          </div>}
+          {draft && <>
+            <label className="fbl-label">Name</label>
+            <input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Classic Watch"/>
+            <div className="fbl-pair">
+              <div>
+                <label className="fbl-label">Price</label>
+                <input value={draft.price} onChange={(e) => set({ price: e.target.value })} placeholder="1999"/>
+                <small className="fbl-unit">Text is fine — "1999", "₹1,999" or "From 500"</small>
+              </div>
+              <div>
+                <label className="fbl-label">Stock</label>
+                <input value={draft.stock} onChange={(e) => set({ stock: e.target.value })} placeholder="12"/>
+                <small className="fbl-unit">Leave empty if you do not track it</small>
+              </div>
+            </div>
+            <label className="fbl-label">Description</label>
+            <textarea rows={2} value={draft.description} onChange={(e) => set({ description: e.target.value })}
+              placeholder="Steel case · brown leather strap · round dial"/>
+            <label className="fbl-label">Photo</label>
+            <div className="fbl-actions" style={{marginTop:6}}>
+              <label className="fbw-secondary" style={{cursor: productBusy ? "wait" : "pointer"}}>
+                {draft.image ? "Replace photo" : "Upload photo"}
+                <input type="file" accept="image/*" style={{display:"none"}} disabled={productBusy}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setProductBusy(true); setProductError("");
+                    try { const up = await onUploadProductImage?.(file); set({ image: up?.url || up?.secure_url || "" }); }
+                    catch (error) { setProductError(error.message || "Could not upload that photo."); }
+                    finally { setProductBusy(false); }
+                  }}/>
+              </label>
+              {draft.image && <img src={draft.image} alt="" style={{width:44,height:44,objectFit:"cover",borderRadius:9,border:"1px solid #e2e8f0"}}/>}
+              {draft.image && <button className="fbw-secondary" onClick={() => set({ image: "" })}>Remove photo</button>}
+            </div>
+            <div className="fbl-actions">
+              <button className="fbw-primary" disabled={productBusy || !draft.name.trim()} onClick={async () => {
+                setProductBusy(true); setProductError("");
+                try { await onSaveProduct?.(draft); setProductDraft(null); }
+                catch (error) { setProductError(error.message || "Could not save that product."); }
+                finally { setProductBusy(false); }
+              }}>{productBusy ? "Saving…" : draft.id ? "Save changes" : "Add product"}</button>
+              <button className="fbw-secondary" onClick={() => { setProductDraft(null); setProductError(""); }}>Cancel</button>
+            </div>
+          </>}
+          {productError && <div role="alert" className="fbl-error">{productError}</div>}
+        </div>
+
+        {!catalogProducts.length && <div className="fbw-empty">No products yet. Add your first one above.</div>}
+        {catalogProducts.map((product) => <div key={product.id} className="fbl-card" style={{display:"flex",gap:12,alignItems:"flex-start",marginBottom:8}}>
+          {product.image
+            ? <img src={product.image} alt="" style={{width:52,height:52,objectFit:"cover",borderRadius:10,flexShrink:0}}/>
+            : <span className="fbw-bot-mark" style={{flexShrink:0}}>▦</span>}
+          <div style={{flex:1,minWidth:0}}>
+            <b style={{fontSize:12.5}}>{product.name}</b>
+            <div style={{fontSize:11,color:"#64748b",marginTop:3}}>
+              {[product.price ? `${product.currency || ""}${product.price}` : "", String(product.stock || "").trim() ? `stock ${product.stock}` : "no stock tracked"].filter(Boolean).join(" · ")}
+            </div>
+            {product.description && <div style={{fontSize:11,color:"#7b887f",marginTop:4,lineHeight:1.5}}>{product.description}</div>}
+          </div>
+          <div style={{display:"flex",gap:7,flexShrink:0}}>
+            <button className="fbw-secondary" onClick={() => { setProductError(""); setProductDraft({ ...blank, ...product }); }}>Edit</button>
+            <button className="fbw-secondary" onClick={async () => {
+              if (!window.confirm(`Remove "${product.name}" from your catalog?`)) return;
+              try { await onDeleteProduct?.(product.id); } catch (error) { setProductError(error.message || "Could not remove that product."); }
+            }}>Remove</button>
+          </div>
+        </div>)}
+      </div>;
     }
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">

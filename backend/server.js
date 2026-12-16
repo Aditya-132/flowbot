@@ -2049,6 +2049,57 @@ const proEmployeeNode=(flow,nodeId)=>{
   const node=aiEmployeeNode(flow,nodeId);
   return employeeTypes.isProEmployee(node?.type)?node:null;
 };
+// --- Product library ---------------------------------------------------------
+// One list per workspace, imported into Store Catalog blocks. The cap is on the
+// library, not on any one block: a plan is a limit on how much you can sell through
+// FlowBot, not on how you arrange it across bots.
+app.use("/api/catalog", auth.requireAuth);
+const { productLibraryCap } = require("./plan-limits");
+
+app.get("/api/catalog/products", wrap(async (req, res) => {
+  const [products, plan] = await Promise.all([
+    store.listCatalogProducts(req.user.id),
+    planForUser(req.user.id),
+  ]);
+  res.json({ products, limit: productLibraryCap(plan), planId: plan?.id || "free" });
+}));
+
+app.post("/api/catalog/products", wrap(async (req, res) => {
+  const plan = await planForUser(req.user.id);
+  const cap = productLibraryCap(plan);
+  const used = await store.countCatalogProducts(req.user.id);
+  if (used >= cap) {
+    return res.status(403).json({
+      error: `Your plan holds ${cap} products. Upgrade to add more, or remove one you no longer sell.`,
+      code: "PRODUCT_LIMIT_REACHED", limit: cap, used,
+    });
+  }
+  try {
+    const product = await store.saveCatalogProduct(req.user.id, req.body || {});
+    res.status(201).json({ product, limit: cap, used: used + 1 });
+  } catch (error) {
+    if (error.message === "product_name_required") return res.status(400).json({ error: "Every product needs a name." });
+    throw error;
+  }
+}));
+
+app.put("/api/catalog/products/:productId", wrap(async (req, res) => {
+  try {
+    const product = await store.saveCatalogProduct(req.user.id, req.body || {}, req.params.productId);
+    res.json({ product });
+  } catch (error) {
+    if (error.message === "product_name_required") return res.status(400).json({ error: "Every product needs a name." });
+    if (error.message === "product_not_found") return res.status(404).json({ error: "Product not found." });
+    throw error;
+  }
+}));
+
+app.delete("/api/catalog/products/:productId", wrap(async (req, res) => {
+  const removed = await store.deleteCatalogProduct(req.user.id, req.params.productId);
+  if (!removed) return res.status(404).json({ error: "Product not found." });
+  res.json({ ok: true });
+}));
+
 app.get("/api/flows/:id/ai-employee/:nodeId/updates", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
   if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
