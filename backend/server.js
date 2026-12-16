@@ -38,6 +38,7 @@ const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const proContext = require("./ai-employee-pro");
+const pdfIntelligence = require("./ai-employee-pdf");
 const vision = require("./vision");
 
 const PORT = process.env.PORT || 3001;
@@ -72,7 +73,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
-      "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+      "SELECT file_name, page_count, word_count, document_manifest, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
       [flow.id, node.id]
     );
     res.json({ document: rows[0] || null });
@@ -101,6 +102,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         return res.status(503).json({ error: "PDF uploads are not configured. Contact the FlowBot team." });
 
       let parsed;
+      const extractedPages = [];
       try {
         const pdfParse = require("pdf-parse");
         parsed = await pdfParse(req.body, {
@@ -115,20 +117,24 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
               if (!line) { line = { y, items: [] }; lines.push(line); }
               line.items.push({ x, value });
             }
-            return lines.sort((a, b) => b.y - a.y)
+            const rendered = lines.sort((a, b) => b.y - a.y)
               .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
               .join("\n");
+            extractedPages.push(rendered);
+            return rendered;
           }),
         });
       } catch (error) {
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
       }
-      const extractedText = String(parsed.text || "").replace(/\u0000/g, "").trim();
-      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Please upload a text-based PDF." });
+      const pageTexts = extractedPages.length ? extractedPages : [String(parsed.text || "")];
+      const pdfIndex = pdfIntelligence.buildPdfIndex(pageTexts);
+      const extractedText = pageTexts.join("\n\n").replace(/\u0000/g, "").trim();
+      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Scanned/image-only PDFs need OCR before they can be indexed." });
       if (extractedText.length > 500000)
         return res.status(413).json({ error: "This PDF contains too much text. Please keep it under 500,000 extracted characters." });
-      const chunks = splitAiEmployeeText(extractedText);
+      const chunks = pdfIndex.chunks.map((chunk) => chunk.content);
       if (!chunks.length) return res.status(422).json({ error: "No readable text was found in this PDF." });
 
       let rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
@@ -169,12 +175,13 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         await client.query("BEGIN");
         await client.query("DELETE FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2", [flow.id, node.id]);
         await client.query(
-          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,document_manifest,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,now())
            ON CONFLICT (bot_id,node_id) DO UPDATE SET file_name=EXCLUDED.file_name,
              cloudinary_public_id=EXCLUDED.cloudinary_public_id, cloudinary_url=EXCLUDED.cloudinary_url,
-             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count, updated_at=now()`,
-          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\s+/).filter(Boolean).length]
+             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count,
+             document_manifest=EXCLUDED.document_manifest, updated_at=now()`,
+          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || pageTexts.length, extractedText.split(/\s+/).filter(Boolean).length, JSON.stringify(pdfIndex.manifest)]
         );
         for (let i = 0; i < chunks.length; i++) {
           await client.query(
@@ -212,6 +219,9 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         file_name: fileName, page_count: Number(parsed.numpages) || 0,
         word_count: extractedText.split(/\s+/).filter(Boolean).length,
         chunk_count: chunks.length,
+        indexed_pages: pdfIndex.manifest.readablePages,
+        unreadable_pages: pdfIndex.manifest.unreadablePages,
+        extraction: pdfIndex.manifest.extraction,
       } });
     } catch (error) {
       if (uploadedPublicId) {
@@ -463,6 +473,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
+  const { buildBotStructureJson } = require("./ai-employee-pdf");
   hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
@@ -470,6 +481,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // never the retrieval query, which carries internal scheduler instructions with it.
     const askedText = String(userText || question || "").slice(0, 500).trim() || q;
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
+    const botStructureJson = buildBotStructureJson(flow.nodes || [], nodeId, 5200);
     const terms = normalizeAiEmployeeSearchTerms(q);
     const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
       /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
@@ -495,7 +507,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
             WHERE bot_id=$1 AND node_id=$2
               AND search_vector @@ to_tsquery('simple', $3)
             ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-            LIMIT 7`,
+            LIMIT 12`,
           [flow.id, String(nodeId), tsQuery]
         );
         pdfKnowledge = rows.map((row) => row.content);
@@ -505,8 +517,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // Bound the actual LLM context, not just the number of chunks. Broad catalogues
     // are intentionally paged by the employee instead of dumping an entire PDF.
     const combined = [];
-    let knowledgeBudget = broadListRequest ? 6000 : 3600;
-    for (const item of [...structured, ...pdfKnowledge, ...verified]) {
+    let knowledgeBudget = broadListRequest ? 14000 : 10500;
+    const contextItems = [...structured, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson, ...pdfKnowledge, ...verified];
+    for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
       if (text) combined.push(text);
