@@ -36,3 +36,18 @@ test("oversized bot structure remains valid JSON and is explicitly marked trunca
   const json = JSON.parse(P.buildBotStructureJson(nodes, "employee", 2000));
   assert.equal(json.truncated, true);
 });
+
+test("PDF index extracts exact business facts with page-level source evidence", () => {
+  const index = P.buildPdfIndex([
+    "Premium Plan\nSKU: PLAN-42\nPrice: ₹1,299\nContact: sales@example.com",
+    "Renewal date: 2026-12-31\nCall +91 98765 43210",
+  ]);
+  assert.ok(index.facts.some((fact) => fact.type === "price" && fact.value === "₹1,299" && fact.page === 1));
+  assert.ok(index.facts.some((fact) => fact.type === "identifier" && fact.value.includes("PLAN-42")));
+  assert.ok(index.facts.some((fact) => fact.type === "email" && fact.value === "sales@example.com"));
+  assert.ok(index.facts.some((fact) => fact.type === "date" && fact.page === 2));
+  const relevant = P.scoreDocumentFacts(index.facts, "What is the price of PLAN-42?");
+  assert.ok(relevant.some((fact) => fact.type === "price"));
+  assert.ok(P.formatDocumentFacts(relevant).includes("PDF page 1"));
+  assert.ok(index.manifest.factCount >= 4);
+});
