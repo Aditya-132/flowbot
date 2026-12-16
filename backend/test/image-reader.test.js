@@ -116,3 +116,17 @@ test("a retired model id is reported as something the owner can fix",async()=>{
       (e) => e.code==="BAD_MODEL" && /GROQ_VISION_MODEL/.test(e.message));
   } finally { global.fetch=realFetch; if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key; }
 });
+
+test("a photo with no caption is still a photo, not an empty message",()=>{
+  // Webhook routes drop messages with no text; a caption-less photo must not look
+  // like one, or an AI Employee never hears about the picture at all.
+  const s=wasender.extractIncoming({event:"messages.upsert",data:{messages:{key:{fromMe:false,cleanedSenderPn:"919000000001"},
+    message:{imageMessage:{url:"https://wasender/img.jpg",mimetype:"image/jpeg"}}}}});
+  assert.equal(s.type,"image");
+  assert.equal(s.text,"");
+  assert.equal(s.caption,"");
+
+  const m=meta.extractIncoming(metaWebhook({from:"919000000001",id:"m3",type:"image",image:{id:"MEDIA-9",mime_type:"image/jpeg"}}));
+  assert.equal(m.type,"image");
+  assert.equal(m.text,"");
+});

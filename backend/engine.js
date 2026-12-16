@@ -14,6 +14,12 @@ const interp = (msg, vars) => String(msg || "").replace(/\{(\w+)\}/g, (m, k) => 
 const CTRL = "\u0000";
 
 const menuTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
+// What an AI Employee asks of a photo before answering. Deliberately plain: the
+// employee's own instructions decide what matters, this only has to see accurately.
+const EMPLOYEE_IMAGE_TASK = "Describe this photo precisely for a colleague who cannot see it. " +
+  "Include any text, numbers, amounts, dates, names or product details you can actually read. " +
+  "If it is unclear or unreadable, say so instead of guessing.";
+
 const collectConfig = {
   collect: { field: "field", question: "question", ack: "Got it." },
   collect_number: { field: "field", question: "Please share a number:", ack: "Got it." },
@@ -2366,16 +2372,31 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
     const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
+    // A photo the customer sent becomes words before anything else happens, so it can
+    // drive document search and the reply in the same turn — a prescription photo with
+    // no caption should still find the prescription page. The reply model never sees
+    // image bytes; only this description travels on.
+    let employeeText = t;
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && hooks?.incomingImage && hooks?.readImage) {
+      const caption = t ? t + "\n\n" : "";
+      try {
+        const seen = await hooks.readImage(c.imageInstructions || EMPLOYEE_IMAGE_TASK);
+        employeeText = `${caption}[The customer sent a photo. What it shows: ${seen}]`;
+      } catch (error) {
+        console.error("employee image read failed:", error?.code || "", error?.message || error);
+        employeeText = `${caption}[The customer sent a photo, but it could not be read. Say so and ask them to resend it clearly or type the details instead. Do not guess what it showed.]`;
+      }
+    }
     if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
       const schedulerEnabled = c.schedulerEnabled === true;
       const knowledgeQuery = schedulerEnabled
-        ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
-        : t;
+        ? `${employeeText}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
+        : employeeText;
       // The retrieval query may carry internal scheduler instructions; the customer's own
       // words go along separately, because that is what a human ends up reading when the
       // question is escalated.
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, t).catch(() => [])
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, employeeText).catch(() => [])
         : [];
       employeeConfig = {
         ...c,
@@ -2472,7 +2493,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       }
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
-      employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
+      employeeConfig, hist, employeeText, session.vars, hooks?.consumeAiQuota, employeeProvider,
       ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
@@ -2552,7 +2573,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           }
         }
       }
-      hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
+      // History keeps the described photo, not an empty turn, so the next message can
+      // refer back to "the one I sent" and still make sense.
+      hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
       const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);

@@ -1910,7 +1910,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "whinta" || !f.whinta) return res.sendStatus(200);
   const incoming = whintaApi.extractIncoming(req.body);
-  if (!incoming || (!incoming.text && incoming.type !== "audio")) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   if (incoming.type === "audio") {
     (async () => {
@@ -1942,7 +1942,8 @@ app.post("/wasender/webhook/:id", wrap(async (req, res) => {
   if (!f || !f.active || f.provider !== "wasender" || !f.wasender) return res.sendStatus(200);
   if (!wasenderApi.verifySignature(req.get("X-Webhook-Signature"), f.wasender.webhookSecret)) return res.sendStatus(401);
   const incoming = wasenderApi.extractIncoming(req.body);
-  if (!incoming || !incoming.text) return res.sendStatus(200);
+  // A photo with no caption carries no text and is still a message worth answering.
+  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "wasender", incoming,
     (msg, to = incoming.from) => wasenderApi.sendText(f.wasender, to, msg),
