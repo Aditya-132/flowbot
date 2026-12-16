@@ -37,12 +37,12 @@ function splitPage(pageText, pageNumber, { maxChars = 1400, overlap = 120 } = {}
 }
 
 const FACT_PATTERNS = [
-  ["email", /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi],
-  ["url", /\\bhttps?:\\/\\/[^\\s<>"]+/gi],
-  ["phone", /(?:\\+?\\d[\\d ().-]{7,}\\d)/g],
-  ["price", /(?:₹|Rs\\.?|INR|\\$|USD|€|EUR|£|GBP)\\s?\\d[\\d,]*(?:\\.\\d{1,2})?/gi],
-  ["date", /\\b(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2},?\\s+\\d{4})\\b/gi],
-  ["identifier", /\\b(?:SKU|item|product|model|code|ref(?:erence)?)\\s*[:#-]?\\s*[A-Z0-9][A-Z0-9._/-]{2,}\\b/gi],
+  ["email", /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
+  ["url", /\bhttps?:\/\/[^\s<>"]+/gi],
+  ["phone", /(?:\+?\d[\d ().-]{7,}\d)/g],
+  ["price", /(?:₹|Rs\.?|INR|\$|USD|€|EUR|£|GBP)\s?\d[\d,]*(?:\.\d{1,2})?/gi],
+  ["date", /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b/gi],
+  ["identifier", /\b(?:SKU|item|product|model|code|ref(?:erence)?)\s*[:#-]?\s*[A-Z0-9][A-Z0-9._/-]{2,}\b/gi],
 ];
 
 function extractDocumentFacts(pageTexts) {
@@ -61,8 +61,8 @@ function extractDocumentFacts(pageTexts) {
       pattern.lastIndex = 0;
       let match;
       while ((match = pattern.exec(page)) && facts.length < 800) {
-        const start = Math.max(0, page.lastIndexOf("\\n", match.index) + 1);
-        const end = page.indexOf("\\n", match.index);
+        const start = Math.max(0, page.lastIndexOf("\n", match.index) + 1);
+        const end = page.indexOf("\n", match.index);
         add(type, match[0], index + 1, page.slice(start, end < 0 ? Math.min(page.length, match.index + 180) : end));
       }
     }
@@ -84,7 +84,7 @@ function formatDocumentFacts(facts) {
   const list = Array.isArray(facts) ? facts : [];
   if (!list.length) return "";
   return "[Exact facts detected in uploaded PDF — verify against source excerpts]\n" +
-    list.map((fact) => `- ${fact.type}: ${fact.value} (PDF page ${fact.page}) | Source: ${fact.source}`).join("\\n");
+    list.map((fact) => `- ${fact.type}: ${fact.value} (PDF page ${fact.page}) | Source: ${fact.source}`).join("\n");
 }
 
 function buildPdfIndex(pageTexts, options = {}) {
