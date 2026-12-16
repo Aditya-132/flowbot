@@ -193,6 +193,20 @@ export const api = {
       body: audioBlob,
     }).then(j);
   },
+  simulateImage: (id, file, caption = "") => {
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot send a photo: flow ID is missing."));
+    }
+    const query = caption ? `?caption=${encodeURIComponent(caption)}` : "";
+    return fetch(`/api/flows/${encodeURIComponent(String(flowId))}/simulate-image${query}`, {
+      method: "POST",
+      headers: headers({ "Content-Type": file.type || "image/jpeg" }),
+      body: file,
+    }).then(j);
+  },
   billingPlans: () => get("/api/billing/plans").then(j),
   currentSubscription: () => get("/api/billing/current").then(j),
   aiUsage: () => get("/api/ai/usage").then(j),

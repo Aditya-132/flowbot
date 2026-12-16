@@ -851,6 +851,8 @@ const providerCredsFor = (flow, channel) =>
 // Fetch a photo the customer sent. Meta hands out a media id that only its own token
 // can resolve; the rest give a URL, which Whapi still gates behind the account token.
 async function fetchProviderImage(incoming, provider, creds) {
+  // The simulator hands the bytes over directly; nothing to fetch.
+  if (incoming.buffer) return { buffer: incoming.buffer, contentType: incoming.mimeType || "" };
   if (provider === "meta" && incoming.imageId) return metaApi.downloadMedia(creds, incoming.imageId);
   let url = String(incoming.imageUrl || "");
   if (!url && provider === "whapi" && incoming.imageId) {
@@ -1529,6 +1531,28 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: simulatorReplies(replies) });
 }));
+
+// Simulator photos take the same path a WhatsApp photo takes — the Image Reader block
+// and every AI Employee see an ordinary inbound image. The one difference is that the
+// bytes are already here, so there is no provider media download to do.
+app.post("/api/flows/:id/simulate-image",
+  express.raw({ type: "image/*", limit: "8mb" }),
+  wrap(async (req, res) => {
+    const f = await store.get(req.params.id);
+    if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+    // Type first: express.raw only parses image/*, so a PDF arrives with no body at all
+    // and would otherwise be reported as "no bytes" — true, but not the actual mistake.
+    const contentType = vision.normalizeMime(req.get("content-type"));
+    if (!vision.SUPPORTED.has(contentType)) return res.status(400).json({ error: "Send a JPG, PNG or WebP image." });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Send the image bytes as the request body." });
+    const from = String(req.query.from || "simulator");
+    // A caption is what the customer typed with the photo; empty is normal and fine.
+    const caption = String(req.query.caption || "").slice(0, 500);
+    const replies = await runBot(f, "simulator", from, caption, undefined, {
+      image: { type: "image", buffer: req.body, mimeType: contentType, caption },
+    });
+    res.json({ replies: simulatorReplies(replies), caption });
+  }));
 
 // Simulator voice notes use the same transcription + intent pipeline and account-wide
 // quotas as real WhatsApp voice messages. The browser streams audio bytes, never API keys.

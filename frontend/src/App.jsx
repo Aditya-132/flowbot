@@ -155,6 +155,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [chatInput, setChatInput] = useState("");
   const [micRecording, setMicRecording] = useState(false);
   const [micBusy, setMicBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [voiceUsage, setVoiceUsage] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
   // /api/ai/usage omits daily/monthly entirely when token budgeting does not apply
@@ -3157,6 +3158,40 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             )}
             <div style={S.phoneInput}>
+              {/* Send a photo the way a customer would. Whatever the caption box holds
+                  travels with it, exactly as a WhatsApp caption does. */}
+              <label
+                title={botId ? "Send a photo (the typed text becomes its caption)" : "Open a bot first"}
+                style={{
+                  width: 38, height: 38, flexShrink: 0, borderRadius: "50%",
+                  border: "1px solid #cbd5e1", background: "#ffffff",
+                  color: photoBusy ? "#94a3b8" : "#0284c7",
+                  display: "grid", placeItems: "center",
+                  cursor: !botId || photoBusy || micRecording ? "not-allowed" : "pointer",
+                  fontSize: 16, opacity: !botId || photoBusy || micRecording ? 0.5 : 1,
+                }}>
+                {photoBusy ? "…" : "📷"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }}
+                  disabled={!botId || photoBusy || micRecording}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (file.size > 8 * 1024 * 1024) { flash("Keep the photo under 8 MB.", true); return; }
+                    const caption = chatInput.trim();
+                    setPhotoBusy(true);
+                    setChatInput("");
+                    setChat((messages) => [...messages, { side: "me", text: "📷 " + (caption || file.name) }]);
+                    try {
+                      const result = await api.simulateImage(botId, file, caption);
+                      setChat((messages) => [...messages, ...(result.replies || []).map(parseSimulatorReply)]);
+                    } catch (error) {
+                      setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Could not send that photo.") }]);
+                    } finally {
+                      setPhotoBusy(false);
+                    }
+                  }} />
+              </label>
               <button
                 type="button"
                 title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Connect to WhatsApp and test"}
