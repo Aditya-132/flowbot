@@ -3184,7 +3184,15 @@ function Builder({ user, onAuthed, onLogout }) {
                     setChat((messages) => [...messages, { side: "me", text: "📷 " + (caption || file.name) }]);
                     try {
                       const result = await api.simulateImage(botId, file, caption);
-                      setChat((messages) => [...messages, ...(result.replies || []).map(parseSimulatorReply)]);
+                      setChat((messages) => [
+                        ...messages,
+                        ...(result.replies || []).map(parseSimulatorReply),
+                        // Owner-only diagnosis: the bot's reply says "I couldn't read that",
+                        // which is right for a customer and useless for whoever has to fix it.
+                        ...(result.imageRead?.error
+                          ? [{ side: "bot", text: `⚠️ Photo not read — ${result.imageRead.error.code}: ${result.imageRead.error.message}` }]
+                          : []),
+                      ]);
                     } catch (error) {
                       setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Could not send that photo.") }]);
                     } finally {

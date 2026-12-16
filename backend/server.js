@@ -410,8 +410,17 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.incomingImage = opts.image || null;
   hooks.readImage = async (instructions) => {
     if (!opts.image) throw new vision.VisionError("NO_IMAGE", "No photo arrived with this message.");
-    const { buffer, contentType } = await fetchProviderImage(opts.image, channel, providerCredsFor(flow, channel));
-    return vision.readImage(buffer, contentType || opts.image.mimeType, instructions);
+    try {
+      const { buffer, contentType } = await fetchProviderImage(opts.image, channel, providerCredsFor(flow, channel));
+      const text = await vision.readImage(buffer, contentType || opts.image.mimeType, instructions);
+      // The simulator is the owner's own surface, so it may see what happened. A real
+      // customer only ever gets the block's plain sentence.
+      if (opts.imageOutcome) opts.imageOutcome.ok = true;
+      return text;
+    } catch (error) {
+      if (opts.imageOutcome) opts.imageOutcome.error = { code: error?.code || "FAILED", message: String(error?.message || error).slice(0, 300) };
+      throw error;
+    }
   };
   hooks.shopifyAction = async (config, vars) => {
     if (!live) {
@@ -1548,10 +1557,12 @@ app.post("/api/flows/:id/simulate-image",
     const from = String(req.query.from || "simulator");
     // A caption is what the customer typed with the photo; empty is normal and fine.
     const caption = String(req.query.caption || "").slice(0, 500);
+    const imageOutcome = {};
     const replies = await runBot(f, "simulator", from, caption, undefined, {
       image: { type: "image", buffer: req.body, mimeType: contentType, caption },
+      imageOutcome,
     });
-    res.json({ replies: simulatorReplies(replies), caption });
+    res.json({ replies: simulatorReplies(replies), caption, imageRead: imageOutcome });
   }));
 
 // Simulator voice notes use the same transcription + intent pipeline and account-wide
