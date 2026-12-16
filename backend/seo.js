@@ -536,6 +536,506 @@ const HOME = {
   <h2>WhatsApp chatbot builder: frequently considered features</h2>
   <p>When comparing a free WhatsApp chatbot builder, check more than the number of templates. Look for a visual editor, a way to test conversations before launch, support for the WhatsApp provider you already use, clear human handoff options and a practical way to keep control of your workflow.</p>
   <p>FlowBot brings these parts into one browser-based workspace: visual flow design, reusable templates, a live simulator, supported provider connections, optional AI steps, a website chat widget and Node.js code export on eligible plans. You can <a href="/app">open the builder and try a flow</a> before deciding how to launch it.</p>
+
+<section>
+  <h2>WhatsApp customer support chatbot</h2>
+  <p>Organise common questions into clear topics, write concise answers and give customers a route to a person when the issue is account-specific or unusual.</p>
+  <p>A support bot should make the next action obvious. If a customer cannot find the right topic, provide a fallback instead of trapping them in a menu.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp lead capture for service businesses</h2>
+  <p>Collect only the context your team needs to respond: the service requested, a short description and a preferred way to follow up.</p>
+  <p>Explain why each detail is requested. Confirm the enquiry before routing it, and do not promise availability until your business process verifies it.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/global-lead-finder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Appointment booking on WhatsApp</h2>
+  <p>Help customers understand services, share a preferred date or time and see what happens next in the booking process.</p>
+  <p>Distinguish between a booking request and a confirmed appointment. Confirmation should follow the availability and approval rules used by the business.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-templates">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp product discovery and catalogue</h2>
+  <p>Use categories, short descriptions and clear follow-up options to help shoppers explore a catalogue on a small screen.</p>
+  <p>For stores with changing inventory, make sure product information reflects the data source your business treats as authoritative.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-mini-store">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Order status and post-purchase support</h2>
+  <p>Guide customers to the right order information and explain how to request help after a purchase.</p>
+  <p>Order information is personal. Verify the appropriate reference or account context before revealing details, and do not invent delivery estimates or refund outcomes.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/shopify-whatsapp-integration">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for restaurants</h2>
+  <p>Organise menu questions, opening-hour enquiries, takeaway requests and table enquiries into separate, understandable paths.</p>
+  <p>A takeaway journey should not look like a table reservation journey. Neither should promise availability without confirmation.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-restaurants">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for hotels</h2>
+  <p>Help guests find routine information about check-in, amenities and services, and route requests to the right hotel team.</p>
+  <p>Make it clear when a request has been sent to staff and when it has actually been completed. Verify identity before showing booking-specific details.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-hotels">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for online stores</h2>
+  <p>Answer product questions, guide shoppers through categories and help customers find order support through a familiar chat channel.</p>
+  <p>Decide which tasks belong in chat and which should open the store website or be handled by a team member. Never request passwords or payment card details in chat.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/shopify-whatsapp-integration">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for education and coaching</h2>
+  <p>Answer course enquiries, share programme information and collect a prospective student's preferred follow-up method.</p>
+  <p>Review course details, fees and schedules whenever the institution updates its offerings. Do not imply guaranteed admission or outcomes.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for clinics</h2>
+  <p>Use messaging for approved administrative information and appointment enquiries, with a clear boundary between general information and clinical advice.</p>
+  <p>Collect only the minimum administrative information. Route clinical questions to qualified healthcare staff and use secure channels for sensitive details.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/privacy-policy">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for property enquiries</h2>
+  <p>Capture a concise property brief such as location, property type, broad budget range and preferred follow-up.</p>
+  <p>Keep listings and availability connected to an accurate source. Route property-specific questions to an agent rather than making unsupported claims.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/global-lead-finder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for agencies and freelancers</h2>
+  <p>Use reusable visual flows to demonstrate ideas, review the conversation with a client and adjust logic before launch.</p>
+  <p>A client handover should explain workflow ownership, provider accounts, credential handling and who maintains the bot.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bots-for-clients">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for developers</h2>
+  <p>Use a visual tool to prototype conversation logic and source code when deeper customisation is required.</p>
+  <p>Review generated code before production. Add the logging, monitoring, security controls and deployment practices required by your environment.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-developers">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Choosing a WhatsApp API provider</h2>
+  <p>Compare provider terms, supported regions, onboarding requirements, pricing and technical capabilities before connecting a number.</p>
+  <p>The chatbot builder describes conversation logic; the messaging provider connects that logic to WhatsApp. Provider fees and policies are separate.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp message design</h2>
+  <p>Write each message with one purpose. Long paragraphs, unclear menu labels and unrelated questions make conversations harder to follow on a phone.</p>
+  <p>Use familiar words, distinct options and one clear question at a time. Explain what happens after each choice.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/chatbot-flow-builder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Human handoff in WhatsApp bots</h2>
+  <p>Give customers a route to a person for complaints, unusual requests, account-specific issues and situations the bot cannot resolve.</p>
+  <p>Make the transition explicit. Do not say a ticket was created or promise a response time unless the system and team confirm it.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Multilingual WhatsApp chatbot experiences</h2>
+  <p>Make language selection easy to find and keep menus, fallback messages and follow-up content consistent throughout the conversation.</p>
+  <p>Choose languages your team can support and have fluent speakers review translations, especially for legal, medical or financial content.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp business hours and out-of-office flows</h2>
+  <p>Acknowledge messages received while the business is closed, share verified operating hours and explain how the team will follow up.</p>
+  <p>Use the correct business time zone and update holiday schedules. Do not imply that a person is monitoring messages when the business is closed.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot analytics</h2>
+  <p>Review where conversations stop, which options customers choose and which questions remain unanswered to identify improvements.</p>
+  <p>Use analytics as a guide, not a substitute for customer feedback. Collect only the data needed and apply appropriate access and retention controls.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot privacy and customer data</h2>
+  <p>Decide what information a bot genuinely needs and explain the purpose of collection in language customers understand.</p>
+  <p>Avoid collecting passwords or payment card details in chat. Review privacy, access, retention and provider requirements for your business.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/privacy-policy">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Testing a WhatsApp chatbot before launch</h2>
+  <p>Test realistic customer paths, unexpected replies, handoff routes and integration failures before connecting a live number.</p>
+  <p>A flow that works for the ideal answer may still fail when a customer makes a typo or changes their mind. Retest after edits.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/app">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot templates</h2>
+  <p>Treat templates as starting structures, not finished business processes. Replace sample details and make the questions and branches match your organisation.</p>
+  <p>Remove options you do not provide, verify prices and policies, and test every branch after changing the template.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-templates">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Website chat widget and WhatsApp strategy</h2>
+  <p>Plan website chat and WhatsApp around a consistent customer journey while explaining which channel is handling the conversation.</p>
+  <p>A shared workflow does not automatically mean identity or conversation history transfers between channels. Make transitions clear.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/chatbot-flow-builder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for small businesses</h2>
+  <p>Start with one high-volume customer task, build the smallest useful workflow and expand after reviewing real usage.</p>
+  <p>Automation should reduce repetitive work without hiding important requests or creating unnecessary maintenance.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/app">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Evaluating chatbot platforms</h2>
+  <p>Compare the editor, channel support, testing tools, data practices, integrations and ownership model—not just the marketing feature list.</p>
+  <p>Test a realistic customer journey and verify current plan limits and third-party provider costs before choosing a platform.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-comparisons">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
 </section>`,
   faqs: [
     {
