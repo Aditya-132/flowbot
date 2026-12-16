@@ -2377,14 +2377,22 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // no caption should still find the prescription page. The reply model never sees
     // image bytes; only this description travels on.
     let employeeText = t;
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && hooks?.incomingImage && hooks?.readImage) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && hooks?.incomingImage) {
       const caption = t ? t + "\n\n" : "";
-      try {
-        const seen = await hooks.readImage(c.imageInstructions || EMPLOYEE_IMAGE_TASK);
-        employeeText = `${caption}[The customer sent a photo. What it shows: ${seen}]`;
-      } catch (error) {
-        console.error("employee image read failed:", error?.code || "", error?.message || error);
-        employeeText = `${caption}[The customer sent a photo, but it could not be read. Say so and ask them to resend it clearly or type the details instead. Do not guess what it showed.]`;
+      // imageReading is opt-out, not opt-in: a customer who photographs the thing they
+      // are asking about expects it to be looked at. The owner can switch it off per block.
+      if (c.imageReading !== false && hooks?.readImage) {
+        try {
+          const seen = await hooks.readImage(c.imageInstructions || EMPLOYEE_IMAGE_TASK);
+          employeeText = `${caption}[The customer sent a photo. What it shows: ${seen}]`;
+        } catch (error) {
+          console.error("employee image read failed:", error?.code || "", error?.message || error);
+          employeeText = `${caption}[The customer sent a photo, but it could not be read. Say so and ask them to resend it clearly or type the details instead. Do not guess what it showed.]`;
+        }
+      } else {
+        // Switched off. The turn must still say a photo arrived: a caption-less photo
+        // would otherwise reach the model as an empty message and get a blank stare.
+        employeeText = `${caption}[The customer sent a photo. You cannot see photos — say so and ask them to type the details instead.]`;
       }
     }
     if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {

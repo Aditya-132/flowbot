@@ -2618,6 +2618,32 @@ function Builder({ user, onAuthed, onLogout }) {
                       Used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
                     </div>
                   </div>
+                  {/* Photo understanding. On by default: a customer who sends a picture of
+                      the thing they are asking about expects it to be looked at. */}
+                  <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(140deg,#f8fbff,#fff)" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
+                      <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 10, background: "#e0f2fe", fontSize: 18 }}>📷</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Read customer photos</div>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.imageReading !== false ? "#dcfce7" : "#f1f5f9", color: selNode.config.imageReading !== false ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.imageReading !== false ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.imageReading !== false ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>
+                          When a customer sends a picture — a prescription, a product, a damaged part — your employee reads it and answers about what it sees. A photo with no caption works too.
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => updateConfig(selNode.id, { imageReading: selNode.config.imageReading === false })} aria-pressed={selNode.config.imageReading !== false} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.imageReading !== false ? "1px solid #bbf7d0" : "1px solid #0284c7", borderRadius: 10, padding: "10px 14px", background: selNode.config.imageReading !== false ? "#ecfdf5" : "linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)", color: selNode.config.imageReading !== false ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.imageReading !== false ? "✓" : "📷"}</span>
+                      {selNode.config.imageReading !== false ? "Photo reading on · Turn off" : "Turn on photo reading"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
+                      Each photo costs one extra AI call. Turn this off if your customers send pictures you do not want read.
+                    </div>
+                  </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
                 </>)}
 
