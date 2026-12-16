@@ -377,7 +377,10 @@ const NODE_TYPES = {
       prompt: "Please send a photo and I'll take a look.",
       instructions: "Read this photo and describe exactly what it shows. List any text, numbers or amounts you can actually read.",
       field: "image_text",
-      ack: "",
+      // Says what it saw by default. A block that reads a photo and then stays silent
+      // looks broken to the customer and to whoever just dropped it on the canvas —
+      // clear this field when the flow only wants the variable, not the read-out.
+      ack: "Got it — here's what I can see:\n\n{image_text}",
       retryMessage: "I need a photo for this — please send the picture itself.",
       skipMessage: "No problem — let's carry on without the photo.",
       failureMessage: "I couldn't read that image, sorry.",
