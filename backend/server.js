@@ -106,7 +106,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       try {
         const pdfParse = require("pdf-parse");
         parsed = await pdfParse(req.body, {
-          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
+          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: false }).then((content) => {
             const lines = [];
             for (const item of (content.items || [])) {
               const value = String(item.str || "");
