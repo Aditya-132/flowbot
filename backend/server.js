@@ -473,12 +473,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
-  const { buildBotStructureJson } = require("./ai-employee-pdf");
+  const { buildBotStructureJson, scoreDocumentFacts, formatDocumentFacts } = require("./ai-employee-pdf");
   hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
-    // What a person reads when this question is escalated: the customer's own words,
-    // never the retrieval query, which carries internal scheduler instructions with it.
     const askedText = String(userText || question || "").slice(0, 500).trim() || q;
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
     const botStructureJson = buildBotStructureJson(flow.nodes || [], nodeId, 5200);
@@ -486,39 +484,50 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
       /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
     let pdfKnowledge = [];
+    let documentFacts = [];
+    const documentResult = await store.pool.query(
+      "SELECT document_manifest FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2 LIMIT 1",
+      [flow.id, String(nodeId)]
+    ).catch(() => ({ rows: [] }));
+    const manifest = documentResult.rows[0] && documentResult.rows[0].document_manifest || {};
+    if (Array.isArray(manifest.facts)) {
+      documentFacts = scoreDocumentFacts(manifest.facts, q, broadListRequest ? 80 : 24);
+    }
     if (terms.length) {
-      const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
+      const tsQuery = terms.map((term) => term + ":*").join(" | ");
       if (broadListRequest) {
-        // A broad inventory request needs document coverage, not just the three
-        // highest-scoring snippets. Return matching sections in source order.
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-            ORDER BY chunk_index ASC
-            LIMIT 80`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 ORDER BY chunk_index ASC LIMIT 80",
           [flow.id, String(nodeId)]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
       } else {
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-              AND search_vector @@ to_tsquery('simple', $3)
-            ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-            LIMIT 12`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND search_vector @@ to_tsquery('simple', $3) ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC LIMIT 12",
           [flow.id, String(nodeId), tsQuery]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
+        // Full-text can miss abbreviations, model numbers and punctuation-heavy names.
+        if (pdfKnowledge.length < 5) {
+          const patterns = terms.slice(0, 8).map((term) => "%" + term + "%");
+          const fallback = await store.pool.query(
+            "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND content ILIKE ANY($3::text[]) ORDER BY chunk_index ASC LIMIT 8",
+            [flow.id, String(nodeId), patterns]
+          );
+          const known = new Set(pdfKnowledge);
+          for (const row of fallback.rows) {
+            if (!known.has(row.content)) { pdfKnowledge.push(row.content); known.add(row.content); }
+          }
+        }
       }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
     // Bound the actual LLM context, not just the number of chunks. Broad catalogues
     // are intentionally paged by the employee instead of dumping an entire PDF.
     const combined = [];
-    let knowledgeBudget = broadListRequest ? 14000 : 10500;
-    const contextItems = [...structured, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson, ...pdfKnowledge, ...verified];
+    let knowledgeBudget = broadListRequest ? 18000 : 16000;
+    const factContext = formatDocumentFacts(documentFacts);
+    const contextItems = [...structured, factContext, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson, ...pdfKnowledge, ...verified];
     for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
