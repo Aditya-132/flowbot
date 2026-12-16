@@ -632,15 +632,24 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.getAiEmployeeProContext = async (nodeId) => {
     const node = (flow.nodes || []).find((n) => String(n.id) === String(nodeId));
     if (!employeeTypes.isProEmployee(node?.type)) return "";
-    const [updates, profile, record, fields] = await Promise.all([
-      store.listAiEmployeeDailyUpdates(flow.id, nodeId, { liveOnly: true, limit: 10 }).catch(() => []),
+    const [settings, updates, profile, record] = await Promise.all([
+      store.getAiEmployeeSettings(flow.id, nodeId).catch(() => ({})),
+      store.listAiEmployeeDailyUpdates(flow.id, nodeId, { liveOnly: true, limit: 6 }).catch(() => []),
       store.getAiEmployeeCustomerProfile(flow.id, nodeId, key, String(from || "")).catch(() => null),
       // Keyed by contact, so a customer returning weeks later — long after their chat
       // session was cleaned up — still arrives with everything already known about them.
       store.listAiEmployeeRecords(flow.id, nodeId, 5, key).catch(() => []),
-      store.listAiEmployeeRecordFields(flow.id, nodeId, 20).catch(() => []),
     ]);
-    return proContext.buildProContext({ updates, profile, record, vars: session.vars, fields });
+    const nodeConfig = node?.config || {};
+    const capture = settings?.enabled !== false && nodeConfig.captureEnabled !== false &&
+      String(settings?.captureInstructions || nodeConfig.captureInstructions || "").trim() !== "";
+    // The learned field list is only worth a query when it will actually be used: to
+    // teach a stranger the names, or to rank an overfull record down to what matters.
+    const crowded = record.some((r) => Object.keys(r?.data || {}).length > 14);
+    const fields = (capture && !record.length) || crowded
+      ? await store.listAiEmployeeRecordFields(flow.id, nodeId, 12).catch(() => [])
+      : [];
+    return proContext.buildProContext({ updates, profile, record, vars: session.vars, fields, capture });
   };
   hooks.saveAiEmployeeConversationMemory = async (nodeId, events) => {
     const { normalizeMemoryDelta } = require("./ai-employee-memory");

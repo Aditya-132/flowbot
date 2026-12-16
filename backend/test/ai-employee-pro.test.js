@@ -8,7 +8,7 @@ test("daily updates are stated as outranking older documents",()=>{
   const text=P.formatDailyUpdates([{body:"Closing at 5pm today — Dr. Shah is away.",created_at:"2026-12-16T04:00:00Z"}]);
   assert.match(text,/Closing at 5pm today/);
   assert.match(text,/follow the update/i);
-  assert.match(text,/posted 2026-12-16/);
+  assert.match(text,/\(2026-12-16\)/);
   assert.equal(P.formatDailyUpdates([]),"");
   assert.equal(P.formatDailyUpdates(null),"");
 });
@@ -49,7 +49,7 @@ test("a returning customer's saved data comes back whatever the fields are calle
   // Newest record wins per field.
   assert.match(text,/name: Asha\n/);
   assert.doesNotMatch(text,/Asha \(old\)/);
-  assert.match(text,/never ask for it again/i);
+  assert.match(text,/never ask again/i);
   assert.equal(P.formatCustomerRecord([]),"");
   assert.equal(P.formatCustomerRecord([{data:{}}]),"");
 });
@@ -82,12 +82,34 @@ test("gaps read the way a person would say them",()=>{
   assert.equal(P.describeGap(null,NOW),"");
 });
 
+test("the schema is not sent to a customer whose record already shows the names",()=>{
+  const fields=[{field:"preferred_time",kind:"text",occurrences:12,sample:"evening"}];
+  const record=[{data:{preferred_time:"evening"}}];
+  const stranger=P.buildProContext({record:[],fields,capture:true},{now:NOW});
+  const known=P.buildProContext({record,fields,capture:true},{now:NOW});
+  assert.match(stranger,/DETAILS YOU KEEP ABOUT CUSTOMERS/);
+  assert.doesNotMatch(known,/DETAILS YOU KEEP ABOUT CUSTOMERS/);
+  assert.match(known,/ALREADY ON FILE/);
+  // An employee that captures nothing is told nothing about capturing.
+  assert.equal(P.buildProContext({record:[],fields,capture:false},{now:NOW}),"");
+});
+
+test("an overfull record keeps the fields the business uses most",()=>{
+  const data={};
+  for (let i=0;i<30;i++) data[`field_${i}`]=`value ${i}`;
+  const priority=[{field:"field_27"},{field:"field_28"}];
+  const text=P.formatCustomerRecord([{data}],{maxFields:2,priority});
+  assert.match(text,/field 27: value 27/);
+  assert.match(text,/field 28: value 28/);
+  assert.doesNotMatch(text,/field 0:/);
+});
+
 test("the whole block stays inside its character budget",()=>{
   const updates=Array.from({length:10},(_,i)=>({body:"x".repeat(300),created_at:"2026-12-16T04:00:00Z"}));
   const fields=Array.from({length:30},(_,i)=>({field:`field_${i}`,kind:"text",occurrences:i,sample:"y".repeat(60)}));
   const record=[{data:Object.fromEntries(Array.from({length:40},(_,i)=>[`detail_${i}`,"z".repeat(200)]))}];
   const vars=Object.fromEntries(Array.from({length:20},(_,i)=>[`var_${i}`,"w".repeat(200)]));
   const built=P.buildProContext({updates,profile:{messages:9,firstSeen:"2026-01-01T00:00:00Z",lastSeen:"2026-12-01T00:00:00Z",bookings:[]},record,vars,fields},{now:NOW});
-  assert.ok(built.length<=2600,`context was ${built.length} chars`);
+  assert.ok(built.length<=1800,`context was ${built.length} chars`);
   assert.equal(P.buildProContext({},{now:NOW}),"");
 });

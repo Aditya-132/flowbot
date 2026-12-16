@@ -27,9 +27,11 @@ function formatDailyUpdates(updates) {
     "TODAY'S UPDATES FROM THE OWNER — these are the most current facts you have.",
     "Where one of these contradicts a document or an older answer, follow the update and say so plainly.",
   ];
-  for (const update of live.slice(0, 10)) {
+  // Six is already more than a day of real news; past that the oldest notes are
+  // paying for themselves out of the reply budget.
+  for (const update of live.slice(0, 6)) {
     const when = update.created_at ? new Date(update.created_at).toISOString().slice(0, 10) : "";
-    lines.push(`- ${clean(update.body, 300)}${when ? ` (posted ${when})` : ""}`);
+    lines.push(`- ${clean(update.body, 220)}${when ? ` (${when})` : ""}`);
   }
   return lines.join("\n");
 }
@@ -84,7 +86,7 @@ const SENSITIVE = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp
  * customer feel known. Newest record wins per field; sensitive-looking keys never
  * travel into a prompt at all.
  */
-function formatCustomerRecord(records, { maxFields = 24, maxValue = 120 } = {}) {
+function formatCustomerRecord(records, { maxFields = 14, maxValue = 100, priority = [] } = {}) {
   const merged = new Map();
   for (const record of records || []) {
     const data = record && typeof record.data === "object" && !Array.isArray(record.data) ? record.data : null;
@@ -94,24 +96,31 @@ function formatCustomerRecord(records, { maxFields = 24, maxValue = 120 } = {}) 
       if (!field || SENSITIVE.test(field) || merged.has(field)) continue;
       if (value == null || String(value).trim() === "") continue;
       merged.set(field, clean(typeof value === "object" ? JSON.stringify(value) : value, maxValue));
-      if (merged.size >= maxFields) break;
     }
-    if (merged.size >= maxFields) break;
   }
   if (!merged.size) return "";
-  const lines = ["ALREADY ON FILE FOR THIS CUSTOMER (from earlier conversations — use it, never ask for it again):"];
-  for (const [field, value] of merged) lines.push(`- ${field.replace(/_/g, " ")}: ${value}`);
-  lines.push("If something here looks out of date, confirm that one detail rather than starting over.");
+  // When there is more on file than fits, keep what this business uses most rather than
+  // whichever keys happened to be written first.
+  let entries = [...merged];
+  if (entries.length > maxFields) {
+    const rank = new Map((priority || []).map((f, index) => [String(f?.field ?? f), index]));
+    entries = entries
+      .sort((a, b) => (rank.get(a[0]) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b[0]) ?? Number.MAX_SAFE_INTEGER))
+      .slice(0, maxFields);
+  }
+  const lines = ["ALREADY ON FILE (use it, never ask again):"];
+  for (const [field, value] of entries) lines.push(`- ${field.replace(/_/g, " ")}: ${value}`);
+  lines.push("If a detail looks stale, confirm just that one.");
   return lines.join("\n");
 }
 
 /** Facts from the live conversation, kept whatever they are named. */
-function formatSessionFacts(vars, { maxFields = 10, maxValue = 120 } = {}) {
+function formatSessionFacts(vars, { maxFields = 6, maxValue = 100 } = {}) {
   const entries = Object.entries(vars || {})
     .filter(([key, value]) => key && !SENSITIVE.test(key) && value != null && String(value).trim() !== "")
     .slice(0, maxFields);
   if (!entries.length) return "";
-  return ["FROM THIS CONVERSATION SO FAR:", ...entries.map(([key, value]) =>
+  return ["FROM THIS CONVERSATION:", ...entries.map(([key, value]) =>
     `- ${String(key).replace(/_/g, " ")}: ${clean(typeof value === "object" ? JSON.stringify(value) : value, maxValue)}`)].join("\n");
 }
 
@@ -119,13 +128,14 @@ function formatSessionFacts(vars, { maxFields = 10, maxValue = 120 } = {}) {
 function formatRecordSchema(fields) {
   const known = (fields || []).filter((f) => f && f.field);
   if (!known.length) return "";
-  const lines = ["DETAILS YOU KEEP ON FILE FOR CUSTOMERS (learned from what you have saved before):"];
-  for (const field of known.slice(0, 20)) {
+  // Samples teach the format of a field; after the first few they only repeat the point.
+  const lines = ["DETAILS YOU KEEP ABOUT CUSTOMERS (learned from what you have saved):"];
+  known.slice(0, 12).forEach((field, index) => {
     const label = String(field.field).replace(/_/g, " ");
-    const sample = field.sample ? ` e.g. ${clean(field.sample, 40)}` : "";
+    const sample = index < 5 && field.sample ? ` e.g. ${clean(field.sample, 24)}` : "";
     lines.push(`- ${label} (${field.kind})${sample}`);
-  }
-  lines.push("Save anything new you learn under the closest existing name so one customer's details stay together.");
+  });
+  lines.push("Save new details under the closest existing name.");
   return lines.join("\n");
 }
 
@@ -133,15 +143,21 @@ function formatRecordSchema(fields) {
  * Assemble the Pro additions. Capped as a whole: context is the one place where a
  * busy business quietly becomes an expensive one.
  */
-function buildProContext({ updates, profile, record, vars, fields } = {}, { maxChars = 2600, now = Date.now() } = {}) {
+function buildProContext({ updates, profile, record, vars, fields, capture = true } = {}, { maxChars = 1800, now = Date.now() } = {}) {
+  const recordBlock = formatCustomerRecord(record, { priority: fields });
+  // The schema exists to tell the employee which names to save under. A customer who
+  // already has a record demonstrates those names in the block above, so sending both
+  // pays twice for one instruction. It goes to a stranger only — and only to an
+  // employee that captures data at all.
+  const schemaBlock = recordBlock || !capture ? "" : formatRecordSchema(fields);
   // Order matters: today's news, then who they are, then what we hold on them, then
-  // this conversation, and only last the shape of the store — the least urgent of the five.
+  // this conversation, and only last the shape of the store.
   const parts = [
     formatDailyUpdates(updates),
     formatCustomerProfile(profile, now),
-    formatCustomerRecord(record),
+    recordBlock,
     formatSessionFacts(vars),
-    formatRecordSchema(fields),
+    schemaBlock,
   ].filter(Boolean);
   if (!parts.length) return "";
   return parts.join("\n\n").slice(0, maxChars);
