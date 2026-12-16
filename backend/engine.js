@@ -2414,7 +2414,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       // words go along separately, because that is what a human ends up reading when the
       // question is escalated.
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, employeeText).catch(() => [])
+        // The retrieval query carries the photo description; the escalated question is
+        // the customer's own words. An owner answering a queued question should see what
+        // was asked, not a paragraph the vision model wrote.
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, t).catch(() => [])
         : [];
       employeeConfig = {
         ...c,

@@ -128,7 +128,7 @@ function Builder({ user, onAuthed, onLogout }) {
         // escalations belong on the same page where those questions are answered.
         // Daily updates and the learned record shape are Pro-only routes, so an
         // original block never asks for them.
-        const isPro = n.type === "ai_employee_pro";
+        const isPro = ["ai_employee_pro", "ai_sales_employee"].includes(n.type);
         const [result, settings, pro] = await Promise.all([
           api.aiEmployeeLearning(botId,n.id),
           api.aiEmployeeSettings(botId,n.id).catch(() => ({})),

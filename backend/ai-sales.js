@@ -105,6 +105,31 @@ function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
 }
 
 /**
+ * Catalogue lines matching a customer's question.
+ *
+ * The catalogue reaches the model through the selling layer, not through the knowledge
+ * search — so without this, "how many Classic Watches are left?" was answered perfectly
+ * from the catalogue and queued for the owner as unanswered at the same time. The
+ * Learning Center filled with questions the employee had already handled.
+ */
+function searchCatalog(nodes, query, { maxHits = 4 } = {}) {
+  const text = String(query || "").toLowerCase();
+  const words = text.match(/[a-z0-9]{3,}/g) || [];
+  if (!words.length) return [];
+  const lines = formatCatalog(nodes, { maxItems: 60, maxChars: 6000 }).split("\n").slice(1);
+  const hits = [];
+  for (const line of lines) {
+    const haystack = line.toLowerCase();
+    // Two matching words keeps "watch" alone from matching a catalogue of watches,
+    // while "classic watch" or "sport strap" still finds its product.
+    const matched = words.filter((word) => haystack.includes(word)).length;
+    if (matched >= 2 || (matched === 1 && words.length === 1)) hits.push(line.replace(/^- /, ""));
+    if (hits.length >= maxHits) break;
+  }
+  return hits;
+}
+
+/**
  * The whole selling layer for one turn. Capped: this rides on top of everything an
  * AI Employee already carries, and the block is meant to cost what that one costs.
  */
@@ -113,4 +138,4 @@ function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
   return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, buildSalesContext };

@@ -90,3 +90,20 @@ test("a photo reaching a salesperson is read as a product brief",()=>{
   assert.match(t, /If it is not a product/i);
   assert.match(t, /Never guess a brand or a model number you cannot read/i);
 });
+
+test("the catalogue answers its own questions instead of escalating them",()=>{
+  const nodes = [{ type: "store_catalog", config: { currency: "₹", products: [
+    { name: "Classic Watch", price: 1999, specifications: "Steel case · brown leather strap", stock: 3 },
+    { name: "Sport Watch", price: 2499, specifications: "Black silicone strap" },
+  ] } }];
+  // Found in production: these were answered perfectly from the catalogue and queued
+  // for the owner as unanswered at the same time.
+  assert.ok(S.searchCatalog(nodes, "classic watch kitne bache hain stock mein").length);
+  assert.ok(S.searchCatalog(nodes, "sport watch ka price kya hai").length);
+  // Genuinely unknown things must still reach the owner.
+  assert.equal(S.searchCatalog(nodes, "warranty kitne saal ki hai").length, 0);
+  assert.equal(S.searchCatalog(nodes, "service center Pune mein kahan hai").length, 0);
+  // One vague word must not match a catalogue full of that word.
+  assert.equal(S.searchCatalog(nodes, "do you sell watch accessories elsewhere").length, 0);
+  assert.equal(S.searchCatalog([], "classic watch").length, 0);
+});

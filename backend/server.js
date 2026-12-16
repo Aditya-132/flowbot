@@ -515,6 +515,13 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
+    // A Sales block answers product questions from its catalogue, which never passed
+    // through this search — so what it had already answered was being escalated anyway.
+    const salesNode = (flow.nodes || []).find((n) => String(n.id) === String(nodeId) && n.type === "ai_sales_employee");
+    if (!combined.length && salesNode) {
+      const hits = require("./ai-sales").searchCatalog(flow.nodes || [], askedText);
+      if (hits.length) combined.push("From your catalogue: " + hits.join("; "));
+    }
     if (!combined.length && businessSpecific) {
       // Queueing for the Learning Center is what every AI Employee has always done.
       // Carrying the question out to the owner, and promising the customer a reply, is
