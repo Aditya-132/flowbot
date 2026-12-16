@@ -38,6 +38,7 @@ const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const proContext = require("./ai-employee-pro");
+const pdfIntelligence = require("./ai-employee-pdf");
 const vision = require("./vision");
 
 const PORT = process.env.PORT || 3001;
@@ -72,7 +73,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
-      "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+      "SELECT file_name, page_count, word_count, document_manifest, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
       [flow.id, node.id]
     );
     res.json({ document: rows[0] || null });
@@ -101,34 +102,54 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         return res.status(503).json({ error: "PDF uploads are not configured. Contact the FlowBot team." });
 
       let parsed;
+      const extractedPages = [];
       try {
         const pdfParse = require("pdf-parse");
         parsed = await pdfParse(req.body, {
-          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
+          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: false }).then((content) => {
             const lines = [];
             for (const item of (content.items || [])) {
-              const value = String(item.str || "").trim();
-              if (!value) continue;
+              const value = String(item.str || "");
+              if (!value.trim()) continue;
               const x = Number(item.transform?.[4]) || 0;
               const y = Number(item.transform?.[5]) || 0;
+              const width = Number(item.width) || 0;
               let line = lines.find((entry) => Math.abs(entry.y - y) < 2.5);
               if (!line) { line = { y, items: [] }; lines.push(line); }
-              line.items.push({ x, value });
+              line.items.push({ x, width, value });
             }
-            return lines.sort((a, b) => b.y - a.y)
-              .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
+            const rendered = lines.sort((a, b) => b.y - a.y)
+              .map((line) => {
+                const items = line.items.sort((a, b) => a.x - b.x);
+                let output = "";
+                let previous = null;
+                for (const item of items) {
+                  if (previous) {
+                    const gap = item.x - (previous.x + previous.width);
+                    // Tabs preserve likely cell boundaries for table reconstruction.
+                    output += gap >= 22 ? "\t" : gap >= 4 ? "  " : " ";
+                  }
+                  output += item.value;
+                  previous = item;
+                }
+                return output;
+              })
               .join("\n");
+            extractedPages.push(rendered);
+            return rendered;
           }),
         });
       } catch (error) {
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
       }
-      const extractedText = String(parsed.text || "").replace(/\u0000/g, "").trim();
-      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Please upload a text-based PDF." });
+      const pageTexts = extractedPages.length ? extractedPages : [String(parsed.text || "")];
+      const pdfIndex = pdfIntelligence.buildPdfIndex(pageTexts);
+      const extractedText = pageTexts.join("\n\n").replace(/\u0000/g, "").trim();
+      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Scanned/image-only PDFs need OCR before they can be indexed." });
       if (extractedText.length > 500000)
         return res.status(413).json({ error: "This PDF contains too much text. Please keep it under 500,000 extracted characters." });
-      const chunks = splitAiEmployeeText(extractedText);
+      const chunks = pdfIndex.chunks.map((chunk) => chunk.content);
       if (!chunks.length) return res.status(422).json({ error: "No readable text was found in this PDF." });
 
       let rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
@@ -169,12 +190,13 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         await client.query("BEGIN");
         await client.query("DELETE FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2", [flow.id, node.id]);
         await client.query(
-          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,document_manifest,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,now())
            ON CONFLICT (bot_id,node_id) DO UPDATE SET file_name=EXCLUDED.file_name,
              cloudinary_public_id=EXCLUDED.cloudinary_public_id, cloudinary_url=EXCLUDED.cloudinary_url,
-             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count, updated_at=now()`,
-          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\s+/).filter(Boolean).length]
+             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count,
+             document_manifest=EXCLUDED.document_manifest, updated_at=now()`,
+          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || pageTexts.length, extractedText.split(/\s+/).filter(Boolean).length, JSON.stringify(pdfIndex.manifest)]
         );
         for (let i = 0; i < chunks.length; i++) {
           await client.query(
@@ -209,9 +231,12 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         }
       }
       res.status(201).json({ document: {
-        file_name: fileName, page_count: Number(parsed.numpages) || 0,
+        file_name: fileName, page_count: Number(parsed.numpages) || pageTexts.length,
         word_count: extractedText.split(/\s+/).filter(Boolean).length,
         chunk_count: chunks.length,
+        indexed_pages: pdfIndex.manifest.readablePages,
+        unreadable_pages: pdfIndex.manifest.unreadablePages,
+        extraction: pdfIndex.manifest.extraction,
       } });
     } catch (error) {
       if (uploadedPublicId) {
@@ -463,50 +488,64 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
+  const { buildBotStructureJson, scoreDocumentFacts, formatDocumentFacts, formatTableContext } = require("./ai-employee-pdf");
   hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
-    // What a person reads when this question is escalated: the customer's own words,
-    // never the retrieval query, which carries internal scheduler instructions with it.
     const askedText = String(userText || question || "").slice(0, 500).trim() || q;
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
+    const botStructureJson = buildBotStructureJson(flow.nodes || [], nodeId, 5200);
     const terms = normalizeAiEmployeeSearchTerms(q);
     const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
       /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
     let pdfKnowledge = [];
+    let documentFacts = [];
+    const documentResult = await store.pool.query(
+      "SELECT document_manifest FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2 LIMIT 1",
+      [flow.id, String(nodeId)]
+    ).catch(() => ({ rows: [] }));
+    const manifest = documentResult.rows[0] && documentResult.rows[0].document_manifest || {};
+    if (Array.isArray(manifest.facts)) {
+      documentFacts = scoreDocumentFacts(manifest.facts, q, broadListRequest ? 80 : 24);
+    }
     if (terms.length) {
-      const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
+      const tsQuery = terms.map((term) => term + ":*").join(" | ");
       if (broadListRequest) {
-        // A broad inventory request needs document coverage, not just the three
-        // highest-scoring snippets. Return matching sections in source order.
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-            ORDER BY chunk_index ASC
-            LIMIT 80`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 ORDER BY chunk_index ASC LIMIT 80",
           [flow.id, String(nodeId)]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
       } else {
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-              AND search_vector @@ to_tsquery('simple', $3)
-            ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-            LIMIT 7`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND search_vector @@ to_tsquery('simple', $3) ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC LIMIT 12",
           [flow.id, String(nodeId), tsQuery]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
+        // Full-text can miss abbreviations, model numbers and punctuation-heavy names.
+        if (pdfKnowledge.length < 5) {
+          const patterns = terms.slice(0, 8).map((term) => "%" + term + "%");
+          const fallback = await store.pool.query(
+            "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND content ILIKE ANY($3::text[]) ORDER BY chunk_index ASC LIMIT 8",
+            [flow.id, String(nodeId), patterns]
+          );
+          const known = new Set(pdfKnowledge);
+          for (const row of fallback.rows) {
+            if (!known.has(row.content)) { pdfKnowledge.push(row.content); known.add(row.content); }
+          }
+          pdfKnowledge = pdfKnowledge.slice(0, 8);
+        }
       }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
     // Bound the actual LLM context, not just the number of chunks. Broad catalogues
     // are intentionally paged by the employee instead of dumping an entire PDF.
     const combined = [];
-    let knowledgeBudget = broadListRequest ? 6000 : 3600;
-    for (const item of [...structured, ...pdfKnowledge, ...verified]) {
+    let knowledgeBudget = broadListRequest ? 18000 : 16000;
+    const factContext = formatDocumentFacts(documentFacts);
+    const tableContext = formatTableContext(manifest.tables || [], q, broadListRequest ? 20 : 8);
+    const contextItems = [tableContext, factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
+    for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
       if (text) combined.push(text);
