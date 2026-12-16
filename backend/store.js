@@ -922,21 +922,26 @@ module.exports = {
     const {rows}=await pool.query("SELECT settings FROM ai_employee_settings WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
     return rows[0]?.settings || {};
   },
-  setAiEmployeeSettings: async (botId,nodeId,settings) => {
+  // pro: only an ai_employee_pro node stores the owner-loop settings. An original
+  // block writes the exact four-key object it has always written — nothing new appears
+  // in its row, even unread.
+  setAiEmployeeSettings: async (botId,nodeId,settings,pro=false) => {
     // Whitelist: anything not named here is dropped, so a new setting must be added
     // both to this shape and to whoever reads it.
-    const reminderMinutes=Math.trunc(Number(settings?.bookingReminderMinutes));
-    const followUpHours=settings?.learningFollowUpHours==null||settings.learningFollowUpHours===""?24:Math.trunc(Number(settings.learningFollowUpHours));
-    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false,
+    const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false};
+    if(pro){
+      const reminderMinutes=Math.trunc(Number(settings?.bookingReminderMinutes));
+      const followUpHours=settings?.learningFollowUpHours==null||settings.learningFollowUpHours===""?24:Math.trunc(Number(settings.learningFollowUpHours));
       // Owner-in-the-loop learning: who gets escalations, and whether they are sent.
-      learningOwnerNumbers:require("./ai-employee-learning").ownerNumbers(settings),
-      learningOwnerAlerts:settings?.learningOwnerAlerts!==false,
+      safe.learningOwnerNumbers=require("./ai-employee-learning").ownerNumbers(settings);
+      safe.learningOwnerAlerts=settings?.learningOwnerAlerts!==false;
       // Appointment reminder lead time in minutes; 0 (or absent) means no reminders.
       // Capped at a week, below which an out-of-range value is treated as "off".
-      bookingReminderMinutes:Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0,
+      safe.bookingReminderMinutes=Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0;
       // How long a customer may wait on an unanswered escalation before the employee
       // goes back and says so. Absent means the default (24h); 0 means never.
-      learningFollowUpHours:Number.isFinite(followUpHours)&&followUpHours>=0&&followUpHours<=168?followUpHours:24};
+      safe.learningFollowUpHours=Number.isFinite(followUpHours)&&followUpHours>=0&&followUpHours<=168?followUpHours:24;
+    }
     const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
       ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
       [String(botId),String(nodeId),JSON.stringify(safe)]);

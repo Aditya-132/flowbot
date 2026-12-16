@@ -1898,7 +1898,8 @@ app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
 app.put("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
   if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
-  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{});
+  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{},
+    employeeTypes.isProEmployee(aiEmployeeNode(f,req.params.nodeId)?.type));
   res.json(saved);
 }));
 app.get("/api/flows/:id/ai-employee/:nodeId/records", wrap(async (req,res) => {
