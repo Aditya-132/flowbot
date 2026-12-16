@@ -111,7 +111,13 @@ export default function WorkspaceShell({
       {aiEmployeeLearningRows.map(employee => <section key={employee.nodeId} style={{marginBottom:24}}>
         <div className="fbw-section-head"><div><h3>{employee.employeeLabel}</h3><p>Questions waiting for staff review and approved business knowledge.</p></div></div>
         {employee.error && <div className="fbw-empty">Could not load this employee's Learning Center. Refresh the page and try again.</div>}
-        {(() => {
+        {/* Only the Pro block reaches out — a plain AI Employee queues questions here
+            and waits for someone to open this page, exactly as it always has. */}
+        {!employee.isPro && <div className="fbw-empty" style={{textAlign:"left"}}>
+          This block queues questions here for review. To have them sent to your WhatsApp — and
+          the waiting customer answered automatically — use an <b>AI Employee Pro</b> block.
+        </div>}
+        {employee.isPro && (() => {
           const saved = employee.settings || {};
           const draft = alertDrafts[employee.nodeId] || {};
           const numbers = draft.numbers ?? (Array.isArray(saved.learningOwnerNumbers) ? saved.learningOwnerNumbers.join(", ") : String(saved.learningOwnerNumbers || ""));

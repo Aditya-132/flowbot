@@ -49,7 +49,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
     }
     const node = (flow.nodes || []).find((item) =>
       String(item.id) === String(req.params.nodeId) &&
-      ["ai_employee", "ai_employee_sarvam"].includes(item.type));
+      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(item.type));
     if (!node) {
       res.status(404).json({ error: "AI Employee block not found." });
       return null;

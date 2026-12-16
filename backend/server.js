@@ -36,6 +36,7 @@ const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
+const employeeTypes = require("./ai-employee-types");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -497,7 +498,11 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
     if (!combined.length && businessSpecific) {
       const queued = await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,askedText).catch(() => null);
-      if (queued) {
+      // Queueing for the Learning Center is what every AI Employee has always done.
+      // Carrying the question out to the owner, and promising the customer a reply, is
+      // the Pro block's behaviour alone — an existing block keeps answering as before.
+      const isPro = employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(nodeId))?.type);
+      if (queued && isPro) {
         // Close the loop instead of leaving the question in a dashboard nobody opened:
         // remember this customer so the owner's answer reaches them, ping the owner on
         // WhatsApp, and tell the model to promise a follow-up rather than improvise one.
@@ -518,7 +523,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   };
   hooks.executeAiEmployeeBookingAction = async (nodeId, action) => {
     const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId));
-    if (!node || !["ai_employee", "ai_employee_sarvam"].includes(node.type) || node.config?.schedulerEnabled !== true)
+    if (!node || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(node.type) || node.config?.schedulerEnabled !== true)
       return { status: "rejected" };
     if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
       return { status: "rejected" };
@@ -564,8 +569,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
           [id,flow.id,nodeId,contact,String(action.customerName || "").slice(0,120),
            String(action.customerPhone || from || "").slice(0,40),date,time,slotKey,timezone,String(action.notes || "").slice(0,1000)]);
         // The owner finds out an appointment was booked when it happens, not when they
-        // next open the dashboard. Fire-and-forget: a failed alert must not fail a booking.
-        notifyAiEmployeeOwners(flow, nodeId,
+        // next open the dashboard. Pro only, and fire-and-forget: a failed alert must
+        // never fail a booking.
+        if (employeeTypes.isProEmployee(node.type)) notifyAiEmployeeOwners(flow, nodeId,
           `📅 New appointment booked by your AI employee\n\n${date}${time ? ` at ${time}` : ""} (${timezone})\n` +
           `${String(action.customerName || "Customer").slice(0, 120)} · ${String(action.customerPhone || from || "").slice(0, 40)}` +
           (action.notes ? `\n\nNote: ${String(action.notes).slice(0, 200)}` : "")
@@ -639,7 +645,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // actions are available to the employee, while Welcome/Menu/Collector blocks
   // are not executed as a customer-facing state machine.
   const employeeNodes = (flow.nodes || []).filter((node) =>
-    ["ai_employee", "ai_employee_sarvam"].includes(node.type));
+    ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(node.type));
   if (employeeNodes.length === 1) {
     const employee = employeeNodes[0];
     session.aiEmployeeAutonomousNodeId = employee.id;
@@ -930,7 +936,7 @@ async function alertAiEmployeeOwners(flow, nodeId, question) {
 async function handleAiEmployeeOwnerCommand(f, incoming, sendFn) {
   const command = learning.parseOwnerCommand(incoming.text);
   if (!command) return false;
-  const employeeNodes = (f.nodes || []).filter((n) => ["ai_employee", "ai_employee_sarvam"].includes(n.type));
+  const employeeNodes = employeeTypes.proEmployeeNodes(f);
   if (!employeeNodes.length) return false;
 
   // Owner numbers are configured per AI Employee block, so the sender picks the block.
@@ -1165,6 +1171,7 @@ const planFlowError = (nodes, plan) => {
     ["ai_shopping_assistant", "AI Shopping Assistant"],
     ["ai_employee", "AI Employee"],
     ["ai_employee_sarvam", "AI Employee"],
+    ["ai_employee_pro", "AI Employee"],
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
@@ -1877,7 +1884,7 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
 
 // AI Employee dynamic memory: owner-only settings, records and immutable edit history.
 function aiEmployeeNode(flow,nodeId) {
-  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam"].includes(n.type));
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(n.type));
 }
 app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
@@ -2256,6 +2263,7 @@ async function closeStaleLearningEscalations() {
 
       const flow = await store.get(row.bot_id).catch(() => null);
       if (!flow || !flow.active) continue;
+      if (!employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(row.node_id))?.type)) continue;
       // Claim first: these customers get one honest message, never a repeat every minute.
       // The cutoff keeps someone who asked moments ago out of this sweep — their own
       // wait has not run out yet.
@@ -2300,6 +2308,9 @@ async function sendDueBookingReminders() {
 
       const flow = await store.get(booking.bot_id).catch(() => null);
       if (!flow || !flow.active) continue;
+      // Bookings predating the Pro block, or taken by a plain AI Employee, are left
+      // alone: reminders are something the owner opted into by choosing Pro.
+      if (!employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(booking.node_id))?.type)) continue;
       const to = String(booking.customer_phone || booking.contact || "").trim();
       if (!to) continue;
       // Mark first: a reminder that was sent but not marked would repeat every minute,

@@ -2307,7 +2307,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       // In autonomous AI Employee mode the flow is a knowledge/action manual,
       // not a customer-facing navigation graph. Never exit into a menu or
@@ -2324,9 +2324,9 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
     // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
-    const employeeProvider = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? "sarvam_glm" : "groq";
+    const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
-    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
       const schedulerEnabled = c.schedulerEnabled === true;
       const knowledgeQuery = schedulerEnabled
         ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
@@ -2364,7 +2364,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       };
     }
     let employeeMemory = null;
-    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+    if (["ai_employee","ai_employee_sarvam","ai_employee_pro"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
       employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
@@ -2384,7 +2384,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
     }
 
-    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type) && c.schedulerEnabled === true) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) && c.schedulerEnabled === true) {
       const instant = new Date();
       const localNow = new Intl.DateTimeFormat("en-GB", {
         timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
@@ -2403,7 +2403,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
 
     // Supplemental context from existing flow variables and owner-approved records.
-    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)) {
       const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;
       const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
       const sessionFacts = Object.entries(session.vars || {})
@@ -2423,7 +2423,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
+      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type)
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 10000, enforceOutputLimit: true }
         : {}
     );
@@ -2503,7 +2503,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         }
       }
       hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 16 : 12;
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
