@@ -51,3 +51,18 @@ test("PDF index extracts exact business facts with page-level source evidence", 
   assert.ok(P.formatDocumentFacts(relevant).includes("PDF page 1"));
   assert.ok(index.manifest.factCount >= 4);
 });
+
+test("table rows preserve cells and continue across a page break", () => {
+  const index = P.buildPdfIndex([
+    "Pricing\nProduct\tPlan\tPrice\nBasic\tMonthly\t₹499\nPro\tMonthly\t₹999\nEnterprise\tAnnual\t₹9,999",
+    "Enterprise\tAnnual\t₹9,999\nCustom support\tIncluded\tYes\nPriority SLA\tIncluded\tYes\nNotes: prices exclude tax",
+  ]);
+  assert.equal(index.tables.length, 1);
+  assert.equal(index.tables[0].continuedAcrossPages, true);
+  assert.equal(index.tables[0].startPage, 1);
+  assert.equal(index.tables[0].endPage, 2);
+  assert.ok(index.tables[0].sourceText.includes("[PDF page 2] Enterprise | Annual | ₹9,999"));
+  const context = P.formatTableContext(index.tables, "Enterprise annual price");
+  assert.ok(context.includes("pages 1-2"));
+  assert.ok(context.includes("₹9,999"));
+});
