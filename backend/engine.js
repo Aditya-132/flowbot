@@ -2260,7 +2260,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const readText = await hooks.readImage(interp(c.instructions || "", session.vars));
         session.vars[field] = readText;
         session.imageTries = 0;
-        if (c.ack) out.push(interp(c.ack, session.vars));
+        // An empty acknowledgement used to mean silence, and silence read as the block
+        // being broken: the photo was understood and the customer heard nothing back.
+        // For a block whose whole job is reading a picture, saying what it read is the
+        // sane default — flows that only want the variable branch on it instead.
+        out.push(interp(String(c.ack || "").trim() || `Got it — here's what I can see:\n\n{${field}}`, session.vars));
         await continueOrEnd(cur, 0);
       } catch (error) {
         // The customer hears one plain sentence; the reason goes to the owner's logs.

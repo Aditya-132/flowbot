@@ -155,3 +155,43 @@ test("a photo with no caption is still a photo, not an empty message",()=>{
   assert.equal(m.type,"image");
   assert.equal(m.text,"");
 });
+
+const { handleMessage } = require("../engine");
+
+// The block that reads a photo and says nothing looks broken to everyone involved,
+// which is exactly how it shipped. An empty acknowledgement now echoes the read-out.
+const imageFlow = (ack, field = "image_text") => ({
+  id: "t1",
+  nodes: [
+    { id: "w1", type: "welcome", config: { message: "Hi!" } },
+    { id: "img1", type: "image_reader", config: { prompt: "Send a photo.", field, ack } },
+  ],
+  edges: [{ from: "w1", fromPort: 0, to: "img1" }],
+});
+const photoHooks = (text) => ({ incomingImage: { type: "image" }, readImage: async () => text });
+
+test("an Image Reader with no acknowledgement still says what it saw",async()=>{
+  const session = { state: null, vars: {} };
+  await handleMessage(imageFlow(""), "hi", session, null, false, {});
+  const replies = await handleMessage(imageFlow(""), "", session, null, false, photoHooks("A red apple."));
+  assert.match(replies[0], /here's what I can see/i);
+  assert.match(replies[0], /A red apple\./);
+  assert.equal(session.vars.image_text, "A red apple.");
+});
+
+test("the fallback uses the block's own variable name",async()=>{
+  const session = { state: null, vars: {} };
+  await handleMessage(imageFlow("", "xray_text"), "hi", session, null, false, {});
+  const replies = await handleMessage(imageFlow("", "xray_text"), "", session, null, false, photoHooks("No fracture."));
+  assert.match(replies[0], /No fracture\./);
+  assert.equal(session.vars.xray_text, "No fracture.");
+});
+
+test("a configured acknowledgement is used exactly as written",async()=>{
+  const session = { state: null, vars: {} };
+  const flow = imageFlow("Received your x-ray: {image_text}");
+  await handleMessage(flow, "hi", session, null, false, {});
+  const replies = await handleMessage(flow, "", session, null, false, photoHooks("No fracture."));
+  assert.equal(replies[0], "Received your x-ray: No fracture.");
+  assert.doesNotMatch(replies[0], /here's what I can see/i);
+});
