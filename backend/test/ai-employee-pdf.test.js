@@ -68,10 +68,10 @@ test("table rows preserve cells and continue across a page break", () => {
 });
 
 test("raw extracted page text keeps tabs, spacing and line breaks", () => {
-  const source = "Heading  with  double spaces\\nColumn A\\tColumn B\\n  Indented source line  ";
+  const source = "Heading  with  double spaces\nColumn A\tColumn B\n  Indented source line  ";
   const index = P.buildPdfIndex([source]);
   assert.equal(index.manifest.sourcePages[0], source);
-  assert.ok(index.manifest.sourcePages[0].includes("Column A\\tColumn B"));
+  assert.ok(index.manifest.sourcePages[0].includes("Column A\tColumn B"));
   assert.ok(index.manifest.sourcePages[0].includes("  Indented source line  "));
   assert.equal(index.manifest.sourceTextCharacters, source.length);
 });
