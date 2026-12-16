@@ -106,19 +106,163 @@ export default function WorkspaceShell({
       <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft flow"}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">Your saved bots will appear here. Create your first flow in the builder.</div>}</div>
     </div>;
     if (page === "inbox") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Customer conversations</h3><p>Read incoming WhatsApp chats, reply as an agent and hand conversations back to the bot whenever needed.</p><button className="fbw-primary" onClick={onOpenInbox}>Open live inbox →</button></div></div></div>;
-    if (page === "learning") return <div className="fbw-page">
-      <div className="fbw-callout"><b>Teach your AI Employee once. Reuse only verified answers.</b><span>Business-specific questions with no matching business source are queued automatically without another AI call. Customer messages never become trusted knowledge unless your staff approves an answer.</span></div>
+    if (page === "learning") {
+      // Questions a customer is waiting on are the only thing here with someone on the
+      // other end of it, so they sort to the top and say so.
+      const pending = (rows) => [...rows].sort((a, b) =>
+        (Number(b.waiting || 0) - Number(a.waiting || 0)) || (new Date(b.last_seen) - new Date(a.last_seen)));
+      const totals = aiEmployeeLearningRows.reduce((sum, e) => ({
+        questions: sum.questions + e.questions.length,
+        waiting: sum.waiting + e.questions.reduce((n, q) => n + Number(q.waiting || 0), 0),
+        knowledge: sum.knowledge + e.knowledge.length,
+        updates: sum.updates + (e.updates || []).filter(u => !u.expires_at || new Date(u.expires_at) > new Date()).length,
+      }), { questions: 0, waiting: 0, knowledge: 0, updates: 0 });
+      const anyPro = aiEmployeeLearningRows.some(e => e.isPro);
+
+      return <div className="fbw-page fbl">
       {!botId && <div className="fbw-empty">Select or open a saved bot to view its Learning Center.</div>}
       {botId && !aiEmployeeLearningRows.length && <div className="fbw-empty">No AI Employee blocks found in this bot. Add an AI Employee block to start learning.</div>}
-      {aiEmployeeLearningRows.map(employee => <section key={employee.nodeId} style={{marginBottom:24}}>
-        <div className="fbw-section-head"><div><h3>{employee.employeeLabel}</h3><p>Questions waiting for staff review and approved business knowledge.</p></div></div>
+
+      {!!aiEmployeeLearningRows.length && <div className="fbl-stats">
+        <div className={"fbl-stat" + (totals.waiting ? " urgent" : "")}>
+          <b>{totals.waiting}</b><span>{totals.waiting === 1 ? "customer waiting" : "customers waiting"}</span>
+        </div>
+        <div className="fbl-stat"><b>{totals.questions}</b><span>{totals.questions === 1 ? "open question" : "open questions"}</span></div>
+        <div className="fbl-stat"><b>{totals.knowledge}</b><span>verified {totals.knowledge === 1 ? "answer" : "answers"}</span></div>
+        {anyPro && <div className="fbl-stat"><b>{totals.updates}</b><span>live {totals.updates === 1 ? "update" : "updates"}</span></div>}
+      </div>}
+
+      {aiEmployeeLearningRows.map(employee => {
+        const liveUpdates = (employee.updates || []).filter(u => !u.expires_at || new Date(u.expires_at) > new Date());
+        return <section key={employee.nodeId} className="fbl-employee">
+        <header className="fbl-head">
+          <div>
+            <h3>{employee.employeeLabel}{employee.isPro && <span className="fbl-tag">PRO</span>}</h3>
+            <p>{employee.isPro
+              ? "Answers reach waiting customers, and you can teach it from your phone."
+              : "Questions are queued here for review."}</p>
+          </div>
+        </header>
         {employee.error && <div className="fbw-empty">Could not load this employee's Learning Center. Refresh the page and try again.</div>}
-        {/* Only the Pro block reaches out — a plain AI Employee queues questions here
-            and waits for someone to open this page, exactly as it always has. */}
-        {!employee.isPro && <div className="fbw-empty" style={{textAlign:"left"}}>
-          This block queues questions here for review. To have them sent to your WhatsApp — and
-          the waiting customer answered automatically — use an <b>AI Employee Pro</b> block.
+
+        {/* Questions lead: this is the only part of the page with a person waiting on it. */}
+        <div className="fbl-card">
+          <div className="fbl-card-head">
+            <b>Unanswered questions</b>
+            {!!employee.questions.length && <span className="fbl-count">{employee.questions.length}</span>}
+          </div>
+          {!employee.questions.length && <p className="fbl-blank">Nothing unanswered. Your employee is handling everything it is asked.</p>}
+          {pending(employee.questions).map(question => {
+            const key = employee.nodeId + ":" + question.id;
+            const waiting = Number(question.waiting || 0);
+            return <article key={key} className={"fbl-q" + (waiting ? " waiting" : "")}>
+              <div className="fbl-q-head">
+                <b>{question.question}</b>
+                {!!waiting && <span className="fbl-pill urgent">{waiting} waiting</span>}
+              </div>
+              <small>Asked {question.occurrences} time{question.occurrences === 1 ? "" : "s"} · last {new Date(question.last_seen).toLocaleDateString()}{employee.isPro && waiting ? " · they were told you would reply" : ""}</small>
+              <textarea aria-label="Approved business answer" placeholder="Write the answer your employee should give from now on…"
+                value={learningAnswers[key] || ""} onChange={e => setLearningAnswers(old => ({...old, [key]: e.target.value}))} rows={3}/>
+              <div className="fbl-actions">
+                <button className="fbw-primary" disabled={!!learningBusy[key] || !String(learningAnswers[key] || "").trim()} onClick={async () => {
+                  setLearningBusy(old => ({...old, [key]: true})); setLearningError("");
+                  try { await onApproveLearning?.(employee.nodeId, question.id, learningAnswers[key]); setLearningAnswers(old => ({...old, [key]: ""})); }
+                  catch (error) { setLearningError(error.message || "Could not approve this answer."); }
+                  finally { setLearningBusy(old => ({...old, [key]: false})); }
+                }}>{learningBusy[key] ? "Saving…" : waiting && employee.isPro ? "Answer & send" : "Approve & teach"}</button>
+              </div>
+            </article>;
+          })}
+        </div>
+
+        {employee.isPro && <div className="fbl-card">
+          <div className="fbl-card-head">
+            <b>Today's updates</b>
+            {!!liveUpdates.length && <span className="fbl-count">{liveUpdates.length}</span>}
+          </div>
+          <p className="fbl-hint">What changed today — closing early, someone away, a new offer. Your employee follows these over
+            anything in its documents. From your phone: <code>#update closing at 5pm today</code></p>
+          {(() => {
+            const draft = updateDrafts[employee.nodeId] || {};
+            const body = draft.body ?? "";
+            const pinned = draft.pinned === true;
+            const key = employee.nodeId + ":update";
+            return <>
+              <textarea value={body} rows={2} placeholder="Closing at 5pm today — Dr. Shah is away."
+                onChange={e => setUpdateDrafts(old => ({...old, [employee.nodeId]: {...draft, body: e.target.value}}))}/>
+              <div className="fbl-actions">
+                <label className="fbl-check">
+                  <input type="checkbox" checked={pinned} onChange={e => setUpdateDrafts(old => ({...old, [employee.nodeId]: {...draft, body, pinned: e.target.checked}}))}/>
+                  Keep until I remove it
+                </label>
+                <button className="fbw-primary" disabled={!!learningBusy[key] || !body.trim()} onClick={async () => {
+                  setLearningBusy(old => ({...old, [key]: true})); setLearningError("");
+                  try { await onAddDailyUpdate?.(employee.nodeId, body.trim(), pinned ? 0 : 24); setUpdateDrafts(old => ({...old, [employee.nodeId]: undefined})); }
+                  catch (error) { setLearningError(error.message || "Could not post that update."); }
+                  finally { setLearningBusy(old => ({...old, [key]: false})); }
+                }}>{learningBusy[key] ? "Posting…" : "Post update"}</button>
+              </div>
+              {!liveUpdates.length && <p className="fbl-blank">Nothing live. Your employee is going by its documents and verified answers.</p>}
+              {liveUpdates.map(update => <div key={update.id} className="fbl-note">
+                <span aria-hidden>📌</span>
+                <div>
+                  <b>{update.body}</b>
+                  <small>{update.expires_at ? `Expires ${new Date(update.expires_at).toLocaleString()}` : "Pinned"} · from {update.source === "whatsapp" ? "WhatsApp" : "the dashboard"}</small>
+                </div>
+                <button className="fbw-secondary" disabled={!!learningBusy[key + update.id]} onClick={async () => {
+                  setLearningBusy(old => ({...old, [key + update.id]: true}));
+                  try { await onDeleteDailyUpdate?.(employee.nodeId, update.id); }
+                  catch (error) { setLearningError(error.message || "Could not remove that update."); }
+                  finally { setLearningBusy(old => ({...old, [key + update.id]: false})); }
+                }}>Remove</button>
+              </div>)}
+            </>;
+          })()}
         </div>}
+
+        <details className="fbl-card fbl-fold">
+          <summary><b>Verified answers</b><span className="fbl-count">{employee.knowledge.length}</span></summary>
+          {!employee.knowledge.length && <p className="fbl-blank">Answers you approve appear here, and only these are reused as facts.</p>}
+          {employee.knowledge.map(item => {
+            const key = employee.nodeId + ":" + item.id;
+            const draft = learningDrafts[key] ?? item.answer;
+            return <article key={key} className="fbl-q">
+              <div className="fbl-q-head"><b>{item.question}</b></div>
+              <textarea aria-label="Edit verified answer" value={draft} rows={3}
+                onChange={e => setLearningDrafts(old => ({...old, [key]: e.target.value}))}/>
+              <div className="fbl-actions">
+                <button className="fbw-secondary" disabled={!!learningBusy[key] || !draft.trim() || draft === item.answer} onClick={async () => {
+                  setLearningBusy(old => ({...old, [key]: true})); setLearningError("");
+                  try { await onUpdateLearningKnowledge?.(employee.nodeId, item.id, draft); setLearningDrafts(old => ({...old, [key]: undefined})); }
+                  catch (error) { setLearningError(error.message || "Could not update the answer."); }
+                  finally { setLearningBusy(old => ({...old, [key]: false})); }
+                }}>Save edit</button>
+                <button className="fbw-secondary" disabled={!!learningBusy[key]} onClick={async () => {
+                  if (!window.confirm("Retire this answer? The employee will stop using it.")) return;
+                  setLearningBusy(old => ({...old, [key]: true}));
+                  try { await onRetireLearningKnowledge?.(employee.nodeId, item.id); }
+                  catch (error) { setLearningError(error.message || "Could not retire this answer."); }
+                  finally { setLearningBusy(old => ({...old, [key]: false})); }
+                }}>Retire</button>
+              </div>
+            </article>;
+          })}
+        </details>
+
+        {employee.isPro && !!(employee.fields || []).length && <details className="fbl-card fbl-fold">
+          <summary><b>What it keeps on file</b><span className="fbl-count">{employee.fields.length}</span></summary>
+          <p className="fbl-hint">Learned from the records it has saved — nothing to define. It reuses these names so one customer's details stay together.</p>
+          <div className="fbl-chips">
+            {employee.fields.map(field => <span key={field.field} title={field.sample ? `e.g. ${field.sample}` : ""}>
+              {String(field.field).replace(/_/g, " ")}<i>{field.kind} · {field.occurrences}×</i>
+            </span>)}
+          </div>
+        </details>}
+
+        {!employee.isPro && <p className="fbl-upsell">
+          Want these questions sent to your WhatsApp — and the waiting customer answered automatically? Use an <b>AI Employee Pro</b> block.
+        </p>}
+
         {employee.isPro && (() => {
           const saved = employee.settings || {};
           const draft = alertDrafts[employee.nodeId] || {};
@@ -127,117 +271,42 @@ export default function WorkspaceShell({
           const followUp = draft.followUp ?? String(saved.learningFollowUpHours ?? 24);
           const key = employee.nodeId + ":settings";
           const edit = (patch) => setAlertDrafts(old => ({...old, [employee.nodeId]: {numbers, lead, followUp, ...old[employee.nodeId], ...patch}}));
-          return <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
-            <b style={{fontSize:12}}>Reach you on WhatsApp</b>
-            <p style={{margin:"6px 0 12px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
-              When your employee hits a question it cannot answer, it messages these numbers and holds the customer.
-              Answer from your phone with <code>#a&lt;id&gt; your answer</code> — everyone waiting gets it and the employee
-              remembers it. <code>#q</code> lists open questions, and <code>#learn question | answer</code> teaches something nobody asked yet.
-            </p>
-            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",marginBottom:4}}>Owner WhatsApp numbers</label>
-            <input value={numbers} onChange={e=>edit({numbers:e.target.value})} placeholder="+91 73850 41646, +91 98492 69933"
-              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
-            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",margin:"12px 0 4px"}}>Appointment reminder (minutes before)</label>
-            <input value={lead} onChange={e=>edit({lead:e.target.value.replace(/[^\d]/g,"")})} inputMode="numeric" placeholder="120 — leave empty for no reminders"
-              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
-            <label style={{display:"block",fontSize:11,fontWeight:700,color:"#64748b",margin:"12px 0 4px"}}>Go back to the customer if unanswered after (hours)</label>
-            <input value={followUp} onChange={e=>edit({followUp:e.target.value.replace(/[^\d]/g,"")})} inputMode="numeric" placeholder="24 — set 0 to let questions wait indefinitely"
-              style={{display:"block",width:"100%",boxSizing:"border-box",padding:10,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit"}}/>
-            <div className="fbw-actions" style={{marginTop:10}}>
-              <button className="fbw-primary" disabled={!!learningBusy[key]} onClick={async()=>{
-                setLearningBusy(old=>({...old,[key]:true}));setLearningError("");
-                try {
-                  await onSaveLearningSettings?.(employee.nodeId, saved, {learningOwnerNumbers:numbers, bookingReminderMinutes:Number(lead||0), learningFollowUpHours:Number(followUp||0)});
-                  setAlertDrafts(old=>({...old,[employee.nodeId]:undefined}));
-                } catch(error){ setLearningError(error.message||"Could not save these settings."); }
-                finally { setLearningBusy(old=>({...old,[key]:false})); }
-              }}>{learningBusy[key]?"Saving…":"Save"}</button>
-            </div>
-          </div>;
-        })()}
-        {employee.isPro && (() => {
-          const draft = updateDrafts[employee.nodeId] || {};
-          const body = draft.body ?? "";
-          const pinned = draft.pinned === true;
-          const key = employee.nodeId + ":update";
-          const live = (employee.updates || []).filter(u => !u.expires_at || new Date(u.expires_at) > new Date());
-          return <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
-            <b style={{fontSize:12}}>Today's updates</b>
-            <p style={{margin:"6px 0 12px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
-              What changed today — closing early, a staff member away, a new offer. Your employee follows these over
-              anything in its documents, and each note expires after a day unless you pin it. You can also post one from
-              your phone with <code>#update closing at 5pm today</code>.
-            </p>
-            <textarea value={body} onChange={e=>setUpdateDrafts(old=>({...old,[employee.nodeId]:{...draft,body:e.target.value}}))}
-              rows={2} placeholder="Closing at 5pm today — Dr. Shah is away."
-              style={{display:"block",width:"100%",boxSizing:"border-box",padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
-            <label style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"#64748b",marginTop:9}}>
-              <input type="checkbox" checked={pinned} onChange={e=>setUpdateDrafts(old=>({...old,[employee.nodeId]:{...draft,body,pinned:e.target.checked}}))}/>
-              Keep until I remove it (otherwise it expires in 24 hours)
-            </label>
-            <div className="fbw-actions" style={{marginTop:9}}>
-              <button className="fbw-primary" disabled={!!learningBusy[key]||!body.trim()} onClick={async()=>{
-                setLearningBusy(old=>({...old,[key]:true}));setLearningError("");
-                try { await onAddDailyUpdate?.(employee.nodeId, body.trim(), pinned ? 0 : 24); setUpdateDrafts(old=>({...old,[employee.nodeId]:undefined})); }
-                catch(error){ setLearningError(error.message||"Could not post that update."); }
-                finally { setLearningBusy(old=>({...old,[key]:false})); }
-              }}>{learningBusy[key]?"Posting…":"Post update"}</button>
-            </div>
-            {!live.length && <div className="fbw-empty" style={{marginTop:12,textAlign:"left"}}>No updates live right now — your employee is going by its documents and verified answers.</div>}
-            {live.map(update => <div key={update.id} style={{display:"flex",gap:10,alignItems:"flex-start",marginTop:12,paddingTop:12,borderTop:"1px solid #eef2f0"}}>
-              <span className="fbw-bot-mark">📌</span>
-              <div className="fbw-list-main" style={{flex:1}}>
-                <b style={{fontWeight:600}}>{update.body}</b>
-                <small>{update.expires_at ? `Expires ${new Date(update.expires_at).toLocaleString()}` : "Pinned until you remove it"} · posted from {update.source === "whatsapp" ? "WhatsApp" : "the dashboard"}</small>
+          return <details className="fbl-card fbl-fold">
+            <summary><b>Alerts &amp; reminders</b>{!numbers.trim() && <span className="fbl-pill">not set up</span>}</summary>
+            <p className="fbl-hint">When your employee cannot answer, it messages these numbers and holds the customer.
+              Answer from your phone with <code>#a&lt;id&gt; your answer</code>. <code>#q</code> lists open questions,
+              <code>#learn question | answer</code> teaches something nobody asked yet.</p>
+            <label className="fbl-label">Owner WhatsApp numbers</label>
+            <input value={numbers} onChange={e => edit({numbers: e.target.value})} placeholder="+91 73850 41646, +91 98492 69933"/>
+            <div className="fbl-pair">
+              <div>
+                <label className="fbl-label">Appointment reminder</label>
+                <input value={lead} inputMode="numeric" placeholder="120" onChange={e => edit({lead: e.target.value.replace(/[^\d]/g, "")})}/>
+                <small className="fbl-unit">minutes before · empty for none</small>
               </div>
-              <button className="fbw-secondary" disabled={!!learningBusy[key+update.id]} onClick={async()=>{
-                setLearningBusy(old=>({...old,[key+update.id]:true}));
-                try { await onDeleteDailyUpdate?.(employee.nodeId, update.id); }
-                catch(error){ setLearningError(error.message||"Could not remove that update."); }
-                finally { setLearningBusy(old=>({...old,[key+update.id]:false})); }
-              }}>Remove</button>
-            </div>)}
-          </div>;
-        })()}
-        {employee.isPro && !!(employee.fields || []).length && <div className="fbw-list-row" style={{display:"block",cursor:"default",marginBottom:16}}>
-          <b style={{fontSize:12}}>What it keeps on file</b>
-          <p style={{margin:"6px 0 10px",fontSize:12,color:"#64748b",lineHeight:1.5}}>
-            Learned from the records it has actually saved — no schema to define. Your employee reuses these names so one
-            customer's details stay together.
-          </p>
-          <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
-            {employee.fields.map(field => <span key={field.field} title={field.sample ? `e.g. ${field.sample}` : ""}
-              style={{fontSize:11,padding:"5px 9px",borderRadius:999,background:"#f1f5f3",border:"1px solid #e2e8f0",color:"#334155"}}>
-              {String(field.field).replace(/_/g," ")} <span style={{opacity:.6}}>· {field.kind} · {field.occurrences}×</span>
-            </span>)}
-          </div>
-        </div>}
-        <div className="fbw-section-head"><div><h3>Unanswered questions</h3><p>{employee.questions.length} waiting for approval</p></div></div>
-        {!employee.questions.length && <div className="fbw-empty">No unanswered business questions right now.</div>}
-        <div className="fbw-list">{employee.questions.map(question => {
-          const key = employee.nodeId + ":" + question.id;
-          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
-            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}><span className="fbw-bot-mark">?</span><div className="fbw-list-main"><b>{question.question}</b><small>Asked {question.occurrences} time{question.occurrences===1?"":"s"} · Last seen {new Date(question.last_seen).toLocaleString()}{Number(question.waiting)>0 ? ` · ${question.waiting} customer${Number(question.waiting)===1?"":"s"} waiting for this answer` : ""}</small></div></div>
-            <textarea aria-label="Approved business answer" placeholder="Write the correct, business-approved answer…" value={learningAnswers[key]||""} onChange={e=>setLearningAnswers(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:12,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
-            <div className="fbw-actions" style={{marginTop:9}}><button className="fbw-primary" disabled={!!learningBusy[key]||!String(learningAnswers[key]||"").trim()} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onApproveLearning?.(employee.nodeId,question.id,learningAnswers[key]);setLearningAnswers(old=>({...old,[key]:""}));}catch(error){setLearningError(error.message||"Could not approve this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>{learningBusy[key]?"Saving…":"Approve & Teach"}</button></div>
-          </div>;
-        })}</div>
-        <div className="fbw-section-head"><div><h3>Verified knowledge</h3><p>{employee.knowledge.length} approved answer{employee.knowledge.length===1?"":"s"} · only these are used as learned facts</p></div></div>
-        {!employee.knowledge.length && <div className="fbw-empty">Approved answers will appear here.</div>}
-        <div className="fbw-list">{employee.knowledge.map(item=>{
-          const key=employee.nodeId+":"+item.id;
-          return <div key={key} className="fbw-list-row" style={{display:"block",cursor:"default"}}>
-            <b style={{fontSize:12}}>{item.question}</b>
-            <textarea aria-label="Edit verified answer" value={learningDrafts[key]??item.answer} onChange={e=>setLearningDrafts(old=>({...old,[key]:e.target.value}))} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:9,padding:11,border:"1px solid #dce5df",borderRadius:9,font:"12px/1.5 inherit",resize:"vertical"}}/>
-            <div className="fbw-actions" style={{marginTop:9}}>
-              <button className="fbw-secondary" disabled={!!learningBusy[key]||!(learningDrafts[key]??item.answer).trim()||(learningDrafts[key]??item.answer)===item.answer} onClick={async()=>{setLearningBusy(old=>({...old,[key]:true}));setLearningError("");try{await onUpdateLearningKnowledge?.(employee.nodeId,item.id,learningDrafts[key]??item.answer);setLearningDrafts(old=>({...old,[key]:undefined}));}catch(error){setLearningError(error.message||"Could not update the answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Save edit</button>
-              <button className="fbw-secondary" disabled={!!learningBusy[key]} onClick={async()=>{if(!window.confirm("Retire this answer? The AI Employee will stop using it."))return;setLearningBusy(old=>({...old,[key]:true}));try{await onRetireLearningKnowledge?.(employee.nodeId,item.id);}catch(error){setLearningError(error.message||"Could not retire this answer.");}finally{setLearningBusy(old=>({...old,[key]:false}));}}}>Retire</button>
+              <div>
+                <label className="fbl-label">Go back to the customer after</label>
+                <input value={followUp} inputMode="numeric" placeholder="24" onChange={e => edit({followUp: e.target.value.replace(/[^\d]/g, "")})}/>
+                <small className="fbl-unit">hours unanswered · 0 to wait forever</small>
+              </div>
             </div>
-          </div>;
-        })}</div>
-      </section>)}
-      {learningError && <div role="alert" style={{color:"#b42318",fontSize:12,marginTop:12}}>{learningError}</div>}
+            <div className="fbl-actions">
+              <button className="fbw-primary" disabled={!!learningBusy[key]} onClick={async () => {
+                setLearningBusy(old => ({...old, [key]: true})); setLearningError("");
+                try {
+                  await onSaveLearningSettings?.(employee.nodeId, saved, {learningOwnerNumbers: numbers, bookingReminderMinutes: Number(lead || 0), learningFollowUpHours: Number(followUp || 0)});
+                  setAlertDrafts(old => ({...old, [employee.nodeId]: undefined}));
+                } catch (error) { setLearningError(error.message || "Could not save these settings."); }
+                finally { setLearningBusy(old => ({...old, [key]: false})); }
+              }}>{learningBusy[key] ? "Saving…" : "Save"}</button>
+            </div>
+          </details>;
+        })()}
+      </section>;
+      })}
+      {learningError && <div role="alert" className="fbl-error">{learningError}</div>}
     </div>;
+    }
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
       <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
@@ -309,6 +378,57 @@ export default function WorkspaceShell({
       .fbw-section-head{display:flex;align-items:center;justify-content:space-between;margin:28px 0 13px}.fbw-section-head h3{font-size:14px;margin:0;letter-spacing:-.2px}.fbw-section-head p{font-size:11px;color:#87938a;margin:4px 0 0}.fbw-link{border:0;background:none;color:#176b46;font-size:11px;font-weight:750;cursor:pointer}.fbw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.fbw-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}.fbw-tile{background:#fff;border:1px solid #e5ebe6;border-radius:13px;padding:17px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;min-height:150px;cursor:pointer;transition:.15s}.fbw-tile:hover{border-color:#b8d4c0;transform:translateY(-1px);box-shadow:0 8px 22px #1d39220b}.fbw-tile-icon{width:32px;height:32px;border-radius:10px;background:#edf5ef;color:#176b46;display:grid;place-items:center;font-size:16px}.fbw-tile-title{font-size:12.5px;font-weight:800;margin-top:13px;color:#24382b}.fbw-tile-desc{font-size:10.5px;color:#859188;line-height:1.55;margin-top:5px}.fbw-tile-action{font-size:10px;color:#176b46;font-weight:800;margin-top:auto;padding-top:13px}
       .fbw-integration-card{background:#fff;border:1px solid #e5ebe6;border-radius:14px;padding:17px;min-width:0}.fbw-integration-head{display:flex;align-items:center;gap:11px}.fbw-integration-icon{width:37px;height:37px;border-radius:11px;background:#edf5ef;color:#176b46;display:grid;place-items:center;font-size:19px;flex-shrink:0}.fbw-integration-head b{display:block;font-size:12.5px;color:#24382b}.fbw-integration-head small{display:block;font-size:10px;color:#859188;margin-top:4px;line-height:1.5}.fbw-integration-card>p{font-size:10.5px;line-height:1.6;color:#859188;margin:12px 0}.fbw-integration-card .fbw-primary,.fbw-integration-card .fbw-secondary{font-size:10.5px}.fbw-integration-card .fbw-integration-head+p{margin-top:11px}.fbw-payment-card{max-width:820px}.fbw-payment-card>div{margin-top:0!important}
       .fbw-list{background:#fff;border:1px solid #e6ece7;border-radius:13px;overflow:hidden}.fbw-list-row{display:flex;align-items:center;gap:12px;padding:13px 16px;border:0;border-bottom:1px solid #eff2ef;background:#fff;width:100%;text-align:left;cursor:pointer}.fbw-list-row:last-child{border-bottom:0}.fbw-list-row:hover{background:#f9fbf9}.fbw-bot-mark{width:31px;height:31px;border-radius:10px;background:#edf5ef;color:#176b46;display:grid;place-items:center}.fbw-list-main{flex:1;min-width:0}.fbw-list-main b{display:block;font-size:11.5px}.fbw-list-main small{display:block;font-size:10px;color:#8b968e;margin-top:3px}.fbw-status{font-size:9px;font-weight:800;letter-spacing:.5px;color:#8b958e;background:#f2f4f2;padding:4px 7px;border-radius:5px}.fbw-status.live{background:#eaf5ed;color:#247447}.fbw-empty{padding:30px;text-align:center;color:#8a958d;font-size:11px}.fbw-callout{background:#eef6f0;border:1px solid #dceade;border-radius:12px;padding:15px 18px;display:flex;flex-direction:column;gap:5px;margin-bottom:15px}.fbw-callout b{font-size:12px;color:#285b3c}.fbw-callout span{font-size:11px;color:#718078;line-height:1.5}.fbw-feature{background:#fff;border:1px solid #e5ebe6;border-radius:16px;padding:28px;display:flex;gap:18px;align-items:flex-start;max-width:820px}.fbw-feature-icon{width:45px;height:45px;border-radius:13px;background:#edf5ef;color:#176b46;display:grid;place-items:center;font-size:22px;flex-shrink:0}.fbw-feature h3{font-size:17px;margin:1px 0 8px}.fbw-feature p{font-size:12px;line-height:1.7;color:#7b887f;max-width:620px;margin:0}.fbw-feature .fbw-primary{margin-top:17px}
+      /* Learning Center. Questions with a customer waiting are the only thing on this
+         page with a person on the other end of it, so they are the only thing allowed
+         to use the urgent colour. */
+      .fbl-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:20px}
+      .fbl-stat{background:#fff;border:1px solid #e6ece7;border-radius:13px;padding:14px 16px;display:grid;gap:3px}
+      .fbl-stat b{font-size:22px;font-weight:800;color:#17231d;line-height:1;font-variant-numeric:tabular-nums}
+      .fbl-stat span{font-size:10.5px;color:#8b968e}
+      .fbl-stat.urgent{background:#fdf7ef;border-color:#f0e0c6}.fbl-stat.urgent b{color:#b45309}
+      .fbl-employee{margin-bottom:30px;display:grid;gap:12px}
+      .fbl-head h3{font-size:14px;margin:0;display:flex;align-items:center;gap:8px}
+      .fbl-head p{font-size:11px;color:#87938a;margin:4px 0 0}
+      .fbl-tag{font-size:8.5px;font-weight:800;letter-spacing:.7px;color:#176b46;background:#e8f4ec;padding:3px 6px;border-radius:5px}
+      .fbl-card{background:#fff;border:1px solid #e6ece7;border-radius:14px;padding:17px 18px}
+      .fbl-card-head{display:flex;align-items:center;gap:9px;margin-bottom:4px}
+      .fbl-card-head b,.fbl-fold summary b{font-size:12.5px;color:#24382b}
+      .fbl-count{font-size:9.5px;font-weight:800;color:#6c7a71;background:#f2f5f2;padding:3px 7px;border-radius:999px;font-variant-numeric:tabular-nums}
+      .fbl-hint{font-size:11px;color:#7b887f;line-height:1.6;margin:6px 0 12px}
+      .fbl-hint code{background:#f2f5f2;padding:1.5px 5px;border-radius:5px;font-size:10.5px}
+      .fbl-blank{font-size:11px;color:#8a958d;margin:10px 0 2px}
+      .fbl-q{border-top:1px solid #eff2ef;padding-top:14px;margin-top:14px}
+      .fbl-q:first-of-type{border-top:0;padding-top:8px;margin-top:4px}
+      .fbl-q-head{display:flex;align-items:flex-start;gap:9px;justify-content:space-between}
+      .fbl-q-head b{font-size:12px;line-height:1.5;color:#17231d}
+      .fbl-q small{display:block;font-size:10px;color:#8b968e;margin-top:4px}
+      .fbl-q.waiting{border-left:2px solid #e3a008;padding-left:12px;margin-left:-14px}
+      .fbl-pill{font-size:9px;font-weight:800;letter-spacing:.4px;color:#6c7a71;background:#f2f5f2;padding:4px 8px;border-radius:999px;white-space:nowrap}
+      .fbl-pill.urgent{color:#92400e;background:#fdf1dd}
+      .fbl textarea,.fbl input[type=text],.fbl input:not([type]){display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:10px 11px;border:1px solid #dce5df;border-radius:9px;font:12px/1.55 inherit;color:#17231d;background:#fcfdfc;resize:vertical}
+      .fbl textarea:focus,.fbl input:focus{outline:2px solid #b8d4c0;outline-offset:1px;border-color:#b8d4c0}
+      .fbl-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:10px}
+      .fbl-check{display:flex;align-items:center;gap:7px;font-size:11px;color:#7b887f;margin-right:auto}
+      .fbl-note{display:flex;gap:10px;align-items:flex-start;border-top:1px solid #eff2ef;padding-top:12px;margin-top:12px}
+      .fbl-note>div{flex:1;min-width:0}
+      .fbl-note b{display:block;font-size:11.5px;font-weight:600;line-height:1.5}
+      .fbl-note small{display:block;font-size:10px;color:#8b968e;margin-top:3px}
+      .fbl-fold{padding:0}
+      .fbl-fold summary{display:flex;align-items:center;gap:9px;padding:15px 18px;cursor:pointer;list-style:none}
+      .fbl-fold summary::-webkit-details-marker{display:none}
+      .fbl-fold summary::after{content:"▾";margin-left:auto;color:#9aa69e;font-size:11px}
+      .fbl-fold[open] summary::after{content:"▴"}
+      .fbl-fold summary:hover{background:#f9fbf9;border-radius:14px}
+      .fbl-fold>:not(summary){padding:0 18px}
+      .fbl-fold>:last-child{padding-bottom:17px}
+      .fbl-label{display:block;font-size:10.5px;font-weight:800;color:#6c7a71;margin-top:12px}
+      .fbl-unit{display:block;font-size:10px;color:#9aa69e;margin-top:5px}
+      .fbl-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+      .fbl-chips{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:4px}
+      .fbl-chips span{font-size:10.5px;color:#334155;background:#f4f7f5;border:1px solid #e4eae5;border-radius:999px;padding:5px 10px}
+      .fbl-chips i{font-style:normal;opacity:.55;margin-left:5px}
+      .fbl-upsell{font-size:11px;color:#7b887f;line-height:1.6;background:#fff;border:1px dashed #dde6df;border-radius:12px;padding:13px 16px;margin:0}
+      .fbl-error{color:#b42318;font-size:11.5px;margin-top:12px}
       @media(max-width:850px){.fbw-shell{grid-template-columns:66px minmax(0,1fr)}.fbw-sidebar{padding:17px 8px;align-items:center}.fbw-brand{padding:0}.fbw-brand>div,.fbw-nav-label,.fbw-nav-item:not(.active){font-size:0}.fbw-nav-group{width:100%}.fbw-nav-item{justify-content:center;padding:0}.fbw-nav-item span:first-child{font-size:17px}.fbw-nav-item span:last-child{display:none}.fbw-sidebar-foot{padding:12px 0 0}.fbw-user{display:none}.fbw-pagehead{padding:22px 20px 0}.fbw-page{padding:20px}.fbw-top{padding:0 18px}.fbw-grid{grid-template-columns:1fr}.fbw-grid-2{grid-template-columns:1fr}.fbw-orbit{display:none}.fbw-welcome{padding:25px}.fbw-welcome h2{font-size:23px}}
     `}</style>
     <aside className="fbw-sidebar">
