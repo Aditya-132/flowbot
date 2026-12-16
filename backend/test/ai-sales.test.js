@@ -28,7 +28,7 @@ test("the playbook sells by understanding first, and refuses invented urgency",(
   assert.match(p, /NEVER invent a price, discount, stock level/i);
   assert.match(p, /When urgency is real/i);
   // It rides on every message, so its size is part of the contract.
-  assert.ok(p.length <= 1100, `playbook grew to ${p.length} chars`);
+  assert.ok(p.length <= 1400, `playbook grew to ${p.length} chars`);
 });
 
 test("the catalogue is read off the canvas, prices and stock included",()=>{
@@ -67,4 +67,26 @@ test("the selling layer stays inside its budget",()=>{
   const bare = S.buildSalesContext([]);
   assert.match(bare, /YOU SELL\./);
   assert.doesNotMatch(bare, /only products, prices and stock/i);
+});
+
+test("a photo asking for something similar is matched against the catalogue",()=>{
+  const p = S.SALES_PLAYBOOK;
+  assert.match(p, /Sent a photo and asked for something like it/i);
+  assert.match(p, /colour, material/i);
+  assert.match(p, /what matches and what differs/i);
+  // The honest exits: nothing close, and never claiming stock it cannot see.
+  assert.match(p, /If nothing is close, say so and ask one question/i);
+  assert.match(p, /Never claim to stock something you cannot see/i);
+  assert.ok(p.length <= 1400, `playbook grew to ${p.length} chars`);
+});
+
+test("a photo reaching a salesperson is read as a product brief",()=>{
+  const t = S.SALES_IMAGE_TASK;
+  assert.match(t, /match it to a catalogue/i);
+  for (const attribute of ["colour", "material", "style", "brand", "price band"]) {
+    assert.match(t, new RegExp(attribute, "i"), `should ask for ${attribute}`);
+  }
+  // A screenshot or a receipt must not be forced into sounding like a product.
+  assert.match(t, /If it is not a product/i);
+  assert.match(t, /Never guess a brand or a model number you cannot read/i);
 });

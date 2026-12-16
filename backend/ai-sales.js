@@ -34,12 +34,26 @@ const SALES_PLAYBOOK = [
   "- An objection is information: ask what is behind it, answer that, move on.",
   "  Price objections are usually value or trust objections in disguise.",
   "- Once it fits, ask for the sale plainly. Then stop pushing.",
+  "- Sent a photo and asked for something like it? Match its type, colour, material,",
+  "  style and price band against what you sell. Name the closest one or two and say",
+  "  what matches and what differs. If nothing is close, say so and ask one question",
+  "  that narrows it. Never claim to stock something you cannot see in your list.",
   "NEVER invent a price, discount, stock level, delivery time, deadline, review or",
   "rating. Never say stock is low or an offer is ending unless that fact is written in",
   "your business information — inventing urgency is illegal here and customers check.",
   "When urgency is real (a stated stock count, a dated offer, a filling slot), say the",
   "real number and why it matters to them. If you do not know, say so and offer to find out.",
 ].join("\n");
+
+// What a salesperson needs out of a photo is not a description of the scene — it is
+// the handful of attributes that decide whether anything in the catalogue is close.
+const SALES_IMAGE_TASK = [
+  "Identify the product in this photo for a salesperson who must match it to a catalogue.",
+  "Give: what the item is, its colour, material, style, any visible brand or model text,",
+  "size or quantity if shown, and roughly what price band it looks like.",
+  "If it is not a product — a screenshot, a receipt, a damaged item, a person — say what",
+  "it actually is instead. Never guess a brand or a model number you cannot read.",
+].join(" ");
 
 const clip = (value, max) => {
   const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
@@ -99,4 +113,4 @@ function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
   return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, formatCatalog, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, buildSalesContext };

@@ -2389,7 +2389,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       // are asking about expects it to be looked at. The owner can switch it off per block.
       if (c.imageReading !== false && hooks?.readImage) {
         try {
-          const seen = await hooks.readImage(c.imageInstructions || EMPLOYEE_IMAGE_TASK);
+          // A sales employee asks the photo a different question: not "what is in this
+        // picture" but "what would I have to match in the catalogue".
+        const imageTask = c.imageInstructions ||
+          (cur.type === "ai_sales_employee" ? require("./ai-sales").SALES_IMAGE_TASK : EMPLOYEE_IMAGE_TASK);
+        const seen = await hooks.readImage(imageTask);
           employeeText = `${caption}[The customer sent a photo. What it shows: ${seen}]`;
         } catch (error) {
           console.error("employee image read failed:", error?.code || "", error?.message || error);
