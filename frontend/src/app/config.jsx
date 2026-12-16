@@ -380,7 +380,7 @@ const NODE_TYPES = {
       const field = `image_${n}_text`;
       return {
         prompt: "Please send a photo and I'll take a look.",
-        instructions: "Read this photo and describe exactly what it shows. List any text, numbers or amounts you can actually read.",
+        instructions: "Say what this photo shows in a few plain sentences, and include any text, numbers or amounts that matter. No headings or bullet points. Keep it under 80 words.",
         field,
         showOutput: true,
         ack: `Got it — here's what I can see:\n\n{${field}}`,

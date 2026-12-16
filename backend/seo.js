@@ -191,6 +191,9 @@ const FOOTER = `
       <a href="https://smollaunch.com" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
         <img src="https://smollaunch.com/badges/featured.svg" alt="FlowBot — Featured on Smol Launch" loading="lazy" width="250" height="60" style="max-width:100%;height:auto" />
       </a>
+      <a href="https://produk.co/flowbot?ref=badge" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
+        <img src="https://produk.co/badge/flowbot.svg" alt="FlowBot di Produk.co" loading="lazy" width="220" height="54" style="max-width:100%;height:auto" />
+      </a>
     </div>
     <div>
       <h4>Use cases</h4>

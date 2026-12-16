@@ -209,3 +209,25 @@ test("the read-out can be switched off without losing the variable",async()=>{
   assert.deepEqual(replies, ["(next block)"]);
   assert.equal(session.vars.image_1_text, "A red apple.");
 });
+
+test("a Markdown answer is reshaped into something WhatsApp renders",()=>{
+  const out = vision.forWhatsApp("## Left panel\n\n- A label **\"PHONE NUMBER ID\"**\n* A green **Activate** button\n\n\n\nURL: `https://x.test`", 500);
+  assert.doesNotMatch(out, /^#/m, "headings would show their hashes");
+  assert.doesNotMatch(out, /\*\*/, "double asterisks are not WhatsApp bold");
+  assert.doesNotMatch(out, /`/, "backticks are not code on WhatsApp");
+  assert.match(out, /\*"PHONE NUMBER ID"\*/);
+  assert.match(out, /^- A green \*Activate\* button$/m, "both bullet markers become one");
+  assert.doesNotMatch(out, /\n{3,}/);
+});
+
+test("a long read-out is cut on a word, not through one",()=>{
+  const full = "one two three four five six seven eight nine ten";
+  const cut = vision.forWhatsApp(full, 30);
+  assert.ok(cut.length <= 30, `was ${cut.length}`);
+  assert.match(cut, /…$/);
+  const kept = cut.slice(0, -1);
+  assert.ok(full.startsWith(kept), "what survives must be the start of the answer");
+  assert.equal(full[kept.length], " ", "it should stop exactly at a word boundary");
+  // Short answers are left exactly alone.
+  assert.equal(vision.forWhatsApp("A red apple.", 500), "A red apple.");
+});

@@ -114,7 +114,29 @@ async function callGroq(modelId, task, mime, buffer, maxChars, signal) {
   const body = await res.json().catch(() => null);
   const text = String(body?.choices?.[0]?.message?.content || "").trim();
   if (!text) throw new VisionError("EMPTY_REPLY", "The image reader returned nothing.");
-  return text.slice(0, maxChars);
+  return forWhatsApp(text, maxChars);
 }
 
-module.exports = { readImage, VisionError, SUPPORTED, MAX_BYTES, DEFAULT_MODEL, normalizeMime };
+/**
+ * Models answer in Markdown. WhatsApp has never rendered Markdown: "## Left panel"
+ * arrives with the hashes showing and "**LIVE**" arrives with the asterisks doubled,
+ * so a correct description still reads like a broken one.
+ *
+ * Trimming also happens on a word, never mid-word — the first production read-out ended
+ * "add your personal WhatsApp number as a recipient, th".
+ */
+function forWhatsApp(text, maxChars) {
+  const clean = String(text)
+    .replace(/^#{1,6}\s+/gm, "")            // headings: the hashes would show
+    .replace(/\*\*(.+?)\*\*/g, "*$1*")     // **bold** is WhatsApp's *bold*
+    .replace(/^\s*[*+]\s+/gm, "- ")         // bullet markers WhatsApp does not style
+    .replace(/`{1,3}/g, "")                 // code fences and ticks
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (clean.length <= maxChars) return clean;
+  const cut = clean.slice(0, maxChars - 1);
+  const lastBreak = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". "), cut.lastIndexOf(" "));
+  return (lastBreak > maxChars * 0.6 ? cut.slice(0, lastBreak) : cut).trimEnd() + "…";
+}
+
+module.exports = { readImage, VisionError, SUPPORTED, MAX_BYTES, DEFAULT_MODEL, normalizeMime, forWhatsApp };

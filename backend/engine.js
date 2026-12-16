@@ -16,9 +16,10 @@ const CTRL = "\u0000";
 const menuTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
 // What an AI Employee asks of a photo before answering. Deliberately plain: the
 // employee's own instructions decide what matters, this only has to see accurately.
-const EMPLOYEE_IMAGE_TASK = "Describe this photo precisely for a colleague who cannot see it. " +
-  "Include any text, numbers, amounts, dates, names or product details you can actually read. " +
-  "If it is unclear or unreadable, say so instead of guessing.";
+const EMPLOYEE_IMAGE_TASK = "Describe this photo for a colleague who cannot see it, in a few plain sentences. " +
+  "Include the text, numbers, amounts, dates, names or product details that matter for answering them — " +
+  "this is a description to work from, not a transcript of everything visible. " +
+  "No headings or bullet points. If it is unclear or unreadable, say so instead of guessing.";
 
 const collectConfig = {
   collect: { field: "field", question: "question", ack: "Got it." },
