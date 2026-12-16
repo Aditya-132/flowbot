@@ -3,18 +3,20 @@
 // Reading photos a customer sends — a prescription, a meter reading, a damaged part,
 // a payment screenshot. The Image Reader block asks for one, this turns it into text.
 //
-// Groq's OpenAI-compatible endpoint carries the image inline as a data URI, so there is
-// no public URL to host and nothing of the customer's to leak. GROQ_VISION_MODEL exists
-// because hosted vision model ids change faster than this file will: when Groq retires
-// one, the owner sets the env var rather than waiting for a deploy, and the error below
-// says exactly that.
+// Sarvam serves this, on the same key and the same account the AI Employee already
+// runs on — one key for the whole product, and GLM-5.3-Flash reads images at a small
+// fraction of what a hosted Groq vision model costs per reply.
+//
+// The image travels inline as a base64 data URI: Sarvam rejects remote image URLs
+// outright, and inlining means nothing of the customer's photo is ever hosted anywhere.
 
-const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-// Hosted vision models are retired faster than a deploy cycle — the first id here was
-// already gone by the time photos shipped. So this is a list, tried in order, and the
-// one that answers is remembered for the life of the process. GROQ_VISION_MODEL still
-// overrides everything, for the day a new model lands before this list is updated.
-const DEFAULT_MODELS = ["qwen/qwen3.8-27b", "meta-llama/llama-4-scout-17b-16e-instruct"];
+const SARVAM_URL = "https://api.sarvam.ai/v2/chat/completions";
+// Hosted vision models are retired faster than a deploy cycle — the first id this file
+// ever shipped with was already gone by the time photos went live. So this is a list,
+// tried in order, and the one that answers is remembered for the life of the process.
+// VISION_MODEL still overrides everything, for the day a new model lands before this
+// list is updated. Order is by cost: ₹13.5/45, ₹14/55, ₹35/90 per 1M tokens.
+const DEFAULT_MODELS = ["glm5.3-flash", "deepseekv4.1-flash-1214", "gemma4"];
 const DEFAULT_MODEL = DEFAULT_MODELS[0];
 let workingModel = null;
 
@@ -26,7 +28,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 // Candidates for this call: an explicit override alone, or the known list with the
 // model that last worked moved to the front.
 function candidates() {
-  const override = String(process.env.GROQ_VISION_MODEL || "").trim();
+  const override = String(process.env.VISION_MODEL || process.env.GROQ_VISION_MODEL || "").trim();
   if (override) return [override];
   if (workingModel) return [workingModel, ...DEFAULT_MODELS.filter((m) => m !== workingModel)];
   return [...DEFAULT_MODELS];
@@ -49,7 +51,7 @@ class VisionError extends Error {
  * Returns the model's text; throws VisionError for anything the owner can act on.
  */
 async function readImage(buffer, contentType, instructions, { maxChars = 1200, signal } = {}) {
-  if (!process.env.GROQ_API_KEY) throw new VisionError("NO_KEY", "No GROQ_API_KEY is configured on this FlowBot backend.");
+  if (!process.env.SARVAM_API_KEY) throw new VisionError("NO_KEY", "No SARVAM_API_KEY is configured on this FlowBot backend.");
   const mime = normalizeMime(contentType);
   if (!SUPPORTED.has(mime)) throw new VisionError("UNSUPPORTED", `Cannot read ${mime || "that file type"} — send a JPG, PNG or WebP photo.`);
   if (!buffer?.length) throw new VisionError("EMPTY", "The image came through empty.");
@@ -74,10 +76,11 @@ async function readImage(buffer, contentType, instructions, { maxChars = 1200, s
 }
 
 async function callGroq(modelId, task, mime, buffer, maxChars, signal) {
-  const res = await fetch(GROQ_URL, {
+  const res = await fetch(SARVAM_URL, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
+    // Sarvam authenticates with its own header, not a Bearer token.
+    headers: { "api-subscription-key": process.env.SARVAM_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: modelId,
       // Low temperature: this is extraction, not writing. The same photo should not
@@ -96,13 +99,13 @@ async function callGroq(modelId, task, mime, buffer, maxChars, signal) {
 
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    if (res.status === 401 || res.status === 403) throw new VisionError("AUTH", "The GROQ_API_KEY was rejected.");
+    if (res.status === 401 || res.status === 403) throw new VisionError("AUTH", "The SARVAM_API_KEY was rejected.");
     if (res.status === 429) throw new VisionError("RATE_LIMIT", "The image reader is rate limited right now.");
     if (/model|decommission|not found/i.test(detail)) {
       // Carry Groq's own words: the next person debugging this should not have to
       // guess whether the model was retired, renamed or simply not on this account.
       throw new VisionError("BAD_MODEL",
-        `Groq rejected the vision model "${modelId}". ${String(detail).slice(0, 160)}`);
+        `Sarvam rejected the vision model "${modelId}". ${String(detail).slice(0, 160)}`);
     }
     // Carry the provider's sentence. A bare status code sent the first production
     // debugging session hunting through four possible causes.

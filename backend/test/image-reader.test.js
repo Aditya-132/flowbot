@@ -54,7 +54,7 @@ test("Whapi, WasenderAPI and Whinta each surface a photo",()=>{
 });
 
 test("vision refuses what it cannot read, before spending a request",async()=>{
-  const key=process.env.GROQ_API_KEY; process.env.GROQ_API_KEY="test-key-not-used";
+  const key=process.env.SARVAM_API_KEY; process.env.SARVAM_API_KEY="test-key-not-used";
   try {
     await assert.rejects(() => vision.readImage(Buffer.from("x"),"application/pdf","read it"),
       (e) => e.code === "UNSUPPORTED");
@@ -62,15 +62,15 @@ test("vision refuses what it cannot read, before spending a request",async()=>{
       (e) => e.code === "EMPTY");
     await assert.rejects(() => vision.readImage(Buffer.alloc(vision.MAX_BYTES + 1),"image/jpeg","read it"),
       (e) => e.code === "TOO_LARGE");
-  } finally { if (key === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = key; }
+  } finally { if (key === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = key; }
 });
 
 test("vision says plainly when the backend has no key",async()=>{
-  const key=process.env.GROQ_API_KEY; delete process.env.GROQ_API_KEY;
+  const key=process.env.SARVAM_API_KEY; delete process.env.SARVAM_API_KEY;
   try {
     await assert.rejects(() => vision.readImage(Buffer.from("x"),"image/jpeg","read it"),
-      (e) => e.code === "NO_KEY" && /GROQ_API_KEY/.test(e.message));
-  } finally { if (key !== undefined) process.env.GROQ_API_KEY = key; }
+      (e) => e.code === "NO_KEY" && /SARVAM_API_KEY/.test(e.message));
+  } finally { if (key !== undefined) process.env.SARVAM_API_KEY = key; }
 });
 
 test("jpg and charset suffixes are the same image type",()=>{
@@ -80,9 +80,9 @@ test("jpg and charset suffixes are the same image type",()=>{
 });
 
 test("the photo travels inline, and the model id stays swappable",async()=>{
-  const key=process.env.GROQ_API_KEY, model=process.env.GROQ_VISION_MODEL, realFetch=global.fetch;
-  process.env.GROQ_API_KEY="test-key";
-  process.env.GROQ_VISION_MODEL="some/newer-vision-model";
+  const key=process.env.SARVAM_API_KEY, model=process.env.VISION_MODEL, realFetch=global.fetch;
+  process.env.SARVAM_API_KEY="test-key";
+  process.env.VISION_MODEL="some-newer-vision-model";
   let sent=null;
   global.fetch=async(url,options)=>{ sent={url,options}; return {
     ok:true, status:200, json:async()=>({choices:[{message:{content:"A prescription for amoxicillin 500mg."}}]}),
@@ -91,8 +91,9 @@ test("the photo travels inline, and the model id stays swappable",async()=>{
     const text=await vision.readImage(Buffer.from("fake-png-bytes"),"image/png","Read the prescription.");
     assert.equal(text,"A prescription for amoxicillin 500mg.");
     const body=JSON.parse(sent.options.body);
-    assert.equal(body.model,"some/newer-vision-model");
-    assert.equal(sent.options.headers.Authorization,"Bearer test-key");
+    assert.equal(body.model,"some-newer-vision-model");
+    assert.equal(sent.options.headers["api-subscription-key"],"test-key");
+    assert.ok(!sent.options.headers.Authorization,"Sarvam uses its own header, not Bearer");
     const parts=body.messages[0].content;
     assert.match(parts[0].text,/Read the prescription\./);
     // Never invent is part of the request, not a hope about the model.
@@ -102,14 +103,14 @@ test("the photo travels inline, and the model id stays swappable",async()=>{
     assert.ok(!/localhost|http/.test(parts[1].image_url.url.slice(0,30)));
   } finally {
     global.fetch=realFetch;
-    if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key;
-    if(model===undefined) delete process.env.GROQ_VISION_MODEL; else process.env.GROQ_VISION_MODEL=model;
+    if(key===undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY=key;
+    if(model===undefined) delete process.env.VISION_MODEL; else process.env.VISION_MODEL=model;
   }
 });
 
 test("a retired model is retried on the next one, and Groq's own words survive",async()=>{
-  const key=process.env.GROQ_API_KEY, realFetch=global.fetch;
-  process.env.GROQ_API_KEY="test-key";
+  const key=process.env.SARVAM_API_KEY, realFetch=global.fetch;
+  process.env.SARVAM_API_KEY="test-key";
   const tried=[];
   // First candidate retired, second answers — exactly what happened in production when
   // llama-4-scout disappeared from under a shipped default.
@@ -127,18 +128,18 @@ test("a retired model is retried on the next one, and Groq's own words survive",
     global.fetch=async(url,options)=>({ok:false,status:400,text:async()=>'{"error":{"message":"The model `'+JSON.parse(options.body).model+'` does not exist"}}'});
     await assert.rejects(() => vision.readImage(Buffer.from("x"),"image/jpeg","read"),
       (e) => e.code==="BAD_MODEL" && /does not exist/.test(e.message));
-  } finally { global.fetch=realFetch; if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key; }
+  } finally { global.fetch=realFetch; if(key===undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY=key; }
 });
 
 test("a bad key is not retried against every model in the list",async()=>{
-  const key=process.env.GROQ_API_KEY, realFetch=global.fetch;
-  process.env.GROQ_API_KEY="test-key";
+  const key=process.env.SARVAM_API_KEY, realFetch=global.fetch;
+  process.env.SARVAM_API_KEY="test-key";
   let calls=0;
   global.fetch=async()=>{ calls+=1; return {ok:false,status:401,text:async()=>"unauthorized"}; };
   try {
     await assert.rejects(() => vision.readImage(Buffer.from("x"),"image/jpeg","read"), (e) => e.code==="AUTH");
     assert.equal(calls,1,"a rejected key fails the same way on every model — try it once");
-  } finally { global.fetch=realFetch; if(key===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=key; }
+  } finally { global.fetch=realFetch; if(key===undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY=key; }
 });
 
 test("a photo with no caption is still a photo, not an empty message",()=>{
