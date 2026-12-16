@@ -31,8 +31,8 @@ test("bot structure JSON retains flow configuration and strips credentials", () 
   assert.equal(json.nodes[1].config.pairs[0].a, "9 to 5");
 });
 
-test("oversized bot structure is explicitly marked truncated", () => {
-  const nodes = Array.from({ length: 30 }, (_, i) => ({ id: String(i), type: "custom", config: { description: "x".repeat(1500) } }));
-  const json = JSON.parse(P.buildBotStructureJson(nodes, "0", 2000));
+test("oversized bot structure remains valid JSON and is explicitly marked truncated", () => {
+  const nodes = [{ id: "employee", type: "ai_employee_pro", config: { description: "x".repeat(6000) } }];
+  const json = JSON.parse(P.buildBotStructureJson(nodes, "employee", 2000));
   assert.equal(json.truncated, true);
 });
