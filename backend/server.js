@@ -1059,12 +1059,20 @@ async function deliverLearningAnswer(flow, question, answer) {
   for (const waiter of waiters) {
     const channel = waiter.channel || ownerPushChannel(flow);
     try {
-      await sendToCustomer(flow, channel, waiter.contact, followUp);
+      await deliverToWaiter(flow, channel, waiter.contact, followUp);
       delivered += 1;
-      store.logChatMessages(flow.id, `${flow.id}|${waiter.contact}`, channel, [["out", followUp]]).catch(() => {});
     } catch (e) { console.error(`learning follow-up to ${waiter.contact} failed:`, e.message); }
   }
   return delivered;
+}
+
+// Send one message to a waiting customer on whatever surface they asked from.
+// The widget and the simulator have no push channel — their pages read the
+// conversation — so there the message is the log row, and writing it is the delivery.
+async function deliverToWaiter(flow, channel, contact, text) {
+  const sessionKey = String(contact).includes("|") ? String(contact) : `${flow.id}|${contact}`;
+  if (channel !== "widget" && channel !== "simulator") await sendToCustomer(flow, channel, contact, text);
+  await store.logChatMessages(flow.id, sessionKey, channel, [["out", text]]);
 }
 
 const NODE_LIMIT = 150;
@@ -2360,9 +2368,8 @@ async function closeStaleLearningEscalations() {
       for (const waiter of waiters) {
         const channel = waiter.channel || ownerPushChannel(flow);
         try {
-          await sendToCustomer(flow, channel, waiter.contact, text);
+          await deliverToWaiter(flow, channel, waiter.contact, text);
           timedOut += 1;
-          store.logChatMessages(flow.id, `${flow.id}|${waiter.contact}`, channel, [["out", text]]).catch(() => {});
         } catch (e) { console.error(`escalation timeout to ${waiter.contact} failed:`, e.message); }
       }
       await notifyAiEmployeeOwners(flow, row.node_id,
