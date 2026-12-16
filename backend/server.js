@@ -497,11 +497,15 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
     if (!combined.length && businessSpecific) {
-      const queued = await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,askedText).catch(() => null);
       // Queueing for the Learning Center is what every AI Employee has always done.
       // Carrying the question out to the owner, and promising the customer a reply, is
       // the Pro block's behaviour alone — an existing block keeps answering as before.
       const isPro = employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(nodeId))?.type);
+      // Pro escalates to a human, so it logs the customer's own words. The original
+      // blocks keep logging the retrieval query they always logged, scheduler
+      // instructions and all: their Learning Center entries must not change shape
+      // underneath a business that has been reading them for months.
+      const queued = await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,isPro ? askedText : q).catch(() => null);
       if (queued && isPro) {
         // Close the loop instead of leaving the question in a dashboard nobody opened:
         // remember this customer so the owner's answer reaches them, ping the owner on

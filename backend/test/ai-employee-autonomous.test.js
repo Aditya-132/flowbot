@@ -38,7 +38,21 @@ test("detects new appointment requests that need a real booking action", () => {
     "schedule a meeting",
     "book me a meeting",
   ]) {
+    assert.equal(isNewBookingRequest(message, true), true, message);
+  }
+});
+
+// The original blocks keep the exact matching they shipped with, filler-word blind
+// spot included: an AI Employee already live must not start auto-booking on sentences
+// it used to ignore. Only ai_employee_pro passes pro=true.
+test("the original blocks keep their original booking phrasings", () => {
+  for (const message of ["book appointment", "book a meeting", "book from 9:00 to 10:00", "make me an appointment", "schedule my appointment", "I'd like to book"]) {
     assert.equal(isNewBookingRequest(message), true, message);
+  }
+  // "my" and "me" are the blind spot: that branch of the original group consumed the
+  // word without its trailing space, while the "a/an" branch included one.
+  for (const message of ["book my appointment", "book me a meeting"]) {
+    assert.equal(isNewBookingRequest(message), false, message);
   }
 });
 

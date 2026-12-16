@@ -2441,7 +2441,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
                 if (bookingResult?.status === "available") {
                   // A clear booking request plus an available slot is enough consent:
                   // create it now instead of making the customer repeat "yes, book it".
-                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t)) {
+                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t, cur.type === "ai_employee_pro")) {
                     const created = await hooks.executeAiEmployeeBookingAction(cur.id, {
                       ...envelope.bookingAction,
                       action: "create",
@@ -2519,11 +2519,14 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
   return handleMessage(flow, text, session, trace, dryRun, hooks);
 }
 
-function isNewBookingRequest(text) {
-  // Each filler word carries its own trailing space, so "book my appointment" and
-  // "book me a meeting" match as readily as "book appointment" — the old group
-  // swallowed the word but not the space after it, and missed the common phrasings.
-  return /\bbook\s+(?:(?:me|my|an?)\s+){0,2}(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+// Pro blocks only: each filler word carries its own trailing space, so "book my
+// appointment" and "book me a meeting" match as readily as "book appointment". The
+// original pattern swallowed the filler word but not the space after it and missed
+// those phrasings — left exactly as it was for the blocks that shipped with it, so
+// a live AI Employee keeps booking on the same sentences it always did.
+function isNewBookingRequest(text, pro = false) {
+  if (pro) return /\bbook\s+(?:(?:me|my|an?)\s+){0,2}(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+  return /\bbook\s+(?:me|my|an?\s+)?(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
 }
 
 function claimsBookingConfirmation(reply) {
