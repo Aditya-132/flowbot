@@ -127,7 +127,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
                   if (previous) {
                     const gap = item.x - (previous.x + previous.width);
                     // Tabs preserve likely cell boundaries for table reconstruction.
-                    output += gap >= 22 ? "\\t" : gap >= 4 ? "  " : " ";
+                    output += gap >= 22 ? "\t" : gap >= 4 ? "  " : " ";
                   }
                   output += item.value;
                   previous = item;
