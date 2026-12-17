@@ -573,15 +573,38 @@ function buildOptionPrompt(c, vars, fallback, sys) {
 // they say yes, so nobody is shown a wall of products they did not ask for.
 const SALES_PHOTO_BATCH = 5;
 
+
+/** "Add to Cart 2", or "add the faux-fur collar coat" — both mean the same thing. */
+function pickSalesProduct(session, text) {
+  const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
+  if (!offer.length) return null;
+  const said = String(text || "").trim();
+  const numbered = /^add to cart\s*(\d+)?$/i.exec(said);
+  if (numbered) {
+    const list = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
+    return list[(Number(numbered[1]) || 1) - 1] || null;
+  }
+  if (!/^(add|take|buy|order|i(?:'| w)?ll take|put)\b/i.test(said)) return null;
+  const sales = require("./ai-sales");
+  // Longest name first: "Wool Scarf" should not win over "Tartan Wool Scarf — Red".
+  return [...offer].sort((a, b) => b.name.length - a.name.length)
+    .find((item) => sales.mentions(said, item.name)) || null;
+}
+
 function pushSalesPhotos(out, session, products, sys) {
   const batch = products.slice(0, SALES_PHOTO_BATCH);
-  // One card, one button — the same pairing the Store Catalog block sends, so a
-  // customer who browsed the mini-store first recognises what to tap.
+  // Card, then the line about that card with its button. A shop assistant hands you
+  // one thing at a time and says why; five photographs after five paragraphs makes
+  // the customer do the matching themselves.
   batch.forEach((product, i) => {
     out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
-    if (product.price != null) {
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "Add this product to your cart?", options: [`Add to Cart ${i + 1}`] })}`);
+    const line = String(product.blurb || "").trim();
+    if (product.price == null) {
+      if (line) out.push(line);
+    } else {
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: line || "Add this product to your cart?", options: [`Add to Cart ${i + 1}`] })}`);
     }
+    (session.salesShown ??= {})[product.key] = true;
   });
   session.salesCartOffer = batch.map((product) => (product.price == null ? null : {
     key: product.key, name: product.name, price: product.price, currency: product.currency,
@@ -595,6 +618,26 @@ function pushSalesPhotos(out, session, products, sys) {
     delete session.salesPhotoQueue;
   }
   return batch.length;
+}
+
+/**
+ * One sales reply, laid out: what it says first, then a card per product it named,
+ * then whatever it closes with.
+ */
+function pushSalesReply(out, session, flow, reply, customerText, sys) {
+  const sales = require("./ai-sales");
+  const named = sales.productImages(flow.nodes || [], reply, { max: 0 })
+    // A card already sent this conversation is noise the second time, unless the
+    // customer asked about that product themselves.
+    .filter((product) => !session.salesShown?.[product.key] || sales.mentions(customerText, product.name));
+  if (!named.length) {
+    out.push(reply);
+    return;
+  }
+  const parts = sales.splitForCards(reply, named);
+  if (parts.intro) out.push(parts.intro);
+  pushSalesPhotos(out, session, named.map((product) => ({ ...product, blurb: parts.blurb(product.name) })), sys);
+  if (parts.outro) out.push(parts.outro);
 }
 
 /** "yes", "haan", "show more" — a bare agreement, not a new question. */
@@ -2405,19 +2448,19 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (cur.type === "ai_sales_employee") {
     // Tapping a product's button buys nothing from the model: the catalogue line was
     // chosen when the photo went out, so it goes into the cart as it stands.
-    const picked = /^add to cart\s*(\d+)?$/i.exec(String(t || "").trim());
-    const offer = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
-    if (picked && offer.length) {
-      const product = offer[(Number(picked[1]) || 1) - 1];
-      if (product) {
-        const cart = (session.miniStoreCart ??= []);
-        const line = cart.find((item) => item.key === product.key);
-        if (line) line.quantity += 1;
-        else cart.push({ ...product, quantity: 1 });
-        out.push(`✅ Added ${product.name} to your cart.`);
-        out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["View cart", "Keep shopping"] })}`);
-        return out;
-      }
+    const product = pickSalesProduct(session, t);
+    if (product) {
+      const cart = (session.miniStoreCart ??= []);
+      const line = cart.find((item) => item.key === product.key);
+      if (line) line.quantity += 1;
+      else cart.push({ ...product, quantity: 1 });
+      // The cart is the engine's to keep; what to say about it is the employee's.
+      // Handing the add back to the model keeps one voice in the conversation.
+      const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+      session.salesAdded = `[${product.name} has just been added to their cart. The cart now holds `
+        + `${count} item${count === 1 ? "" : "s"}, ${product.currency}${total.toFixed(2)}. Confirm it briefly, `
+        + `then help them decide what is next. They can reply "View cart" whenever they want to check out.]`;
     }
     // Checkout belongs to the Cart block: it already knows totals, edits and billing.
     if (/^(view cart|cart|checkout|check out|basket|my cart|my bag)$/i.test(String(t || "").trim())) {
@@ -2466,6 +2509,10 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // no caption should still find the prescription page. The reply model never sees
     // image bytes; only this description travels on.
     let employeeText = t;
+    if (session.salesAdded) {
+      employeeText = `${t ? t + "\n\n" : ""}${session.salesAdded}`;
+      delete session.salesAdded;
+    }
     if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.incomingImage) {
       const caption = t ? t + "\n\n" : "";
       // imageReading is opt-out, not opt-in: a customer who photographs the thing they
@@ -2694,14 +2741,11 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
       const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
-      out.push(customerReply);
       // The salesperson names products; the catalogue supplies the photographs. The
       // model is never trusted with a URL, so what goes out is always a real product
       // card from the block the owner filled in.
-      if (cur.type === "ai_sales_employee") {
-        const named = require("./ai-sales").productImages(flow.nodes || [], customerReply, { max: 0 });
-        pushSalesPhotos(out, session, named, sys);
-      }
+      if (cur.type === "ai_sales_employee") pushSalesReply(out, session, flow, customerReply, t, sys);
+      else out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
     } else {

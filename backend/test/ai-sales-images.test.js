@@ -46,6 +46,7 @@ async function turn(reply, text = "show me something warm", session = { state: "
   }
 }
 
+const MENU = "\u2063MENU:";
 const media = (replies) => replies
   .filter((reply) => reply.startsWith(`${CTRL}MEDIA:`))
   .map((reply) => JSON.parse(reply.slice(`${CTRL}MEDIA:`.length)));
@@ -140,12 +141,40 @@ test("a reply naming five or fewer offers nothing extra", async () => {
 });
 
 test("double asterisks become WhatsApp's single asterisk", async () => {
-  const replies = await turn("### Warmest pick\n**Fair Isle Crew Sweater** is ₹2,699.");
-  const text = replies.filter((reply) => !reply.startsWith(CTRL)).join("\n");
+  const replies = await turn("### Before I pick\n**What is his budget**, roughly?");
+  const text = replies.join("\n");
   assert.doesNotMatch(text, /\*\*/, "WhatsApp renders ** literally");
-  assert.match(text, /\*Fair Isle Crew Sweater\*/);
+  assert.match(text, /\*What is his budget\*/);
   assert.doesNotMatch(text, /#/, "a heading would show its hashes");
-  assert.match(text, /Warmest pick/, "the heading's words stay");
+  assert.match(text, /Before I pick/, "the heading's words stay");
+});
+
+test("a card is followed by the line about it, not a paragraph about all of them", async () => {
+  const replies = await turn("Two ideas for him:\n"
+    + "1. *Quilted Gilet — Olive* · ₹3,499 — easy over a sweater.\n"
+    + "2. *Fair Isle Crew Sweater* · ₹2,699 — survives January.\n"
+    + "Tell me his size and I will narrow it down.");
+  const shape = replies.map((reply) =>
+    reply.startsWith(`${CTRL}MEDIA:`) ? "card" : reply.startsWith(MENU) ? "line+button" : "text");
+  assert.deepEqual(shape, ["text", "card", "line+button", "card", "line+button", "text"]);
+  assert.match(replies[0], /Two ideas for him/);
+  assert.match(JSON.parse(replies[2].slice(MENU.length)).prompt, /easy over a sweater/);
+  assert.match(replies[replies.length - 1], /Tell me his size/);
+});
+
+test("cards follow the order the reply names them, not the catalogue's", async () => {
+  const replies = await turn("Start with the Corduroy Shirt, then the Fair Isle Crew Sweater.");
+  assert.deepEqual(media(replies).map((photo) => photo.caption.split(" ·")[0]),
+    ["Corduroy Shirt", "Fair Isle Crew Sweater"]);
+});
+
+test("a card already sent is not sent again unless the customer asks for it", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
+  const again = await turn("The Fair Isle Crew Sweater is still my pick.", "and for his birthday?", session);
+  assert.deepEqual(media(again), [], "the same card twice is noise");
+  const asked = await turn("The Fair Isle Crew Sweater is lovely.", "show me the fair isle crew sweater again", session);
+  assert.equal(media(asked).length, 1, "asking for it brings it back");
 });
 
 test("the follow-up question follows the bot's language", async () => {
@@ -165,7 +194,6 @@ test("the follow-up question follows the bot's language", async () => {
   }
 });
 
-const MENU = "\u2063MENU:";
 const menus = (replies) => replies
   .filter((reply) => reply.startsWith(MENU))
   .map((reply) => JSON.parse(reply.slice(MENU.length)));
@@ -185,13 +213,44 @@ test("a product with no price gets a photo but no button to buy it", async () =>
 test("tapping the button adds that exact product to the cart", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
-  const replies = await handleMessage(flow(), "Add to Cart 2", session);   // no model needed
+  const replies = await turn("In the bag. What size is he?", "Add to Cart 2", session);
   assert.equal(session.miniStoreCart.length, 1);
   assert.deepEqual(
     { name: session.miniStoreCart[0].name, price: session.miniStoreCart[0].price, quantity: session.miniStoreCart[0].quantity },
     { name: "Quilted Gilet — Olive", price: 3499, quantity: 1 });
-  assert.match(replies.join("\n"), /Added Quilted Gilet — Olive to your cart/);
-  assert.deepEqual(menus(replies)[0].options, ["View cart", "Keep shopping"]);
+  // the employee answers, not a canned menu
+  assert.match(replies.join("\n"), /In the bag/);
+  assert.deepEqual(menus(replies), []);
+});
+
+test("the employee is told what was added, and what the cart now holds", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
+  let seen = "";
+  const realFetch = global.fetch;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async (url, options) => {
+    seen = String(options?.body || "");
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "Done." } }] }) };
+  };
+  try { await handleMessage(flow(), "Add to Cart 1", session); } finally { global.fetch = realFetch; }
+  assert.match(seen, /Fair Isle Crew Sweater has just been added to their cart/);
+  assert.match(seen, /1 item, ₹2699.00/);
+  assert.match(seen, /View cart/);
+});
+
+test("asking for it by name adds it too", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
+  await turn("Added.", "add the quilted gilet please", session);
+  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
+});
+
+test("merely naming a product is not an instruction to buy it", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
+  await turn("Is the quilted gilet warm enough for December?", "Is the quilted gilet warm enough for December?", session);
+  assert.equal(session.miniStoreCart, undefined, "a question must not fill the cart");
 });
 
 test("tapping it twice raises the quantity instead of duplicating the line", async () => {

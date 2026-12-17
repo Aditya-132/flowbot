@@ -184,10 +184,15 @@ function productImages(nodes, text, { max = 5 } = {}) {
       // a reply saying "the Quilted Gilet" still means "Quilted Gilet — Olive".
       const base = name.split(/[—–-]/)[0].trim();
       const candidates = [name, base.split(/\s+/).length >= 2 ? base : ""].filter((value) => value.length >= 8);
-      if (!candidates.some((value) => haystack.includes(normalizeForMatch(value)))) continue;
+      const at = candidates
+        .map((value) => haystack.indexOf(normalizeForMatch(value)))
+        .filter((position) => position >= 0)
+        .sort((a, b) => a - b)[0];
+      if (at === undefined) continue;
       seen.add(image);
       const price = Number(product.price);
       found.push({
+        at,
         name,
         image,
         // The same key the Store Catalog block uses, so a product added from a
@@ -200,10 +205,22 @@ function productImages(nodes, text, { max = 5 } = {}) {
         caption: [name, product.price != null && String(product.price).trim() ? `${currency}${String(product.price).trim()}` : "",
           clip(product.specifications || product.description, 90)].filter(Boolean).join(" · "),
       });
-      if (max && found.length >= max) return found;
     }
   }
-  return found;
+  // Catalogue order is an accident of how the owner typed their blocks. The customer
+  // is reading a reply, so the cards follow the reply.
+  found.sort((a, b) => a.at - b.at);
+  return max ? found.slice(0, max) : found;
+}
+
+/** Does this text name that product, allowing for punctuation and a colour suffix? */
+function mentions(text, name) {
+  const haystack = normalizeForMatch(text);
+  const full = String(name || "").trim();
+  const base = full.split(/[—–-]/)[0].trim();
+  return [full, base.split(/\s+/).length >= 2 ? base : ""]
+    .filter((value) => value.length >= 8)
+    .some((value) => haystack.includes(normalizeForMatch(value)));
 }
 
 /** Punctuation and spacing vary between the catalogue and a model's prose. */
@@ -211,6 +228,57 @@ function normalizeForMatch(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+
+
+/**
+ * Splits a reply into the words that go before the cards, a line of its own for each
+ * product, and whatever closes the message.
+ *
+ * A customer reading five products in one paragraph and then five photographs has to
+ * match them up themselves. Card, then the line about that card, reads the way a shop
+ * assistant talks: here is this one, and here is why.
+ */
+function splitForCards(text, products) {
+  const lines = String(text || "").split("\n");
+  const used = new Set();
+  const blurbs = new Map();
+  lines.forEach((line, index) => {
+    const haystack = normalizeForMatch(line);
+    if (!haystack) return;
+    for (const product of products) {
+      if (blurbs.has(product.name)) continue;
+      const base = product.name.split(/[—–-]/)[0].trim();
+      const names = [product.name, base.split(/\s+/).length >= 2 ? base : ""].filter((value) => value.length >= 8);
+      if (!names.some((value) => haystack.includes(normalizeForMatch(value)))) continue;
+      blurbs.set(product.name, { index, text: trimBlurb(line, [product.name, base]) });
+      used.add(index);
+      break;
+    }
+  });
+  const positions = [...used];
+  const first = positions.length ? Math.min(...positions) : lines.length;
+  const last = positions.length ? Math.max(...positions) : -1;
+  const join = (part) => part.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return {
+    intro: join(lines.slice(0, first)),
+    outro: join(lines.slice(last + 1)),
+    blurb: (name) => (blurbs.get(name)?.text || ""),
+  };
+}
+
+/** The card already shows the name and price; the line should add what they do not. */
+function trimBlurb(line, names) {
+  let out = String(line || "")
+    .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "")      // list markers
+    .trim();
+  for (const name of names) {
+    const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`^\\*?${escaped}\\*?`, "i"), "").trim();
+  }
+  // whatever separated the name from the sentence, plus a price we have already shown
+  out = out.replace(/^[·—–:,-]+\s*/, "").replace(/^(?:\*?[₹$€£][\d,.]+\*?)\s*[·—–:,-]*\s*/, "").trim();
+  return out;
+}
 
 /**
  * Drops catalogue image links a reply pasted as text. The photo is attached as media
@@ -249,4 +317,4 @@ function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
   return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, stripImageLinks, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, stripImageLinks, buildSalesContext };
