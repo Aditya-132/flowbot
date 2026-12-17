@@ -3,6 +3,14 @@ import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
 
+// Mirrors backend/wording-packs.js. The navbar needs these before any bot is open,
+// so they are listed here rather than fetched.
+const BOT_LANGUAGES = [
+  ["en", "English"], ["hi", "हिन्दी"], ["hinglish", "Hinglish"], ["mr", "मराठी"],
+  ["gu", "ગુજરાતી"], ["bn", "বাংলা"], ["pa", "ਪੰਜਾਬੀ"], ["ta", "தமிழ்"],
+  ["te", "తెలుగు"], ["kn", "ಕನ್ನಡ"], ["ml", "മലയാളം"],
+];
+
 const NAV = [
   { group: "WORKSPACE", items: [
     ["overview", "⌂", "Overview"],
@@ -78,7 +86,7 @@ export default function WorkspaceShell({
   onAddDailyUpdate, onDeleteDailyUpdate,
   catalogProducts = [], catalogLimit = null, onSaveProduct, onDeleteProduct, onUploadProductImage,
   bookings = [], bookingMonth = null, onChangeBookingMonth, onSetBookingStatus,
-  wording = null, onSaveWording,
+  wording = null, onSaveWording, botLanguage = "en", onChangeBotLanguage,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -102,6 +110,7 @@ export default function WorkspaceShell({
   const [wordingError, setWordingError] = React.useState("");
   const [wordingSaved, setWordingSaved] = React.useState(false);
   const [wordingFilter, setWordingFilter] = React.useState("");
+  const [langBusy, setLangBusy] = React.useState(false);
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -334,8 +343,11 @@ export default function WorkspaceShell({
       if (!wording) return <div className="fbw-page fbl"><p className="fbl-blank">Loading this bot's wording…</p></div>;
 
       const defaults = wording.defaults || {};
+      // What the bot says today without any override: its language's line, or English.
+      const base = { ...defaults, ...(wording.base || {}) };
       const groups = wording.groups || [];
       const hints = wording.hints || {};
+      const langName = (BOT_LANGUAGES.find(([code]) => code === (wording.language || "en")) || [])[1] || "English";
       const saved = wording.overrides || {};
       const limit = wording.maxLength || 400;
       // A key the owner edited this visit wins; otherwise show what is stored.
@@ -373,15 +385,16 @@ export default function WorkspaceShell({
         <div className="fbl-stats">
           <div className="fbl-stat"><b>{allKeys.length}</b><span>sentences</span></div>
           <div className="fbl-stat"><b>{customised}</b><span>in your words</span></div>
-          <div className="fbl-stat"><b>{allKeys.length - customised}</b><span>still English</span></div>
+          <div className="fbl-stat"><b>{langName}</b><span>bot language</span></div>
         </div>
 
         <div className="fbl-card">
           <div className="fbl-card-head"><b>{botName || "This bot"}</b></div>
           <p className="fbl-hint">
             Your blocks already speak your language — these are the lines FlowBot adds by itself when a
-            customer sends something unexpected, so a Hindi bot stops switching to English halfway.
-            Leave a box empty to keep the English line shown under it.
+            customer sends something unexpected. This bot answers them in <b>{langName}</b>; switch that
+            from the 🌐 picker in the top bar. Leave a box empty to keep the {langName} line shown beside it,
+            or write your own wording to replace it.
           </p>
           <input className="fbt-search" type="search" placeholder="Search a sentence…" value={wordingFilter}
             onChange={(e) => setWordingFilter(e.target.value)} />
@@ -399,14 +412,15 @@ export default function WorkspaceShell({
               const text = valueOf(key);
               return <div className="fbt-row" key={key}>
                 <label className="fbt-default" htmlFor={"sys-" + key}>
-                  {defaults[key]}
+                  {base[key]}
+                  {base[key] !== defaults[key] && <small className="fbt-en">{defaults[key]}</small>}
                   {hints[key] && <small>{hints[key]}</small>}
                 </label>
                 <div className="fbt-input">
-                  <textarea id={"sys-" + key} rows={String(defaults[key] || "").length > 90 ? 3 : 2}
-                    placeholder={defaults[key]} value={text} maxLength={limit}
+                  <textarea id={"sys-" + key} rows={String(base[key] || "").length > 90 ? 3 : 2}
+                    placeholder={base[key]} value={text} maxLength={limit}
                     onChange={(e) => edit(key, e.target.value)} />
-                  {!!text.trim() && <button type="button" className="fbt-reset" onClick={() => edit(key, "")}>Use English</button>}
+                  {!!text.trim() && <button type="button" className="fbt-reset" onClick={() => edit(key, "")}>Use the {langName} line</button>}
                 </div>
               </div>;
             })}
@@ -819,12 +833,17 @@ export default function WorkspaceShell({
       .fbl-pill.off{color:#64748b;background:#f1f5f9}
       .fbl-pill.warn{color:#92400e;background:#fdf1dd}
       /* Bot wording. The English default is the label, so the owner translates what they read. */
+      .fbw-lang{display:inline-flex;align-items:center;gap:5px;border:1px solid #e2e8f0;border-radius:9px;padding:4px 8px;background:#fff}
+      .fbw-lang span{font-size:12px;opacity:.6}
+      .fbw-lang select{border:0;background:none;font:12px/1.3 inherit;color:#25372c;cursor:pointer;outline:0;max-width:120px}
+      .fbw-lang select:disabled{opacity:.5;cursor:progress}
       .fbt-search{width:100%;margin-top:12px;padding:9px 12px;border:1px solid #dce5df;border-radius:10px;font:12px/1.4 inherit;color:#17231d;background:#fff}
       .fbt-search:focus{outline:0;border-color:#b8d4c0}
       .fbt-row{border-top:1px solid #eff2ef;padding:13px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
       .fbt-row:first-of-type{border-top:0}
       .fbt-default{display:block;font-size:11.5px;line-height:1.65;color:#6c7a71;white-space:pre-wrap}
       .fbt-default small{display:block;margin-top:4px;font-size:10px;color:#9aa69e;white-space:normal}
+      .fbt-default .fbt-en{color:#b3bdb6;font-style:italic}
       .fbt-input{position:relative}
       .fbt-input textarea{width:100%;padding:9px 11px;border:1px solid #dce5df;border-radius:10px;font:12px/1.55 inherit;color:#17231d;background:#fff;resize:vertical}
       .fbt-input textarea:focus{outline:0;border-color:#b8d4c0}
@@ -842,7 +861,14 @@ export default function WorkspaceShell({
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
     </aside>
     <main className="fbw-main">
-      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{meta[0]}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || "No bot selected"}</span><button className="fbw-secondary" onClick={onOpenBuilder}>Open builder</button></div></div>
+      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{meta[0]}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || "No bot selected"}</span>
+        <label className="fbw-lang" title="The language your bot answers in on its own — menus, errors, cart lines">
+          <span>🌐</span>
+          <select value={botLanguage} onChange={(e) => { setLangBusy(true); Promise.resolve(onChangeBotLanguage?.(e.target.value)).finally(() => setLangBusy(false)); }} disabled={langBusy}>
+            {BOT_LANGUAGES.map(([code, native]) => <option key={code} value={code}>{native}</option>)}
+          </select>
+        </label>
+        <button className="fbw-secondary" onClick={onOpenBuilder}>Open builder</button></div></div>
       {page !== "builder" && <header className="fbw-pagehead"><h1>{meta[0]}</h1><p>{meta[1]}</p></header>}
       {pageBody()}
     </main>

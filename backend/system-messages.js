@@ -9,6 +9,8 @@
 // Each one now has a key and an editable override stored on the flow. Defaults live
 // here so an owner who clears a field gets the original back rather than silence.
 
+const packs = require("./wording-packs");
+
 const DEFAULTS = {
   // --- Menus and choices ---
   "menu.replyWithNumber": "Reply with a number.",
@@ -94,25 +96,43 @@ const HINTS = {
 
 const MAX_LENGTH = 400;
 
-/** Keep only known keys, trimmed and bounded. An empty value means "use the default". */
-function sanitize(input) {
+/**
+ * Keep only known keys, trimmed and bounded. An empty value means "use what the
+ * bot's language already says". `base` is that language's wording, so retyping a
+ * line exactly as the pack has it is stored as no override at all.
+ */
+function sanitize(input, base) {
   const out = {};
   if (!input || typeof input !== "object" || Array.isArray(input)) return out;
   for (const [key, value] of Object.entries(input)) {
     if (!(key in DEFAULTS)) continue;
     const text = String(value == null ? "" : value).trim().slice(0, MAX_LENGTH);
-    if (text && text !== DEFAULTS[key]) out[key] = text;
+    const current = (base && base[key]) || DEFAULTS[key];
+    if (text && text !== current) out[key] = text;
   }
   return out;
 }
 
-/**
- * A lookup for one flow. Returns the owner's wording when they wrote one, the English
- * default otherwise — so a half-translated bot is half-translated, never half-silent.
- */
-function resolver(flow) {
-  const overrides = sanitize(flow?.systemMessages);
-  return (key) => overrides[key] ?? DEFAULTS[key] ?? "";
+/** What the bot says before the owner overrides anything: its language, then English. */
+function baseFor(language) {
+  return { ...DEFAULTS, ...packs.packFor(language) };
 }
 
-module.exports = { DEFAULTS, GROUPS, HINTS, MAX_LENGTH, sanitize, resolver };
+/**
+ * A lookup for one flow: the owner's own line if they wrote one, else the line from
+ * the language they picked, else English. A half-translated bot is half-translated,
+ * never half-silent.
+ */
+function resolver(flow) {
+  const language = packs.normalizeLanguage(flow?.language);
+  const base = baseFor(language);
+  const overrides = sanitize(flow?.systemMessages, base);
+  return (key) => overrides[key] ?? base[key] ?? "";
+}
+
+module.exports = {
+  DEFAULTS, GROUPS, HINTS, MAX_LENGTH,
+  LANGUAGES: packs.LANGUAGES, DEFAULT_LANGUAGE: packs.DEFAULT_LANGUAGE,
+  normalizeLanguage: packs.normalizeLanguage, packFor: packs.packFor,
+  baseFor, sanitize, resolver,
+};

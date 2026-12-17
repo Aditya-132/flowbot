@@ -641,6 +641,7 @@ async function init() {
   // The owner's wording for FlowBot's own sentences — what makes a bot speak one
   // language all the way through instead of switching to English at the error messages.
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS system_messages JSONB NOT NULL DEFAULT '{}'::jsonb`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en'`);
   // A booking outlives its appointment: the owner needs to record what happened, not
   // just whether it was cancelled beforehand. "completed" and "no_show" are the two
   // outcomes a front desk actually marks.
@@ -771,6 +772,7 @@ const rowToFlow = (r) =>
     active: r.active,
     voiceInputEnabled: r.voice_input_enabled === true,
     systemMessages: r.system_messages || {},
+    language: r.language || "en",
     userId: r.user_id,
     updatedAt: r.updated_at,
     publicKey: r.public_key,
@@ -1562,9 +1564,9 @@ module.exports = {
 
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, language, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, COALESCE($15, '{}'::jsonb), now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, COALESCE($15, '{}'::jsonb), COALESCE($16, 'en'), now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -1580,6 +1582,7 @@ module.exports = {
          voice_input_enabled = COALESCE($13, flows.voice_input_enabled),
          wasender   = COALESCE($14, flows.wasender),
          system_messages = COALESCE($15, flows.system_messages),
+         language   = COALESCE($16, flows.language),
          updated_at = now()
        RETURNING *`,
       [
@@ -1598,6 +1601,7 @@ module.exports = {
         typeof flow.voiceInputEnabled === "boolean" ? flow.voiceInputEnabled : null,
         flow.wasender ? JSON.stringify(flow.wasender) : null,
         flow.systemMessages ? JSON.stringify(require("./system-messages").sanitize(flow.systemMessages)) : null,
+        flow.language ? require("./wording-packs").normalizeLanguage(flow.language) : null,
       ]
     );
     dropFlow(flow.id);

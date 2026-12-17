@@ -1416,6 +1416,7 @@ app.post("/api/flows", wrap(async (req, res) => {
     nodes: req.body.nodes,
     edges: req.body.edges,
     voiceInputEnabled: req.body.voiceInputEnabled === true,
+    language: require("./system-messages").normalizeLanguage(req.body.language),
     active: false,
     userId: req.user.id,
   });
@@ -1436,7 +1437,7 @@ app.put("/api/flows/:id", wrap(async (req, res) => {
   }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
-  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, userId: req.user.id });
+  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, language: req.body.language === undefined ? undefined : require("./system-messages").normalizeLanguage(req.body.language), userId: req.user.id });
   res.json({ ok: true });
 }));
 
@@ -2105,15 +2106,28 @@ app.get("/api/flows/:id/system-messages", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const sys = require("./system-messages");
-  res.json({ defaults: sys.DEFAULTS, groups: sys.GROUPS, hints: sys.HINTS, overrides: sys.sanitize(f.systemMessages), maxLength: sys.MAX_LENGTH });
+  const language = sys.normalizeLanguage(f.language);
+  const base = sys.baseFor(language);
+  res.json({
+    defaults: sys.DEFAULTS, base, groups: sys.GROUPS, hints: sys.HINTS,
+    languages: sys.LANGUAGES, language,
+    overrides: sys.sanitize(f.systemMessages, base), maxLength: sys.MAX_LENGTH,
+  });
 }));
 
 app.put("/api/flows/:id/system-messages", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   const sys = require("./system-messages");
-  const saved = await store.upsert({ id: f.id, systemMessages: sys.sanitize(req.body?.overrides || req.body || {}) });
-  res.json({ overrides: sys.sanitize(saved.systemMessages) });
+  // The language is the bot's base wording; overrides sit on top of it, so changing
+  // one never wipes the other.
+  const language = req.body?.language === undefined ? sys.normalizeLanguage(f.language) : sys.normalizeLanguage(req.body.language);
+  const base = sys.baseFor(language);
+  const overrides = req.body?.overrides === undefined
+    ? sys.sanitize(f.systemMessages, base)
+    : sys.sanitize(req.body.overrides, base);
+  const saved = await store.upsert({ id: f.id, language, systemMessages: overrides });
+  res.json({ language: sys.normalizeLanguage(saved.language), overrides: sys.sanitize(saved.systemMessages, base) });
 }));
 
 app.use("/api/bookings", auth.requireAuth);

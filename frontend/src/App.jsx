@@ -107,7 +107,8 @@ function Builder({ user, onAuthed, onLogout }) {
   const [bookingMonth, setBookingMonth] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; });
   const [bookings, setBookings] = useState([]);
   const [bookingTick, setBookingTick] = useState(0);
-  const [wording, setWording] = useState(null);   // {defaults, groups, overrides}
+  const [wording, setWording] = useState(null);   // {defaults, base, groups, overrides, language}
+  const [wordingTick, setWordingTick] = useState(0);
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -159,7 +160,7 @@ function Builder({ user, onAuthed, onLogout }) {
     let active = true;
     api.systemMessages(botId).then(r => { if (active) setWording(r); }).catch(() => { if (active) setWording(null); });
     return () => { active = false; };
-  }, [workspacePage, botId]);
+  }, [workspacePage, botId, wordingTick]);
   useEffect(() => {
     if (workspacePage !== "bookings") return;
     let active = true;
@@ -189,6 +190,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
+  const [botLanguage, setBotLanguage] = useState("en");   // what the bot says on its own behalf
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
@@ -624,9 +626,9 @@ function Builder({ user, onAuthed, onLogout }) {
     try {
       let id = botId;
       if (id) {
-        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled });
+        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled, language: botLanguage });
       } else {
-        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled });
+        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled, language: botLanguage });
         id = created.id;
         setBotId(id);
       }
@@ -655,6 +657,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setBotId(f.id); setBotName(f.name); setNodes(loadedNodes); setEdges(loadedEdges);
       setActivated(!!f.active);
       setVoiceInputEnabled(f.voiceInputEnabled === true);
+      setBotLanguage(f.language || "en");
       setVoiceUsage(null);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
@@ -674,7 +677,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function newFlow() {
-    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false);
+    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false); setBotLanguage("en");
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
@@ -1096,6 +1099,16 @@ function Builder({ user, onAuthed, onLogout }) {
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      botLanguage={botLanguage}
+      onChangeBotLanguage={async (code) => {
+        setBotLanguage(code);
+        // Saved bots switch language right away; an unsaved one carries it to its first save.
+        if (botId) {
+          await api.saveBotLanguage(botId, code);
+          setWording(null);
+          setWordingTick(t => t + 1);   // the wording page reloads against the new language
+        } else setDirty(true);
+      }}
       wording={wording}
       onSaveWording={async (overrides) => {
         const saved = await api.saveSystemMessages(botId, overrides);
