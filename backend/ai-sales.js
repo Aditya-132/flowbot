@@ -70,9 +70,11 @@ const CATALOG_TYPES = new Set(["store_catalog", "catalog", "product_card", "prod
  * price that exists here.
  */
 function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
-  const items = [];
+  const groups = [];
   for (const node of nodes || []) {
     if (!node || !CATALOG_TYPES.has(node.type)) continue;
+    const items = [];
+    groups.push(items);
     const c = node.config || {};
     const currency = String(c.currency || "").trim();
     const price = (value) => {
@@ -96,6 +98,13 @@ function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
       const line = parts.filter(Boolean).join(" · ");
       if (line) items.push(line);
     }
+  }
+  // Take one from each block in turn. A shop with a block per department would
+  // otherwise spend the whole budget inside the first one, and a customer asking
+  // for menswear would be answered from a list that is entirely womenswear.
+  const items = [];
+  for (let depth = 0; groups.some((group) => group.length > depth); depth++) {
+    for (const group of groups) if (group[depth]) items.push(group[depth]);
   }
   if (!items.length) return "";
   const header = "WHAT YOU SELL (the only products, prices and stock you may quote):";

@@ -144,3 +144,16 @@ test("a catalogue small enough to fit carries no truncation note", () => {
   assert.match(context, /Wool Beanie/);
   assert.doesNotMatch(context, /…and \d+ more/);
 });
+
+test("the sample spans every catalogue block, not just the first", () => {
+  const block = (label, count) => ({ type: "store_catalog", config: { currency: "₹", products:
+    Array.from({ length: count }, (_, i) => ({ name: `${label} Item ${i + 1}`, price: 1999 + i, stock: 5 + i, specifications: "Merino wool · S–XXL" })) } });
+  const nodes = [block("Womenswear", 10), block("Menswear", 10), block("Gifting", 10)];
+  const context = S.buildSalesContext(nodes);
+  const shown = catalogueLines(context);
+  assert.ok(shown.length < 30, "this fixture is meant to overflow the budget");
+  for (const label of ["Womenswear", "Menswear", "Gifting"]) {
+    assert.ok(shown.some((line) => line.includes(label)), `${label} never reached the model`);
+  }
+  assert.match(context, /…and \d+ more/);
+});
