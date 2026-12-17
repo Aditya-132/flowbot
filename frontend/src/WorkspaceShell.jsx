@@ -3,6 +3,7 @@ import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
+import { t, useUiLanguage, isRtl } from "./i18n.js";
 
 const NAV = [
   { group: "WORKSPACE", items: [
@@ -61,7 +62,7 @@ const pageMeta = {
   help: ["Help & support", "Get help building, activating and growing your bot."],
 };
 
-function Tile({ icon, title, description, action, label = "Open page" }) {
+function Tile({ icon, title, description, action, label = t("Open page") }) {
   return <button onClick={action} className="fbw-tile">
     <span className="fbw-tile-icon">{icon}</span>
     <span className="fbw-tile-title">{title}</span>
@@ -104,6 +105,7 @@ export default function WorkspaceShell({
   const [wordingSaved, setWordingSaved] = React.useState(false);
   const [wordingFilter, setWordingFilter] = React.useState("");
   const [langBusy, setLangBusy] = React.useState(false);
+  useUiLanguage();   // re-render this shell when the site language changes
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -119,15 +121,15 @@ export default function WorkspaceShell({
     if (page === "lead-finder") return <GlobalLeadFinder />;
     if (page === "builder") return children;
     if (page === "overview") return <div className="fbw-page">
-      <div className="fbw-welcome"><div><div className="fbw-eyebrow">YOUR WORKSPACE</div><h2>Build conversations that convert.</h2><p>Design your WhatsApp bot, manage customer conversations and understand what is working.</p><div className="fbw-actions"><button className="fbw-primary" onClick={onOpenBuilder}>Open builder <span>→</span></button><button className="fbw-secondary" onClick={onOpenAI}>✨ Create with AI</button></div></div><div className="fbw-orbit"><div className="fbw-orbit-core">F</div><span className="fbw-orbit-node n1">✦</span><span className="fbw-orbit-node n2">↗</span><span className="fbw-orbit-node n3">▤</span></div></div>
-      <div className="fbw-section-head"><div><h3>Workspace</h3><p>Pick up where you left off.</p></div></div>
+      <div className="fbw-welcome"><div><div className="fbw-eyebrow">{t("YOUR WORKSPACE")}</div><h2>{t("Build conversations that convert.")}</h2><p>{t("Design your WhatsApp bot, manage customer conversations and understand what is working.")}</p><div className="fbw-actions"><button className="fbw-primary" onClick={onOpenBuilder}>{t("Open builder")} <span>→</span></button><button className="fbw-secondary" onClick={onOpenAI}>{t("✨ Create with AI")}</button></div></div><div className="fbw-orbit"><div className="fbw-orbit-core">F</div><span className="fbw-orbit-node n1">✦</span><span className="fbw-orbit-node n2">↗</span><span className="fbw-orbit-node n3">▤</span></div></div>
+      <div className="fbw-section-head"><div><h3>{t("Workspace")}</h3><p>{t("Pick up where you left off.")}</p></div></div>
       <div className="fbw-grid">
-        <Tile icon="⌘" title="Flow builder" description="Design, test and activate your WhatsApp automation." action={onOpenBuilder}/>
-        <Tile icon="▤" title="Live inbox" description="Read customer chats and take over when needed." action={onOpenInbox}/>
-        <Tile icon="◫" title="Analytics" description="Explore traffic, broadcasts, customer data and tests." action={() => go("analytics")}/>
+        <Tile icon="⌘" title={t("Flow builder")} description={t("Design, test and activate your WhatsApp automation.")} action={onOpenBuilder}/>
+        <Tile icon="▤" title={t("Live inbox")} description={t("Read customer chats and take over when needed.")} action={onOpenInbox}/>
+        <Tile icon="◫" title={t("Analytics")} description={t("Explore traffic, broadcasts, customer data and tests.")} action={() => go("analytics")}/>
       </div>
-      <div className="fbw-section-head"><div><h3>Recent bots</h3><p>Your saved automation flows.</p></div><button className="fbw-link" onClick={() => go("bots")}>View all →</button></div>
-      <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft flow"}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">Your saved bots will appear here. Create your first flow in the builder.</div>}</div>
+      <div className="fbw-section-head"><div><h3>{t("Recent bots")}</h3><p>{t("Your saved automation flows.")}</p></div><button className="fbw-link" onClick={() => go("bots")}>{t("View all →")}</button></div>
+      <div className="fbw-list">{savedFlows.slice(0,4).map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? t("Live and active") : t("Draft flow")}</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? t("LIVE") : t("DRAFT")}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">{t("Your saved bots will appear here. Create your first flow in the builder.")}</div>}</div>
     </div>;
     if (page === "inbox") return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">▤</span><div><h3>Customer conversations</h3><p>Read incoming WhatsApp chats, reply as an agent and hand conversations back to the bot whenever needed.</p><button className="fbw-primary" onClick={onOpenInbox}>Open live inbox →</button></div></div></div>;
     if (page === "learning") {
@@ -727,7 +729,7 @@ export default function WorkspaceShell({
     return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">?</span><div><h3>We're here to help</h3><p>Read the documentation or join the FlowBot support community for setup help.</p><div className="fbw-actions"><a className="fbw-secondary" href="/docs">Documentation</a><a className="fbw-primary" href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noreferrer">Join community →</a></div></div></div></div>;
   };
 
-  return <div className={"fbw-shell" + (page === "builder" ? " is-builder" : "")}>
+  return <div dir={isRtl() ? "rtl" : "ltr"} className={"fbw-shell" + (page === "builder" ? " is-builder" : "")}>
     <style>{`
       .fbw-shell{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr);background:#f7f9f8;color:#17231d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
       .fbw-sidebar{background:#fff;border-right:1px solid #e7ece8;padding:22px 14px;display:flex;flex-direction:column;gap:24px;min-height:100vh;position:sticky;top:0;height:100vh;overflow:auto}
@@ -850,19 +852,19 @@ export default function WorkspaceShell({
     `}</style>
     <aside className="fbw-sidebar">
       <div className="fbw-brand"><span className="fbw-brand-mark">F</span><div><b>FlowBot</b><small>WORKSPACE</small></div></div>
-      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{group.group}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","ai-data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{label}</span></button>)}</div>)}
+      {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{t(group.group)}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","ai-data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{t(label)}</span></button>)}</div>)}
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
     </aside>
     <main className="fbw-main">
-      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{meta[0]}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || "No bot selected"}</span>
-        <label className="fbw-lang" title="The language your bot answers in on its own — menus, errors, cart lines">
+      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{t(meta[0])}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || t("No bot selected")}</span>
+        <label className="fbw-lang" title={t("The language your bot answers in on its own — menus, errors, cart lines")}>
           <span>🌐</span>
           <select value={botLanguage} onChange={(e) => { setLangBusy(true); Promise.resolve(onChangeBotLanguage?.(e.target.value)).finally(() => setLangBusy(false)); }} disabled={langBusy}>
             {BOT_LANGUAGES.map((lang) => <option key={lang.code} value={lang.code}>{lang.flag} {lang.native}</option>)}
           </select>
         </label>
-        <button className="fbw-secondary" onClick={onOpenBuilder}>Open builder</button></div></div>
-      {page !== "builder" && <header className="fbw-pagehead"><h1>{meta[0]}</h1><p>{meta[1]}</p></header>}
+        <button className="fbw-secondary" onClick={onOpenBuilder}>{t("Open builder")}</button></div></div>
+      {page !== "builder" && <header className="fbw-pagehead"><h1>{t(meta[0])}</h1><p>{t(meta[1])}</p></header>}
       {pageBody()}
     </main>
   </div>;

@@ -7,6 +7,7 @@ import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
+import { t, setUiLanguage, useUiLanguage, isRtl, uiLanguage } from "./i18n.js";
 import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
@@ -161,6 +162,7 @@ function Builder({ user, onAuthed, onLogout }) {
   // the handler lives here rather than beside either of them.
   async function changeBotLanguage(code) {
     setBotLanguage(code);
+    setUiLanguage(code);   // one control: the bot's language and the site's language
     setLangBusy(true);
     try {
       // Saved bots switch right away; an unsaved one carries the choice to its first save.
@@ -168,10 +170,10 @@ function Builder({ user, onAuthed, onLogout }) {
         await api.saveBotLanguage(botId, code);
         setWording(null);
         setWordingTick(tick => tick + 1);   // the wording page reloads against the new language
-        flash(`Bot now answers in ${languageName(code)}.`);
+        flash(t("Bot now answers in {lang}.", { lang: languageName(code) }));
       } else setDirty(true);
     } catch (e) {
-      flash("Could not change language: " + e.message, true);
+      flash(t("Could not change language: ") + e.message, true);
     } finally { setLangBusy(false); }
   }
 
@@ -210,8 +212,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
-  const [botLanguage, setBotLanguage] = useState("en");   // what the bot says on its own behalf
+  // Starts at the language the site is already in, so the picker never disagrees with
+  // what is on screen before a bot is opened.
+  const [botLanguage, setBotLanguage] = useState(uiLanguage());
   const [langBusy, setLangBusy] = useState(false);
+  useUiLanguage();   // re-render the builder chrome when the site language changes
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
@@ -259,8 +264,8 @@ function Builder({ user, onAuthed, onLogout }) {
     let done = "1";
     try { done = localStorage.getItem("flowbot_tour_done"); } catch { /* private mode */ }
     if (!isMobile && !done) {
-      const t = setTimeout(() => setTourStep(0), 900);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => setTourStep(0), 900);
+      return () => clearTimeout(timer);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const openTour = () => { setTab(0); setAiPanel(false); setShowPalette(false); setTourStep(0); };
@@ -333,14 +338,14 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => { setReplay(null); }, [botId]);
   useEffect(() => {
     if (!replay?.playing) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setReplay((r) => {
         if (!r) return r;
         if (r.idx >= r.trail.length - 1) return { ...r, playing: false };
         return { ...r, idx: r.idx + 1 };
       });
     }, 900);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [replay?.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = replay?.trail[replay.idx]?.node;
@@ -443,11 +448,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const openConvo = (key) => { setInboxSel(key); setInboxThread(null); refreshThread(botId, key); };
   useEffect(() => {
     if (!inboxOpen || !botId) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       refreshInbox(botId);
       if (inboxSel) refreshThread(botId, inboxSel);
     }, 4000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [inboxOpen, inboxSel, botId]); // eslint-disable-line react-hooks/exhaustive-deps
   async function sendAgentReply() {
     const msg = inboxInput.trim();
@@ -475,8 +480,8 @@ function Builder({ user, onAuthed, onLogout }) {
   }
   useEffect(() => {
     if (!bcOpen || !botId) return;
-    const t = setInterval(() => api.broadcasts(botId).then(setBcInfo).catch(() => {}), 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => api.broadcasts(botId).then(setBcInfo).catch(() => {}), 5000);
+    return () => clearInterval(timer);
   }, [bcOpen, botId]);
   async function sendBroadcast() {
     const msg = bcMsg.trim();
@@ -513,8 +518,8 @@ function Builder({ user, onAuthed, onLogout }) {
     if (!dataOpen) return;
     const load = () => (dataMode === "shared" ? api.sharedData(dataKey) : api.botData(botId));
     if (dataMode === "own" && !botId) return;
-    const t = setInterval(() => load().then((d) => setDataInfo((old) => ({ ...(old || {}), ...d }))).catch(() => {}), 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => load().then((d) => setDataInfo((old) => ({ ...(old || {}), ...d }))).catch(() => {}), 5000);
+    return () => clearInterval(timer);
   }, [dataOpen, dataMode, dataKey, botId]);
   // /app?data=KEY — a shared data link: log in first, then show the table read-only
   useEffect(() => {
@@ -679,6 +684,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setActivated(!!f.active);
       setVoiceInputEnabled(f.voiceInputEnabled === true);
       setBotLanguage(f.language || "en");
+      setUiLanguage(f.language || "en");
       setVoiceUsage(null);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
@@ -698,7 +704,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function newFlow() {
-    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false); setBotLanguage("en");
+    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false); setBotLanguage(uiLanguage());
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
@@ -711,13 +717,13 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function loadTemplate(key) {
-    const t = TEMPLATES[key];
-    if (!t) return;
+    const tpl = TEMPLATES[key];
+    if (!tpl) return;
     newFlow();
-    setBotName(t.name);
-    setNodes(t.nodes());
-    setEdges(t.edges());
-    flash(`${t.emoji} Template loaded: ${t.name} — hit Save to keep it`);
+    setBotName(tpl.name);
+    setNodes(tpl.nodes());
+    setEdges(tpl.edges());
+    flash(`${tpl.emoji} Template loaded: ${tpl.name} — hit Save to keep it`);
   }
 
   /* ---------- tab switching (auto-saves before code/activate) ---------- */
@@ -1160,7 +1166,7 @@ function Builder({ user, onAuthed, onLogout }) {
       onOpenBilling={() => { window.location.href = "/billing"; }}
       onLogout={handleLogout}
     >
-    <div style={S.app}>
+    <div style={S.app} dir={isRtl() ? "rtl" : "ltr"}>
       <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
       <div style={S.header}>
@@ -1171,20 +1177,20 @@ function Builder({ user, onAuthed, onLogout }) {
             {!isMobile && <div style={{ fontSize: 10.5, color: "#64748b" }}>flowchart → WhatsApp bot · no AI needed</div>}
           </div>
           <input style={{ ...S.input, width: isMobile ? 120 : 190 }} value={botName}
-            onChange={(e) => { setBotName(e.target.value); markDirty(); }} placeholder="Bot name" />
+            onChange={(e) => { setBotName(e.target.value); markDirty(); }} placeholder={t("Bot name")} />
           <button data-tour="save" style={S.ghostBtn} onClick={saveFlow} disabled={busy}>
-            {dirty ? "💾 Save*" : "✓ Saved"}
+            {dirty ? t("💾 Save*") : t("✓ Saved")}
           </button>
           <select style={{ ...S.input, width: isMobile ? 130 : 160 }} value=""
             onChange={(e) => e.target.value && loadFlow(e.target.value)}>
-            <option value="">📂 Open saved bot…</option>
+            <option value="">{t("📂 Open saved bot…")}</option>
             {savedFlows.map((f) => (
               <option key={f.id} value={f.id}>{f.name} {f.active ? "· live" : ""}</option>
             ))}
           </select>
-          <button style={S.ghostBtn} onClick={newFlow}>+ New</button>
+          <button style={S.ghostBtn} onClick={newFlow}>{t("+ New")}</button>
           <select style={{ ...S.input, width: isMobile ? 116 : 150 }} value={botLanguage} disabled={langBusy}
-            title="The language your bot answers in on its own — menus, errors, cart lines"
+            title={t("The language your bot answers in on its own — menus, errors, cart lines")}
             onChange={(e) => changeBotLanguage(e.target.value)}>
             {BOT_LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>{lang.flag} {lang.native}</option>
@@ -1192,16 +1198,16 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
           <select style={{ ...S.input, width: isMobile ? 130 : 180 }} value=""
             onChange={(e) => e.target.value && loadTemplate(e.target.value)}>
-            <option value="">✨ Start from template…</option>
-            {Object.entries(TEMPLATES).map(([k, t]) => (
-              <option key={k} value={k}>{t.emoji} {t.name}</option>
+            <option value="">{t("✨ Start from template…")}</option>
+            {Object.entries(TEMPLATES).map(([k, tpl]) => (
+              <option key={k} value={k}>{tpl.emoji} {tpl.name}</option>
             ))}
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
-            ✨ AI Builder
+            {t("✨ AI Builder")}
           </button>
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
@@ -1211,19 +1217,19 @@ function Builder({ user, onAuthed, onLogout }) {
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🩺 Flow Doctor
+              {t("🩺 Flow Doctor")}
             </button>
           )}
           {tab === 0 && (
             <button onClick={runChaosTest}
               title="100 simulated messy customers — typos, emoji, blank messages, wrong numbers, out-of-range choices — hammer this draft to find where real customers would get stuck. Dry-run, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🌪 Chaos Test
+              {t("🌪 Chaos Test")}
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((t, i) => (
-              <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((label, i) => (
+              <button key={label} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t(label)}</button>
             ))}
           </div>
           {!isMobile && (
@@ -1234,8 +1240,8 @@ function Builder({ user, onAuthed, onLogout }) {
               title={user.email}>
               👤 {user.name || user.email}
             </span>
-            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>⚙ Settings</button>
-            <button style={S.ghostBtn} onClick={handleLogout}>Log out</button>
+            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("⚙ Settings")}</button>
+            <button style={S.ghostBtn} onClick={handleLogout}>{t("Log out")}</button>
           </>) : (
             <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
           )}
@@ -1979,10 +1985,10 @@ function Builder({ user, onAuthed, onLogout }) {
               </>
             ) : (
               BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.blocks.filter((key) => NODE_TYPES[key]).map((key) => {
-                const t = NODE_TYPES[key];
+                const info = NODE_TYPES[key];
                 return <button key={key} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && !hasPremiumAccess ? { borderColor: "#fbbf24", background: "#fffbeb" } : {}) }}>
-                  <span style={{ fontSize: 18 }}>{t.icon}</span>
-                  <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(t.color) }}>{t.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{t.desc}</span></span>
+                  <span style={{ fontSize: 18 }}>{info.icon}</span>
+                  <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(info.color) }}>{info.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{info.desc}</span></span>
                 </button>;
               })
             )}
@@ -2035,7 +2041,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </svg>
 
             {nodes.map((n) => {
-              const t = typeInfo(n);
+              const info = typeInfo(n);
               const selected = sel === n.id;
               const isConnectTarget = connecting && connecting.from !== n.id && n.type !== "welcome";
               // heatmap: tint each block by how much real traffic reaches it
@@ -2054,11 +2060,11 @@ function Builder({ user, onAuthed, onLogout }) {
                   style={{
                     ...S.node, left: n.x, top: n.y, height: nodeH(n),
                     borderColor: rp ? (rp.current ? "#7c3aed" : rp.visited ? "#c4b5fd" : "#e2e8f0")
-                      : isConnectTarget ? "#0f766e" : selected ? t.color : heat?.color || "#e2e8f0",
+                      : isConnectTarget ? "#0f766e" : selected ? info.color : heat?.color || "#e2e8f0",
                     borderStyle: heat && !heat.sess ? "dashed" : "solid",
                     opacity: rp && !rp.visited && !rp.current ? 0.35 : heat && !heat.sess ? 0.7 : 1,
                     boxShadow: rp?.current ? "0 0 0 4px #7c3aed44, 0 14px 34px rgba(124,58,237,.35)"
-                      : selected ? `0 0 0 2px ${t.color}55, 0 10px 24px rgba(15,23,42,.18)`
+                      : selected ? `0 0 0 2px ${info.color}55, 0 10px 24px rgba(15,23,42,.18)`
                       : heat?.color ? `0 0 0 2px ${heat.color}33, 0 8px 20px rgba(15,23,42,.08)`
                       : "0 8px 20px rgba(15,23,42,.08)",
                     transition: "opacity .3s ease, border-color .3s ease, box-shadow .3s ease",
@@ -2070,8 +2076,8 @@ function Builder({ user, onAuthed, onLogout }) {
                     if (connecting) { connectTo(n.id); return; }
                     setSel(n.id);
                   }}>
-                  <div style={{ ...S.nodeHeader, background: t.color + "30", color: shade(t.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
-                    <span>{t.icon} {t.label}</span>
+                  <div style={{ ...S.nodeHeader, background: info.color + "30", color: shade(info.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
+                    <span>{info.icon} {info.label}</span>
                     {n.type === "welcome" && <span style={S.entryBadge}>ENTRY</span>}
                   </div>
                   <div style={S.nodeBody}>
@@ -2105,8 +2111,8 @@ function Builder({ user, onAuthed, onLogout }) {
                   {Array.from({ length: outputCount(n) }).map((_, i) => (
                     <div key={i}
                       style={{
-                        ...S.port, right: -7, top: outPortPos(n, i).y - n.y - 7, background: t.color,
-                        boxShadow: connecting?.from === n.id && connecting?.port === i ? `0 0 0 4px ${t.color}55` : "none",
+                        ...S.port, right: -7, top: outPortPos(n, i).y - n.y - 7, background: info.color,
+                        boxShadow: connecting?.from === n.id && connecting?.port === i ? `0 0 0 4px ${info.color}55` : "none",
                       }}
                       onPointerDown={(e) => startConnect(e, n, i)}
                       title={outputCount(n) > 1 ? `drag to connect · ${portLabel(n, i)}` : "drag to connect"} />
