@@ -21,7 +21,9 @@ const flow = () => ({
       { name: "Shawl Collar Cardigan", price: 3799, image: "https://images.example.com/shawl.jpg" },
       { name: "Thermal Henley", price: 1599, image: "https://images.example.com/henley.jpg" },
       { name: "Corduroy Shirt", price: 2499, image: "https://images.example.com/cord.jpg" },
+      { name: "Mystery Knit", image: "https://images.example.com/mystery.jpg" },
     ] } },
+    { id: "cart", type: "cart", config: { title: "Your bag", currency: "₹", checkoutMessage: "Order received." } },
   ],
   edges: [{ from: "w", fromPort: 0, to: "sales" }],
 });
@@ -161,4 +163,60 @@ test("the follow-up question follows the bot's language", async () => {
     global.fetch = realFetch;
     if (realKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = realKey;
   }
+});
+
+const MENU = "\u2063MENU:";
+const menus = (replies) => replies
+  .filter((reply) => reply.startsWith(MENU))
+  .map((reply) => JSON.parse(reply.slice(MENU.length)));
+
+test("every product photo arrives with its own Add to Cart button", async () => {
+  const replies = await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.");
+  assert.equal(media(replies).length, 2);
+  assert.deepEqual(menus(replies).map((menu) => menu.options[0]), ["Add to Cart 1", "Add to Cart 2"]);
+});
+
+test("a product with no price gets a photo but no button to buy it", async () => {
+  const replies = await turn("Have a look at the Mystery Knit.");
+  assert.equal(media(replies).length, 1);
+  assert.deepEqual(menus(replies), [], "nothing should be addable without a price");
+});
+
+test("tapping the button adds that exact product to the cart", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
+  const replies = await handleMessage(flow(), "Add to Cart 2", session);   // no model needed
+  assert.equal(session.miniStoreCart.length, 1);
+  assert.deepEqual(
+    { name: session.miniStoreCart[0].name, price: session.miniStoreCart[0].price, quantity: session.miniStoreCart[0].quantity },
+    { name: "Quilted Gilet — Olive", price: 3499, quantity: 1 });
+  assert.match(replies.join("\n"), /Added Quilted Gilet — Olive to your cart/);
+  assert.deepEqual(menus(replies)[0].options, ["View cart", "Keep shopping"]);
+});
+
+test("tapping it twice raises the quantity instead of duplicating the line", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
+  await handleMessage(flow(), "Add to Cart 1", session);
+  await turn("The Fair Isle Crew Sweater is lovely.", "again please", session);
+  await handleMessage(flow(), "Add to Cart 1", session);
+  assert.equal(session.miniStoreCart.length, 1);
+  assert.equal(session.miniStoreCart[0].quantity, 2);
+});
+
+test("asking for the cart hands over to the Cart block", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
+  await handleMessage(flow(), "Add to Cart 1", session);
+  const replies = await handleMessage(flow(), "View cart", session);   // no model needed
+  assert.match(replies.join("\n"), /Fair Isle Crew Sweater/);
+  assert.match(replies.join("\n"), /Subtotal: ₹2699/);
+  assert.equal(session.state, "mini_cart|cart|action");
+});
+
+test("without a Cart block the customer is told, not left silent", async () => {
+  const noCart = { ...flow(), nodes: flow().nodes.filter((node) => node.type !== "cart") };
+  const session = { state: "sales", vars: {}, miniStoreCart: [{ key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
+  const replies = await handleMessage(noCart, "checkout", session);
+  assert.match(replies.join("\n"), /Cart block/);
 });

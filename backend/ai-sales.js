@@ -176,7 +176,7 @@ function productImages(nodes, text, { max = 5 } = {}) {
     const c = node.config || {};
     const currency = String(c.currency || "₹").trim();
     const list = node.type === "product_card" ? [c] : [...(c.products || []), ...(c.items || [])];
-    for (const product of list) {
+    for (const [index, product] of list.entries()) {
       const name = String(product?.name || "").trim();
       const image = String(product?.image || "").trim();
       if (!name || !/^https:\/\//i.test(image) || seen.has(image)) continue;
@@ -186,9 +186,17 @@ function productImages(nodes, text, { max = 5 } = {}) {
       const candidates = [name, base.split(/\s+/).length >= 2 ? base : ""].filter((value) => value.length >= 8);
       if (!candidates.some((value) => haystack.includes(normalizeForMatch(value)))) continue;
       seen.add(image);
+      const price = Number(product.price);
       found.push({
         name,
         image,
+        // The same key the Store Catalog block uses, so a product added from a
+        // sales chat and one added from the mini-store land in the same cart line.
+        key: `${node.id}:${index}`,
+        price: Number.isFinite(price) ? price : null,
+        currency: currency || "₹",
+        specifications: String(product.specifications || ""),
+        description: String(product.description || ""),
         caption: [name, product.price != null && String(product.price).trim() ? `${currency}${String(product.price).trim()}` : "",
           clip(product.specifications || product.description, 90)].filter(Boolean).join(" · "),
       });

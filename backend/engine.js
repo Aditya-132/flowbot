@@ -575,9 +575,18 @@ const SALES_PHOTO_BATCH = 5;
 
 function pushSalesPhotos(out, session, products, sys) {
   const batch = products.slice(0, SALES_PHOTO_BATCH);
-  for (const product of batch) {
+  // One card, one button — the same pairing the Store Catalog block sends, so a
+  // customer who browsed the mini-store first recognises what to tap.
+  batch.forEach((product, i) => {
     out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
-  }
+    if (product.price != null) {
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: "Add this product to your cart?", options: [`Add to Cart ${i + 1}`] })}`);
+    }
+  });
+  session.salesCartOffer = batch.map((product) => (product.price == null ? null : {
+    key: product.key, name: product.name, price: product.price, currency: product.currency,
+    specifications: product.specifications, description: product.description, image: product.image,
+  }));
   const rest = products.slice(SALES_PHOTO_BATCH);
   if (rest.length) {
     session.salesPhotoQueue = rest;
@@ -2393,13 +2402,44 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_sales_employee" && Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
-    // Answering "yes, show me" costs nothing: the photographs are already chosen.
-    if (wantsMorePhotos(t)) {
-      pushSalesPhotos(out, session, session.salesPhotoQueue, sys);
+  if (cur.type === "ai_sales_employee") {
+    // Tapping a product's button buys nothing from the model: the catalogue line was
+    // chosen when the photo went out, so it goes into the cart as it stands.
+    const picked = /^add to cart\s*(\d+)?$/i.exec(String(t || "").trim());
+    const offer = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
+    if (picked && offer.length) {
+      const product = offer[(Number(picked[1]) || 1) - 1];
+      if (product) {
+        const cart = (session.miniStoreCart ??= []);
+        const line = cart.find((item) => item.key === product.key);
+        if (line) line.quantity += 1;
+        else cart.push({ ...product, quantity: 1 });
+        out.push(`✅ Added ${product.name} to your cart.`);
+        out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["View cart", "Keep shopping"] })}`);
+        return out;
+      }
+    }
+    // Checkout belongs to the Cart block: it already knows totals, edits and billing.
+    if (/^(view cart|cart|checkout|check out|basket|my cart|my bag)$/i.test(String(t || "").trim())) {
+      const cartNode = (flow.nodes || []).find((item) => item.type === "cart");
+      delete session.salesPhotoQueue;
+      delete session.salesCartOffer;
+      if (cartNode) {
+        session.state = null;
+        await runFrom(cartNode);
+        return out;
+      }
+      out.push(sys((session.miniStoreCart || []).length ? "cart.noCartBlockItems" : "cart.empty"));
       return out;
     }
-    delete session.salesPhotoQueue;   // they moved on; so does the queue
+    if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
+      // Answering "yes, show me" costs nothing: the photographs are already chosen.
+      if (wantsMorePhotos(t)) {
+        pushSalesPhotos(out, session, session.salesPhotoQueue, sys);
+        return out;
+      }
+      delete session.salesPhotoQueue;   // they moved on; so does the queue
+    }
   }
 
   if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {

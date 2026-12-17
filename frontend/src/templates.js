@@ -632,7 +632,7 @@ const christmas = {
       { name: "Kids Fair Isle Jumper", price: 1699, stock: 18, specifications: "Lambswool · 2–10 yrs", description: "Matches the adult Fair Isle, for the annual photo.", image: "https://images.unsplash.com/photo-1519278409-1f56fdda7fe5?w=600" },
       { name: "Kids Reindeer Pyjamas", price: 1299, stock: 21, specifications: "Cotton · 2–10 yrs", description: "Glow-in-the-dark antlers. Tested by our own children.", image: "https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=600" },
     ] }),
-    N("cart", "cart", 3, 3.5, { title: "🛍️ Your Aurelia bag", currency: "₹", checkoutMessage: "🎁 Order received! We'll send tracking by WhatsApp. Gift wrap is included on every Christmas Edit order." }),
+    N("cart", "cart", 6, 3.5, { title: "🛍️ Your Aurelia bag", currency: "₹", checkoutMessage: "🎁 Order received! We'll send tracking by WhatsApp. Gift wrap is included on every Christmas Edit order." }),
 
     // — Delivery, gifting and returns —
     N("ship", "shipping_info", 4, 1, { message: "🚚 Order by 22 December and it arrives before Christmas. After that, 27–30 December. Free shipping above ₹1,499." }),
@@ -657,7 +657,7 @@ const christmas = {
     // — People —
     N("human", "human_handoff", 4, 5.5, { message: "🙋 Putting you through to one of our stylists — one moment." }),
     N("csat", "csat", 5, 3.5, { question: "How was that? Rate us from 1 to 5 ⭐" }),
-    N("bye", "goodbye", 6, 3.5, { message: "🎄 Thank you for shopping with Aurelia & Co. — have a wonderful Christmas!" }),
+    N("bye", "goodbye", 7, 3.5, { message: "🎄 Thank you for shopping with Aurelia & Co. — have a wonderful Christmas!" }),
   ],
   // One employee block means the employee owns the conversation and none of this is
   // walked as a state machine — the wiring is here so every block stays reachable,
@@ -665,10 +665,12 @@ const christmas = {
   edges: () => [
     E("w", 0, "sales"),
     E("sales", 0, "scw1"), E("scw1", 0, "scw2"), E("scw2", 0, "scm1"), E("scm1", 0, "scm2"),
-    E("scm2", 0, "gift"), E("gift", 0, "home"), E("home", 0, "cart"),
-    E("cart", 0, "ship"), E("ship", 0, "xmascoupon"), E("xmascoupon", 0, "faq"),
+    E("scm2", 0, "gift"), E("gift", 0, "home"),
+    E("home", 0, "ship"), E("ship", 0, "xmascoupon"), E("xmascoupon", 0, "faq"),
     E("faq", 0, "human"), E("human", 0, "csat"),
-    E("csat", 0, "bye"), E("csat", 1, "bye"), E("csat", 2, "bye"), E("csat", 3, "bye"), E("csat", 4, "bye"),
+    // Checkout is the last thing that happens, so the Cart is the last block.
+    E("csat", 0, "cart"), E("csat", 1, "cart"), E("csat", 2, "cart"), E("csat", 3, "cart"), E("csat", 4, "cart"),
+    E("cart", 0, "bye"),
   ],
 };
 
