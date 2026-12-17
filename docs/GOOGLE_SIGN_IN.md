@@ -14,12 +14,11 @@ FlowBot uses Google Identity Services in popup/credential mode. The browser rece
 
 ## Deployment environment variables
 
-Set the same Web OAuth client ID in both environments:
+Set one Web OAuth client ID variable in Vercel:
 
-- Backend (Vercel): `GOOGLE_CLIENT_ID`
-- Frontend build (Vercel): `VITE_GOOGLE_CLIENT_ID`
+- `VITE_GOOGLE_CLIENT_ID` — used by both the frontend and the backend for Google Sign-In.
 
-Use the exact client ID ending in `.apps.googleusercontent.com`. Do not put the client secret in frontend variables; this sign-in flow does not require a client secret.
+Use the exact client ID ending in `.apps.googleusercontent.com`. Do not put the client secret in frontend variables; this sign-in flow does not require a client secret. The separate `GOOGLE_CLIENT_ID` variable may still be needed if you use FlowBot Email Tracking; it is not required for Google Sign-In.
 
 Redeploy the frontend and backend after setting variables. The database migration adds a nullable `users.google_sub` column and a unique partial index automatically through the existing `store.ready()` schema setup.
 
