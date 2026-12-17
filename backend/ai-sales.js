@@ -98,10 +98,28 @@ function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
     }
   }
   if (!items.length) return "";
-  const lines = ["WHAT YOU SELL (the only products, prices and stock you may quote):"];
-  for (const item of items.slice(0, maxItems)) lines.push(`- ${item}`);
-  if (items.length > maxItems) lines.push(`…and ${items.length - maxItems} more — ask the customer to narrow it down.`);
-  return lines.join("\n").slice(0, maxChars);
+  const header = "WHAT YOU SELL (the only products, prices and stock you may quote):";
+  const lines = [header];
+  let used = header.length;
+  let shown = 0;
+  // Cut between products, never through one: half a line reads as a real product with
+  // a mangled price, and the block's whole promise is that it quotes only what it was
+  // given. What did not fit is announced, so it asks instead of claiming that is all.
+  for (const item of items.slice(0, maxItems)) {
+    const line = `- ${item}`;
+    if (used + line.length + 1 > maxChars) break;
+    lines.push(line);
+    used += line.length + 1;
+    shown++;
+  }
+  if (!shown) return "";
+  const hidden = items.length - shown;
+  if (hidden > 0) {
+    const note = `…and ${hidden} more — ask the customer to narrow it down.`;
+    if (used + note.length + 1 > maxChars) lines.pop();   // trade the last product for the warning
+    lines.push(note);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -134,7 +152,9 @@ function searchCatalog(nodes, query, { maxHits = 4 } = {}) {
  * AI Employee already carries, and the block is meant to cost what that one costs.
  */
 function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
-  const catalog = formatCatalog(nodes);
+  // The catalogue gets whatever the playbook leaves, and gets to spend it on whole
+  // products — rather than being written in full and then sliced mid-word.
+  const catalog = formatCatalog(nodes, { maxChars: Math.max(0, maxChars - SALES_PLAYBOOK.length - 2) });
   return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 

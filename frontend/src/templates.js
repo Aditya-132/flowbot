@@ -537,4 +537,89 @@ const grocery = {
   ],
 };
 
-export const TEMPLATES = { restaurant, bank, chess, store, hotel, gym, grocery };
+
+/* ---------- 🎄 Aurelia & Co. — Christmas clothing store ---------- */
+// Built for testing the AI Sales Employee. A bot with exactly one employee block
+// hands it the whole conversation, so there is no menu to click through: every
+// message goes to the salesperson and the rest of the canvas is its manual.
+//
+// The catalogue is the only place prices, stock and the offer exist, so anything
+// the bot quotes can be checked against it. Fourteen products across two blocks is
+// also exactly what the sales block puts in the model's context, so nothing a
+// customer asks about is silently out of view.
+const christmas = {
+  name: "Aurelia & Co. Christmas Store",
+  emoji: "🎄",
+  desc: "Clothing brand for testing the AI Sales Employee: 14-product Christmas catalogue, gift FAQ, cart and policies — the employee runs the conversation.",
+  nodes: () => [
+    N("w", "welcome", 0, 3, { message: "🎄 Welcome to Aurelia & Co.! Our Christmas Edit is live — knits, party wear and gifting, delivered before the 25th." }),
+
+    // — The product manual: what the salesperson may quote, and the mini-store the
+    //   flow falls back to if the employee block is ever removed —
+    N("scw", "store_catalog", 2, 0, { title: "🎄 Christmas Edit — Women", currency: "₹", products: [
+      { name: "Noel Cable-Knit Sweater", price: 2499, stock: 18, specifications: "Merino · Cream · XS–XL", description: "The one everyone photographs on Christmas morning. Warm without the bulk.", image: "https://images.unsplash.com/photo-1576871337622-98d48d1cf531?w=600" },
+      { name: "Velvet Wrap Dress — Forest", price: 3799, stock: 9, specifications: "Velvet · Midi · XS–XL", description: "Dinner-party dress that needs no ironing after a long drive home.", image: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=600" },
+      { name: "Tartan Wool Scarf — Red", price: 1299, stock: 40, specifications: "Lambswool · 180×30 cm", description: "Classic red tartan. The safest gift on this list.", image: "https://images.unsplash.com/photo-1601924994987-69e26d50dc26?w=600" },
+      { name: "Satin Slip Skirt — Champagne", price: 2199, stock: 14, specifications: "Satin · Bias cut · XS–L", description: "Pairs with the Noel sweater for a half-dressy Christmas lunch.", image: "https://images.unsplash.com/photo-1583496661160-fb5886a13d77?w=600" },
+      { name: "Faux-Fur Collar Coat", price: 5999, stock: 4, specifications: "Wool blend · S–XL", description: "Our warmest coat, with a detachable collar. Only a few land each winter.", image: "https://images.unsplash.com/photo-1539533113208-f6df8cc8b543?w=600" },
+      { name: "Snowfall Pyjama Set", price: 1899, stock: 26, specifications: "Cotton · S–XXL", description: "Christmas-morning pyjamas, sized generously.", image: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=600" },
+      { name: "Pearl Drop Earrings", price: 999, stock: 33, specifications: "Pearl · Gold plated", description: "Under ₹1,000 and still feels like a real present.", image: "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=600" },
+    ] }),
+    N("scm", "store_catalog", 2, 3, { title: "🎄 Christmas Edit — Men", currency: "₹", products: [
+      { name: "Fair Isle Crew Sweater", price: 2699, stock: 20, specifications: "Lambswool · Navy · S–XXL", description: "The Christmas sweater that survives January.", image: "https://images.unsplash.com/photo-1614975059251-992f11792b9f?w=600" },
+      { name: "Flannel Overshirt — Pine", price: 2299, stock: 17, specifications: "Cotton · Green · S–XXL", description: "Shirt in the morning, jacket by evening.", image: "https://images.unsplash.com/photo-1588359348347-9bc6cbbb689e?w=600" },
+      { name: "Merino Roll Neck — Charcoal", price: 2899, stock: 13, specifications: "Merino · Grey · S–XXL", description: "Dressy enough for dinner, soft enough to sleep in.", image: "https://images.unsplash.com/photo-1608030609295-a581b8f46672?w=600" },
+      { name: "Quilted Gilet — Olive", price: 3499, stock: 8, specifications: "Green · S–XXL", description: "For relatives who insist on a walk after lunch.", image: "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=600" },
+      { name: "Cashmere Beanie — Black", price: 1199, stock: 35, specifications: "Cashmere · One size", description: "Small box, big reaction.", image: "https://images.unsplash.com/photo-1576871337632-b9aef4c17ab9?w=600" },
+      { name: "Leather Card Holder", price: 1599, stock: 28, specifications: "Leather · 6 slots", description: "Free initials stamped on it until the 22nd.", image: "https://images.unsplash.com/photo-1627123424574-724758594e93?w=600" },
+      { name: "Wool Socks — Box of 3", price: 899, stock: 50, specifications: "Merino · UK 6–11", description: "The gift that gets worn every day of January.", image: "https://images.unsplash.com/photo-1586350977771-b3b0abd50c82?w=600" },
+    ] }),
+    N("cart", "cart", 3, 1.5, { title: "🛍️ Your Aurelia bag", currency: "₹", checkoutMessage: "🎁 Order received! We'll send tracking by WhatsApp. Gift wrap is included on every Christmas Edit order." }),
+
+    // — The block under test —
+    N("sales", "ai_sales_employee", 2, 6, {
+      greeting: "🎁 Happy to help you pick. Who is it for, and roughly what are you hoping to spend?",
+      context: [
+        "You sell for Aurelia & Co., a clothing brand. The Christmas Edit is live.",
+        "Only ever quote products, prices, sizes and stock from the catalogue given to you. Never invent a product, price, discount or delivery date.",
+        "Real facts you may use: XMAS20 takes 20% off orders above ₹2,999 and runs to 25 December. Orders placed by 22 December arrive before Christmas; after that, delivery is 27–30 December. Gift wrap and a handwritten note are free on every order. Free shipping above ₹1,499. Exchanges open until 10 January for Christmas orders.",
+        "Ask who the gift is for and the budget before recommending. Recommend at most three products and say why each suits that person.",
+        "If someone asks for something the catalogue does not have, say so plainly and offer the nearest thing in it.",
+      ].join(" "),
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save the customer's name, who they are shopping for, their budget, sizes mentioned, the products they liked, and whether they want gift wrap or a note written.",
+      schedulerEnabled: true,
+      imageReading: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+
+    // — Delivery, gifting and returns —
+    N("ship", "shipping_info", 2, 8, { message: "🚚 Order by 22 December and it arrives before Christmas. After that, 27–30 December. Free shipping above ₹1,499." }),
+    N("xmascoupon", "coupon", 3, 8, { message: "🎄 Christmas Edit offer — 20% off orders above ₹2,999, until 25 December:", code: "XMAS20" }),
+    N("faq", "faq", 4, 8, { pairs: [
+      { k: "gift wrap", a: "🎁 Gift wrap and a handwritten note are free on every Christmas Edit order — just tell us what the note should say." },
+      { k: "size", a: "📏 Our knits run true to size; coats run one size large. Send us your usual size and we'll tell you what to pick." },
+      { k: "exchange", a: "🔄 Christmas orders can be exchanged until 10 January, unworn and with tags on." },
+      { k: "delivery", a: "🚚 Order by 22 December for delivery before Christmas. After the 22nd it lands 27–30 December." },
+      { k: "coupon", a: "🎄 XMAS20 takes 20% off orders above ₹2,999, valid until 25 December." },
+      { k: "store", a: "🏬 Our flagship store is open 10 AM – 9 PM every day through Christmas week." },
+    ] }),
+
+    // — People —
+    N("human", "human_handoff", 3, 10, { message: "🙋 Putting you through to one of our stylists — one moment." }),
+    N("csat", "csat", 4, 6, { question: "How was that? Rate us from 1 to 5 ⭐" }),
+    N("bye", "goodbye", 5, 7, { message: "🎄 Thank you for shopping with Aurelia & Co. — have a wonderful Christmas!" }),
+  ],
+  // One employee block means the employee owns the conversation and none of this is
+  // walked as a state machine — the wiring is here so every block stays reachable,
+  // and so the bot still works as a mini-store if the employee block is deleted.
+  edges: () => [
+    E("w", 0, "scw"), E("scw", 0, "scm"), E("scm", 0, "cart"), E("cart", 0, "sales"),
+    E("sales", 0, "ship"), E("ship", 0, "xmascoupon"), E("xmascoupon", 0, "faq"),
+    E("faq", 0, "human"), E("human", 0, "csat"),
+    E("csat", 0, "bye"), E("csat", 1, "bye"), E("csat", 2, "bye"), E("csat", 3, "bye"), E("csat", 4, "bye"),
+  ],
+};
+
+export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery };

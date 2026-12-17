@@ -107,3 +107,40 @@ test("the catalogue answers its own questions instead of escalating them",()=>{
   assert.equal(S.searchCatalog(nodes, "do you sell watch accessories elsewhere").length, 0);
   assert.equal(S.searchCatalog([], "classic watch").length, 0);
 });
+
+const NATO = ["Alpha","Bravo","Charlie","Delta","Echo","Foxtrot","Golf","Hotel","India","Juliett","Kilo","Lima","Mike","November"];
+const bigCatalogue = () => [{ type: "store_catalog", config: { currency: "₹", products: NATO.map((word, i) => ({
+  name: `Cable-Knit Sweater ${word}`, price: 2499 + i, stock: 10 + i, specifications: "Merino wool · Cream · XS–XL",
+})) } }];
+// Only the lines under the catalogue header; the playbook above it uses "- " too.
+const catalogueLines = (context) => context.split("WHAT YOU SELL")[1].split("\n").filter((line) => line.startsWith("- "));
+
+test("a catalogue that does not fit is cut between products, never through one", () => {
+  const context = S.buildSalesContext(bigCatalogue());
+  const lines = catalogueLines(context);
+  assert.ok(lines.length >= 5, `expected several products to fit, got ${lines.length}`);
+  assert.ok(lines.length < NATO.length, "this fixture is meant to overflow the budget");
+  for (const line of lines) assert.match(line, /^- Cable-Knit Sweater \w+ · ₹\d+ · Merino wool · Cream · XS–XL · stock: \d+$/);
+  assert.match(context, /…and \d+ more — ask the customer to narrow it down\./);
+  assert.ok(context.length <= 2000, `context is ${context.length} chars`);
+});
+
+test("the hidden products are still findable by name, so nothing is unanswerable", () => {
+  const nodes = bigCatalogue();
+  const context = S.buildSalesContext(nodes);
+  assert.doesNotMatch(context, /November/, "the last product should be past the context budget");
+  const hits = S.searchCatalog(nodes, "sweater november");
+  assert.equal(hits.length, 1, "a direct question should find exactly that one");
+  assert.match(hits[0], /November · ₹2512 · Merino wool · Cream · XS–XL · stock: 23/);
+});
+
+test("a catalogue small enough to fit carries no truncation note", () => {
+  const nodes = [{ type: "store_catalog", config: { currency: "₹", products: [
+    { name: "Tartan Scarf", price: 1299, stock: 40, specifications: "Lambswool" },
+    { name: "Wool Beanie", price: 1199, stock: 35, specifications: "Cashmere" },
+  ] } }];
+  const context = S.buildSalesContext(nodes);
+  assert.match(context, /Tartan Scarf/);
+  assert.match(context, /Wool Beanie/);
+  assert.doesNotMatch(context, /…and \d+ more/);
+});
