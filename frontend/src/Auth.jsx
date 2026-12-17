@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, setToken } from "./api.js";
 
 /* ============================================================
@@ -20,6 +20,26 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const googleButtonRef=useRef(null);
+  const googleClientId=import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+  useEffect(() => {
+    if(!googleClientId || !googleButtonRef.current) return undefined;
+    let active=true;
+    const renderGoogleButton=()=>{
+      if(!active || !window.google?.accounts?.id || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({client_id:googleClientId,callback:async ({credential})=>{
+        if(!credential || !active) return; setError(null); setBusy(true);
+        try { const result=await api.googleLogin({credential}); setToken(result.token); onAuth({...result.user,accountRestored:result.accountRestored===true}); }
+        catch(err) { setError(err.message || "Google sign-in failed. Please try again."); } finally { if(active) setBusy(false); }
+      }});
+      googleButtonRef.current.innerHTML="";
+      window.google.accounts.id.renderButton(googleButtonRef.current,{type:"standard",theme:"outline",size:"large",text:"continue_with",shape:"rect",logo_alignment:"left",width:Math.min(360,Math.max(240,googleButtonRef.current.clientWidth||320))});
+    };
+    if(window.google?.accounts?.id) renderGoogleButton();
+    else { let script=document.getElementById("google-identity-services"); if(!script){script=document.createElement("script");script.id="google-identity-services";script.src="https://accounts.google.com/gsi/client";script.async=true;script.defer=true;document.head.appendChild(script);} script.addEventListener("load",renderGoogleButton); return ()=>{active=false;script.removeEventListener("load",renderGoogleButton);}; }
+    return ()=>{active=false;};
+  }, []);
+
 
   const submit = async (e) => {
     e.preventDefault();
@@ -77,6 +97,10 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
           </button>
         </div>
 
+        {googleClientId && (<>
+          <div ref={googleButtonRef} style={{display:"flex",justifyContent:"center",minHeight:42,margin:"14px 0 4px"}} />
+          <div style={{display:"flex",alignItems:"center",gap:10,color:"#94a3b8",fontSize:11,marginBottom:4}}><span style={{flex:1,height:1,background:"#e2e8f0"}} />OR CONTINUE WITH EMAIL<span style={{flex:1,height:1,background:"#e2e8f0"}} /></div>
+        </>)}
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {mode === "signup" && (
             <label style={S.label}>
