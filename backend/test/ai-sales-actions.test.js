@@ -58,6 +58,7 @@ async function turn(session, text, envelope, saved = []) {
 const media = (replies) => replies
   .filter((reply) => reply.startsWith(`${CTRL}MEDIA:`))
   .map((reply) => JSON.parse(reply.slice(`${CTRL}MEDIA:`.length)));
+const cardName = (photo) => photo.caption.split("\n")[0].replace(/^🛍️\s*/, "");
 const menus = (replies) => replies
   .filter((reply) => reply.startsWith(MENU))
   .map((reply) => JSON.parse(reply.slice(MENU.length)));
@@ -76,7 +77,7 @@ test("it chooses what to show, and those are the cards that go out", async () =>
     reply: "Two that would suit him:",
     salesAction: { show: ["Tartan Wool Scarf — Red", "Fair Isle Crew Sweater"] },
   });
-  assert.deepEqual(media(replies).map((photo) => photo.caption.split(" ·")[0]),
+  assert.deepEqual(media(replies).map(cardName),
     ["Tartan Wool Scarf — Red", "Fair Isle Crew Sweater"], "its order, not the catalogue's");
   assert.equal(menus(replies).length, 2, "each card still carries its own button");
 });
@@ -87,7 +88,7 @@ test("a product it invented is dropped rather than shown", async () => {
     reply: "Here you go:",
     salesAction: { show: ["Cashmere Cloud Jumper", "Fair Isle Crew Sweater"] },
   });
-  assert.deepEqual(media(replies).map((photo) => photo.caption.split(" ·")[0]), ["Fair Isle Crew Sweater"]);
+  assert.deepEqual(media(replies).map(cardName), ["Fair Isle Crew Sweater"]);
 });
 
 test("it fills the cart on the customer's words, at the catalogue's prices", async () => {
@@ -149,4 +150,24 @@ test("the cart it built is the cart it is handed back next turn", async () => {
   const { prompt } = await turn(session, "what's in my bag?", { reply: "One gilet." });
   assert.match(prompt, /1 × Quilted Gilet — Olive · ₹3499/);
   assert.match(prompt, /Total: ₹3499\.00/);
+});
+
+test("a typed instruction is honoured once, by the tool, not twice", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(session, "show me shirts", { reply: "Here:", salesAction: { show: ["Fair Isle Crew Sweater"] } });
+  // The words would also match the engine's own matcher; only the tool must act.
+  await turn(session, "add 3 fair isle crew sweaters", {
+    reply: "Three, done.",
+    salesAction: { add: [{ product: "Fair Isle Crew Sweater", quantity: 3 }] },
+  });
+  assert.equal(session.miniStoreCart.length, 1);
+  assert.equal(session.miniStoreCart[0].quantity, 3, "not four");
+});
+
+test("a tapped button is still the engine's to read", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(session, "show me shirts", { reply: "Here:", salesAction: { show: ["Quilted Gilet — Olive"] } });
+  await turn(session, "Add to Cart 1", { reply: "In the bag." });
+  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
+  assert.equal(session.miniStoreCart[0].quantity, 1);
 });

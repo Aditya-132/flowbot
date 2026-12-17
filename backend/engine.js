@@ -1,4 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
+const { productCard } = require("./product-card");
 
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
@@ -584,7 +585,13 @@ function wantsCheckout(text) {
 }
 
 /** "Add to Cart 2", or "add the faux-fur collar coat" — both mean the same thing. */
-function pickSalesProduct(session, text) {
+/**
+ * Which product a message means. A tapped button is a machine event and is always
+ * ours to read; a typed sentence belongs to the employee once it has a tool to add
+ * things with — otherwise "add 3 oxford shirts" is honoured twice, once here and
+ * once by the tool, and the customer is sold four.
+ */
+function pickSalesProduct(session, text, { hasTool = false } = {}) {
   const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
   if (!offer.length) return null;
   const said = String(text || "").trim();
@@ -593,6 +600,7 @@ function pickSalesProduct(session, text) {
     const list = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
     return list[(Number(numbered[1]) || 1) - 1] || null;
   }
+  if (hasTool) return null;
   if (!/^(add|take|buy|order|i(?:'| w)?ll take|put)\b/i.test(said)) return null;
   const sales = require("./ai-sales");
   // Longest name first: "Wool Scarf" should not win over "Tartan Wool Scarf — Red".
@@ -607,13 +615,10 @@ function pushSalesPhotos(out, session, products, sys) {
   // the customer do the matching themselves.
   const offered = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).length;
   batch.forEach((product, i) => {
-    out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
-    const line = String(product.blurb || "").trim();
-    if (product.price == null) {
-      if (line) out.push(line);
-    } else {
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: line || "Add this product to your cart?", options: [`Add to Cart ${offered + i + 1}`] })}`);
-    }
+    out.push(...productCard(product, {
+      currency: product.currency || "₹",
+      buttonLabel: product.price == null ? null : `Add to Cart ${offered + i + 1}`,
+    }));
     (session.salesShown ??= {})[product.key] = true;
   });
   // Numbering runs across the conversation, not per message: a customer scrolling back
@@ -648,14 +653,10 @@ function pushSalesReply(out, session, flow, reply, customerText, sys) {
     // A card already sent this conversation is noise the second time, unless the
     // customer asked about that product themselves.
     .filter((product) => !session.salesShown?.[product.key] || sales.mentions(customerText, product.name));
-  if (!named.length) {
-    out.push(reply);
-    return;
-  }
-  const parts = sales.splitForCards(reply, named);
-  if (parts.intro) out.push(parts.intro);
-  pushSalesPhotos(out, session, named.map((product) => ({ ...product, blurb: parts.blurb(product.name) })), sys);
-  if (parts.outro) out.push(parts.outro);
+  // What it has to say goes first, once. Then the products, one card each, with
+  // nothing in between — a shop assistant does not talk over the things on the table.
+  if (reply) out.push(reply);
+  if (named.length) pushSalesPhotos(out, session, named, sys);
 }
 
 /** "yes", "haan", "show more" — a bare agreement, not a new question. */
@@ -1012,22 +1013,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.miniStoreLastCatalog = cur.id;
           for (let i = 0; i < products.length; i++) {
             const p = products[i] || {};
-            const name = interp(p.name || "Product", session.vars);
-            const details = [
-              `🛍️ ${name}`,
-              `Price: ${c.currency || "₹"}${interp(String(p.price ?? 0), session.vars)}`,
-              p.specifications ? `Specs: ${interp(p.specifications, session.vars)}` : "",
-              p.description ? interp(p.description, session.vars) : "",
-            ].filter(Boolean).join("\n");
-            const imageUrl = String(p.image || "").trim();
-            const hasImage = /^https:\/\//i.test(imageUrl);
-            if (hasImage) {
-              out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: details })}`);
-            }
-            out.push(`\u2063MENU:${JSON.stringify({
-              prompt: hasImage ? "Add this product to your cart?" : details,
-              options: [`Add to Cart ${i + 1}`],
-            })}`);
+            out.push(...productCard({
+              name: interp(p.name || "Product", session.vars),
+              price: interp(String(p.price ?? 0), session.vars),
+              specifications: p.specifications ? interp(p.specifications, session.vars) : "",
+              description: p.description ? interp(p.description, session.vars) : "",
+              image: interp(String(p.image || "").trim(), session.vars),
+            }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
           }
           session.state = `mini_store|${cur.id}|select`;
           return;
@@ -2466,7 +2458,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (cur.type === "ai_sales_employee") {
     // Tapping a product's button buys nothing from the model: the catalogue line was
     // chosen when the photo went out, so it goes into the cart as it stands.
-    const product = pickSalesProduct(session, t);
+    const product = pickSalesProduct(session, t, { hasTool: typeof hooks?.getAiEmployeeMemory === "function" });
     if (product) {
       const cart = (session.miniStoreCart ??= []);
       const line = cart.find((item) => item.key === product.key);

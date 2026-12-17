@@ -57,7 +57,8 @@ test("naming a product sends its photograph", async () => {
   assert.equal(photos.length, 1);
   assert.equal(photos[0].url, "https://images.example.com/fair-isle.jpg");
   assert.equal(photos[0].mediaType, "image");
-  assert.match(photos[0].caption, /Fair Isle Crew Sweater · ₹2699/);
+  assert.equal(cardName(photos[0]), "Fair Isle Crew Sweater");
+  assert.match(photos[0].caption, /Price: ₹2699/);
 });
 
 test("a product named without its colour still matches", async () => {
@@ -149,23 +150,28 @@ test("double asterisks become WhatsApp's single asterisk", async () => {
   assert.match(text, /Before I pick/, "the heading's words stay");
 });
 
-test("a card is followed by the line about it, not a paragraph about all of them", async () => {
+test("what it says comes first, then the cards, with nothing in between", async () => {
   const replies = await turn("Two ideas for him:\n"
     + "1. *Quilted Gilet — Olive* · ₹3,499 — easy over a sweater.\n"
     + "2. *Fair Isle Crew Sweater* · ₹2,699 — survives January.\n"
     + "Tell me his size and I will narrow it down.");
   const shape = replies.map((reply) =>
-    reply.startsWith(`${CTRL}MEDIA:`) ? "card" : reply.startsWith(MENU) ? "line+button" : "text");
-  assert.deepEqual(shape, ["text", "card", "line+button", "card", "line+button", "text"]);
+    reply.startsWith(`${CTRL}MEDIA:`) ? "card" : reply.startsWith(MENU) ? "button" : "text");
+  assert.deepEqual(shape, ["text", "card", "button", "card", "button"],
+    "one message of chat, then products — never chat between products");
   assert.match(replies[0], /Two ideas for him/);
-  assert.match(JSON.parse(replies[2].slice(MENU.length)).prompt, /easy over a sweater/);
-  assert.match(replies[replies.length - 1], /Tell me his size/);
+  assert.match(replies[0], /Tell me his size/, "its whole message stays together");
+});
+
+test("a card carries the product's own words, not the model's", async () => {
+  const replies = await turn("The Fair Isle Crew Sweater is lovely.");
+  const caption = media(replies)[0].caption;
+  assert.match(caption, /^🛍️ Fair Isle Crew Sweater\nPrice: ₹2699\nSpecs: Lambswool · Navy · S–XXL$/);
 });
 
 test("cards follow the order the reply names them, not the catalogue's", async () => {
   const replies = await turn("Start with the Corduroy Shirt, then the Fair Isle Crew Sweater.");
-  assert.deepEqual(media(replies).map((photo) => photo.caption.split(" ·")[0]),
-    ["Corduroy Shirt", "Fair Isle Crew Sweater"]);
+  assert.deepEqual(media(replies).map(cardName), ["Corduroy Shirt", "Fair Isle Crew Sweater"]);
 });
 
 test("a card already sent is not sent again unless the customer asks for it", async () => {
@@ -207,6 +213,8 @@ async function systemPromptFor(session, text, reply = "Noted.") {
   return seen;
 }
 
+/** The product a card is for, from the first line of its caption. */
+const cardName = (photo) => photo.caption.split("\n")[0].replace(/^🛍️\s*/, "");
 const menus = (replies) => replies
   .filter((reply) => reply.startsWith(MENU))
   .map((reply) => JSON.parse(reply.slice(MENU.length)));
