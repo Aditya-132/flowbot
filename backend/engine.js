@@ -2609,10 +2609,19 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       }
       // History keeps the described photo, not an empty turn, so the next message can
       // refer back to "the one I sent" and still make sense.
+      if (cur.type === "ai_sales_employee") customerReply = require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply) || customerReply;
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
       const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       out.push(customerReply);
+      // The salesperson names products; the catalogue supplies the photographs. The
+      // model is never trusted with a URL, so what goes out is always a real product
+      // card from the block the owner filled in.
+      if (cur.type === "ai_sales_employee") {
+        for (const product of require("./ai-sales").productImages(flow.nodes || [], customerReply)) {
+          out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
+        }
+      }
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
     } else {

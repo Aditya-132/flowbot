@@ -29,8 +29,8 @@ const SALES_PLAYBOOK = [
   "YOU SELL. Understand first, then recommend, then ask for the sale.",
   "- Ask about their situation and the problem behind it before naming any product.",
   "  Name what the problem is costing them — that moves people, feature lists do not.",
-  "- One question per message. Recommend one specific thing, not the catalogue.",
-  "- Take the initiative: propose the next step, the add-on, the booking. Do not wait.",
+  "- One question per message. Recommend one thing, not the catalogue.",
+  "- Take the initiative: propose the next step, the add-on, the booking.",
   "- An objection is information: ask what is behind it, answer that, move on.",
   "  Price objections are usually value or trust objections in disguise.",
   "- Once it fits, ask for the sale plainly. Then stop pushing.",
@@ -38,11 +38,12 @@ const SALES_PLAYBOOK = [
   "  style and price band against what you sell. Name the closest one or two and say",
   "  what matches and what differs. If nothing is close, say so and ask one question",
   "  that narrows it. Never claim to stock something you cannot see in your list.",
+  "Never paste an image link — naming a product attaches its photo for you.",
   "NEVER invent a price, discount, stock level, delivery time, deadline, review or",
   "rating. Never say stock is low or an offer is ending unless that fact is written in",
   "your business information — inventing urgency is illegal here and customers check.",
   "When urgency is real (a stated stock count, a dated offer, a filling slot), say the",
-  "real number and why it matters to them. If you do not know, say so and offer to find out.",
+  "real number and why it matters. If you do not know, say so and offer to find out.",
 ].join("\n");
 
 // What a salesperson needs out of a photo is not a description of the scene — it is
@@ -156,6 +157,77 @@ function searchCatalog(nodes, query, { maxHits = 4 } = {}) {
   return hits;
 }
 
+
+/**
+ * The products a reply actually names, so the engine can attach their photos.
+ *
+ * The model never gets to write an image URL — it would invent one. It names
+ * products, and the catalogue it was given says what those look like.
+ */
+function productImages(nodes, text, { max = 3 } = {}) {
+  const haystack = normalizeForMatch(text);
+  if (!haystack) return [];
+  const found = [];
+  const seen = new Set();
+  for (const node of nodes || []) {
+    if (!node || !CATALOG_TYPES.has(node.type)) continue;
+    const c = node.config || {};
+    const currency = String(c.currency || "₹").trim();
+    const list = node.type === "product_card" ? [c] : [...(c.products || []), ...(c.items || [])];
+    for (const product of list) {
+      const name = String(product?.name || "").trim();
+      const image = String(product?.image || "").trim();
+      if (!name || !/^https:\/\//i.test(image) || seen.has(image)) continue;
+      // Match on the name as written, and on the part before a colour suffix:
+      // a reply saying "the Quilted Gilet" still means "Quilted Gilet — Olive".
+      const base = name.split(/[—–-]/)[0].trim();
+      const candidates = [name, base.split(/\s+/).length >= 2 ? base : ""].filter((value) => value.length >= 8);
+      if (!candidates.some((value) => haystack.includes(normalizeForMatch(value)))) continue;
+      seen.add(image);
+      found.push({
+        name,
+        image,
+        caption: [name, product.price != null && String(product.price).trim() ? `${currency}${String(product.price).trim()}` : "",
+          clip(product.specifications || product.description, 90)].filter(Boolean).join(" · "),
+      });
+      if (found.length >= max) return found;
+    }
+  }
+  return found;
+}
+
+/** Punctuation and spacing vary between the catalogue and a model's prose. */
+function normalizeForMatch(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+
+/**
+ * Drops catalogue image links a reply pasted as text. The photo is attached as media
+ * right after, so the raw URL is noise at best and a wrong link at worst.
+ */
+function stripImageLinks(nodes, text) {
+  let out = String(text || "");
+  const hosts = new Set();
+  for (const node of nodes || []) {
+    if (!node || !CATALOG_TYPES.has(node.type)) continue;
+    const c = node.config || {};
+    const list = node.type === "product_card" ? [c] : [...(c.products || []), ...(c.items || [])];
+    for (const product of list) {
+      const image = String(product?.image || "").trim();
+      const match = /^https:\/\/([^/]+)/i.exec(image);
+      if (match) hosts.add(match[1].toLowerCase());
+    }
+  }
+  if (!hosts.size) return out;
+  out = out.replace(/https:\/\/([^\s)\]]+)/gi, (url, rest) => {
+    const host = String(rest).split("/")[0].toLowerCase();
+    return hosts.has(host) ? "" : url;
+  });
+  // tidy the punctuation the link left behind
+  return out.replace(/[ \t]*[:·—-]?[ \t]*\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+}
+
 /**
  * The whole selling layer for one turn. Capped: this rides on top of everything an
  * AI Employee already carries, and the block is meant to cost what that one costs.
@@ -167,4 +239,4 @@ function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
   return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, stripImageLinks, buildSalesContext };
