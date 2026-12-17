@@ -10,7 +10,7 @@ function normalizePageText(value) {
 
 function splitPage(pageText, pageNumber, { maxChars = 1400, overlap = 120 } = {}) {
   const text = normalizePageText(pageText);
-  if (!text) return [];
+  if (!text.trim()) return [];   // nothing on the page to index
   const chunks = [];
   let start = 0;
   while (start < text.length) {
@@ -185,7 +185,9 @@ function buildPdfIndex(pageTexts, options = {}) {
     extractedCharacters += text.length;
     const pageChunks = splitPage(text, i + 1, options);
     chunks.push(...pageChunks);
-    pageManifest.push({ page: i + 1, characters: text.length, chunks: pageChunks.length, readable: text.length > 0 });
+    // A scanned page that produced only spaces is blank, not readable. The extractor
+    // deliberately preserves whitespace now, so length alone no longer answers this.
+    pageManifest.push({ page: i + 1, characters: text.length, chunks: pageChunks.length, readable: text.trim().length > 0 });
   }
   const facts = extractDocumentFacts(pages);
   const tables = extractTables(pages);
