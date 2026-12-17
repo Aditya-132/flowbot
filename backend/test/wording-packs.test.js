@@ -8,7 +8,7 @@ const KEYS = Object.keys(sys.DEFAULTS);
 const TRANSLATED = packs.LANGUAGES.filter((lang) => lang.code !== packs.DEFAULT_LANGUAGE);
 
 test("every language in the picker ships a complete pack", () => {
-  assert.ok(TRANSLATED.length >= 10, "the picker should offer the languages FlowBot's shops sell in");
+  assert.ok(TRANSLATED.length >= 8, "the picker should offer the languages FlowBot's shops sell in");
   for (const lang of TRANSLATED) {
     const pack = packs.PACKS[lang.code];
     assert.ok(pack, `${lang.code} is offered but has no pack`);
@@ -22,15 +22,21 @@ test("every language in the picker ships a complete pack", () => {
 test("no pack is accidentally still English", () => {
   for (const lang of TRANSLATED) {
     const same = KEYS.filter((key) => packs.PACKS[lang.code][key] === sys.DEFAULTS[key]);
-    // Hinglish is romanised, so it legitimately shares no line; others must not either.
     assert.deepEqual(same, [], `${lang.code} left ${same.length} lines in English`);
   }
+});
+
+// Mexican Spanish is its own pack precisely because it is not Peninsular Spanish.
+test("the two Spanish packs differ where the shop floor differs", () => {
+  assert.match(packs.PACKS["es-MX"]["collect.invalidPhoneAsk"], /celular/);
+  assert.match(packs.PACKS.es["cart.empty"], /cesta/);
+  assert.match(packs.PACKS["es-MX"]["cart.empty"], /carrito/);
 });
 
 // The engine reads the customer's reply with /\d+/. A pack that asks in Devanagari or
 // Tamil numerals would get an answer the engine cannot parse.
 test("packs ask for digits the engine can actually read", () => {
-  const nonAsciiDigit = /[٠-٩۰-۹०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/;
+  const nonAsciiDigit = /[٠-٩۰-۹０-９०-९০-৯௦-௯]/;
   for (const lang of TRANSLATED) {
     for (const [key, text] of Object.entries(packs.PACKS[lang.code])) {
       assert.ok(!nonAsciiDigit.test(text), `${lang.code}/${key} uses non-ASCII digits: ${text}`);
@@ -56,21 +62,24 @@ test("an unknown, blank or missing language code means English", () => {
   assert.equal(packs.normalizeLanguage("klingon"), "en");
   assert.equal(packs.normalizeLanguage(""), "en");
   assert.equal(packs.normalizeLanguage(undefined), "en");
-  assert.equal(packs.normalizeLanguage(" hi "), "hi");
+  assert.equal(packs.normalizeLanguage(" fr "), "fr");
+  assert.equal(packs.normalizeLanguage("es-MX"), "es-MX");
+  // Languages FlowBot used to ship fall back to English rather than to a missing pack.
+  assert.equal(packs.normalizeLanguage("hi"), "en");
   assert.deepEqual(packs.packFor("klingon"), {});
 });
 
 test("the owner's own line beats the pack, and the pack beats English", () => {
-  const ask = sys.resolver({ language: "hi", systemMessages: { "cart.empty": "Tokri khaali hai." } });
-  assert.equal(ask("cart.empty"), "Tokri khaali hai.");
-  assert.equal(ask("menu.replyWithNumber"), packs.PACKS.hi["menu.replyWithNumber"]);
+  const ask = sys.resolver({ language: "fr", systemMessages: { "cart.empty": "Votre panier est encore vide." } });
+  assert.equal(ask("cart.empty"), "Votre panier est encore vide.");
+  assert.equal(ask("menu.replyWithNumber"), packs.PACKS.fr["menu.replyWithNumber"]);
   assert.equal(sys.resolver({ language: "en" })("menu.replyWithNumber"), sys.DEFAULTS["menu.replyWithNumber"]);
 });
 
 test("retyping a line exactly as the language already has it is not stored as an override", () => {
-  const base = sys.baseFor("ta");
-  assert.deepEqual(sys.sanitize({ "cart.empty": packs.PACKS.ta["cart.empty"] }, base), {});
-  // and the English default is not mistaken for the Tamil line
+  const base = sys.baseFor("ja");
+  assert.deepEqual(sys.sanitize({ "cart.empty": packs.PACKS.ja["cart.empty"] }, base), {});
+  // and the English default is not mistaken for the Japanese line
   assert.deepEqual(sys.sanitize({ "cart.empty": sys.DEFAULTS["cart.empty"] }, base), { "cart.empty": sys.DEFAULTS["cart.empty"] });
 });
 
@@ -86,7 +95,7 @@ test("picking a language is enough — the bot answers in it with no editing at 
     edges: [{ from: "w", fromPort: 0, to: "m" }, { from: "m", fromPort: 0, to: "g" }, { from: "m", fromPort: 1, to: "g" }],
   });
 
-  for (const code of ["hi", "ta", "bn"]) {
+  for (const code of ["fr", "ja", "pt-BR"]) {
     const session = { state: null, vars: {} };
     let replies = await handleMessage(flow(code), "hi", session);
     assert.match(replies.join("\n"), new RegExp(escape(packs.PACKS[code]["menu.replyWithNumber"])), `${code} menu prompt`);
