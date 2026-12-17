@@ -325,6 +325,35 @@ function trimBlurb(line, names) {
   return out;
 }
 
+
+/**
+ * The cart, written out for the employee to read aloud.
+ *
+ * The engine owns what is in it; the employee owns what is said about it. Without
+ * this the two drift apart — a customer was told both shirts were in their bag when
+ * only one ever made it there.
+ */
+function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars = 500 } = {}) {
+  const lines = (Array.isArray(cart) ? cart : []).filter((item) => item && item.name);
+  if (!lines.length) {
+    return checkingOut
+      ? "THEIR CART IS EMPTY. Say so plainly and offer to help them pick something."
+      : "";
+  }
+  const currency = lines[0].currency || "₹";
+  const total = lines.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
+  const body = lines.slice(0, 20).map((item) =>
+    `- ${item.quantity || 1} × ${clip(item.name, 48)} · ${item.currency || currency}${Number(item.price) || 0}`);
+  const head = checkingOut
+    ? "THEY WANT TO CHECK OUT. This is their cart — confirm the order with exactly this total:"
+    : "THEIR CART RIGHT NOW (read it from here; never state a cart from memory):";
+  const out = [head, ...body, `Total: ${currency}${total.toFixed(2)}`];
+  if (checkingOut && String(checkoutMessage || "").trim()) {
+    out.push(`What happens next, in your own words: ${clip(checkoutMessage, 160)}`);
+  }
+  return out.join("\n").slice(0, maxChars);
+}
+
 /**
  * Drops catalogue image links a reply pasted as text. The photo is attached as media
  * right after, so the raw URL is noise at best and a wrong link at worst.
@@ -378,4 +407,4 @@ function buildSalesContext(nodes, { maxChars = 2000, query = "" } = {}) {
   return parts.filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, stripImageLinks, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, formatCart, stripImageLinks, buildSalesContext };

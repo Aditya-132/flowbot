@@ -605,20 +605,25 @@ function pushSalesPhotos(out, session, products, sys) {
   // Card, then the line about that card with its button. A shop assistant hands you
   // one thing at a time and says why; five photographs after five paragraphs makes
   // the customer do the matching themselves.
+  const offered = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).length;
   batch.forEach((product, i) => {
     out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
     const line = String(product.blurb || "").trim();
     if (product.price == null) {
       if (line) out.push(line);
     } else {
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: line || "Add this product to your cart?", options: [`Add to Cart ${i + 1}`] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: line || "Add this product to your cart?", options: [`Add to Cart ${offered + i + 1}`] })}`);
     }
     (session.salesShown ??= {})[product.key] = true;
   });
-  session.salesCartOffer = batch.map((product) => (product.price == null ? null : {
-    key: product.key, name: product.name, price: product.price, currency: product.currency,
-    specifications: product.specifications, description: product.description, image: product.image,
-  }));
+  // Numbering runs across the conversation, not per message: a customer scrolling back
+  // to "Add to Cart 2" from three messages ago means the product that was number 2.
+  session.salesCartOffer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [])
+    .concat(batch.map((product) => (product.price == null ? null : {
+      key: product.key, name: product.name, price: product.price, currency: product.currency,
+      specifications: product.specifications, description: product.description, image: product.image,
+    })))
+    .slice(-40);
   const rest = products.slice(SALES_PHOTO_BATCH);
   if (rest.length) {
     session.salesPhotoQueue = rest;
@@ -2465,27 +2470,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       else cart.push({ ...product, quantity: 1 });
       // The cart is the engine's to keep; what to say about it is the employee's.
       // Handing the add back to the model keeps one voice in the conversation.
-      const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const count = cart.reduce((sum, item) => sum + item.quantity, 0);
-      session.salesAdded = `[${product.name} has just been added to their cart. The cart now holds `
-        + `${count} item${count === 1 ? "" : "s"}, ${product.currency}${total.toFixed(2)}. Confirm it briefly, `
-        + `then help them decide what is next. Never tell them to type anything to check out — `
-        + `say you are opening their cart and it opens by itself.]`;
+      session.salesAdded = `[${product.name} has just been added to their cart. Confirm it briefly, `
+        + `then help them decide what is next. Their cart is written out below — read it from `
+        + `there, never from memory, and never say a cart or screen has opened.]`;
     }
-    // Checkout belongs to the Cart block: it already knows totals, edits and billing.
-    // Telling a customer to type "View cart" themselves is what a form does, not a
-    // salesperson, so anything that means "I am ready" opens the cart here.
+    // The canvas is the employee's reference, not a set of rooms it can push the
+    // customer into: a Cart block taking over mid-conversation is the bot changing
+    // personality halfway through a sale. The cart stays the engine's record and the
+    // employee reads it out, so the customer only ever talks to one party.
     if (wantsCheckout(t)) {
-      const cartNode = (flow.nodes || []).find((item) => item.type === "cart");
       delete session.salesPhotoQueue;
-      delete session.salesCartOffer;
-      if (cartNode) {
-        session.state = null;
-        await runFrom(cartNode);
-        return out;
-      }
-      out.push(sys((session.miniStoreCart || []).length ? "cart.noCartBlockItems" : "cart.empty"));
-      return out;
+      session.salesCheckout = true;
     }
     if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
       // Answering "yes, show me" costs nothing: the photographs are already chosen.
@@ -2629,8 +2624,17 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     // Sales only: how to sell, and what there is to sell. Placed before the Pro context
     // so today's updates and this customer's history still land closest to the reply.
     if (cur.type === "ai_sales_employee") {
-      const sales = require("./ai-sales").buildSalesContext(flow.nodes || [], { query: t });
-      if (sales) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + sales };
+      const salesModule = require("./ai-sales");
+      const sales = salesModule.buildSalesContext(flow.nodes || [], { query: t });
+      // What is in the cart is a fact the engine owns. Handing it over every turn is
+      // what stops the employee describing a cart that does not exist.
+      const cartNow = salesModule.formatCart(session.miniStoreCart, {
+        checkingOut: session.salesCheckout === true,
+        checkoutMessage: (flow.nodes || []).find((item) => item.type === "cart")?.config?.checkoutMessage || "",
+      });
+      const added = [sales, cartNow].filter(Boolean).join("\n\n");
+      if (added) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + added };
+      delete session.salesCheckout;
     }
 
     // Pro and Sales: the owner's updates for today, who this customer is, and the

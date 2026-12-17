@@ -194,6 +194,19 @@ test("the follow-up question follows the bot's language", async () => {
   }
 });
 
+/** Runs a turn and returns the system prompt the employee was given. */
+async function systemPromptFor(session, text, reply = "Noted.") {
+  const realFetch = global.fetch;
+  process.env.SARVAM_API_KEY = "test-key";
+  let seen = "";
+  global.fetch = async (url, options) => {
+    seen = JSON.parse(options.body).messages[0].content;
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: reply } }] }) };
+  };
+  try { await handleMessage(flow(), text, session); } finally { global.fetch = realFetch; }
+  return seen;
+}
+
 const menus = (replies) => replies
   .filter((reply) => reply.startsWith(MENU))
   .map((reply) => JSON.parse(reply.slice(MENU.length)));
@@ -223,20 +236,14 @@ test("tapping the button adds that exact product to the cart", async () => {
   assert.deepEqual(menus(replies), []);
 });
 
-test("the employee is told what was added, and what the cart now holds", async () => {
+test("the employee is told what was added, and reads the cart from the engine", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
-  let seen = "";
-  const realFetch = global.fetch;
-  process.env.SARVAM_API_KEY = "test-key";
-  global.fetch = async (url, options) => {
-    seen = String(options?.body || "");
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "Done." } }] }) };
-  };
-  try { await handleMessage(flow(), "Add to Cart 1", session); } finally { global.fetch = realFetch; }
-  assert.match(seen, /Fair Isle Crew Sweater has just been added to their cart/);
-  assert.match(seen, /1 item, ₹2699.00/);
-  assert.match(seen, /Never tell them to type anything to check out/);
+  const prompt = await systemPromptFor(session, "Add to Cart 1");
+  assert.match(prompt, /THEIR CART RIGHT NOW/);
+  assert.match(prompt, /1 × Fair Isle Crew Sweater · ₹2699/);
+  assert.match(prompt, /Total: ₹2699\.00/);
+  assert.match(prompt, /never state a cart from memory/);
 });
 
 test("asking for it by name adds it too", async () => {
@@ -263,21 +270,21 @@ test("tapping it twice raises the quantity instead of duplicating the line", asy
   assert.equal(session.miniStoreCart[0].quantity, 2);
 });
 
-test("asking for the cart hands over to the Cart block", async () => {
+test("asking for the cart does not hand the conversation to a block", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
-  await handleMessage(flow(), "Add to Cart 1", session);
-  const replies = await handleMessage(flow(), "View cart", session);   // no model needed
+  await turn("In the bag.", "Add to Cart 1", session);
+  const replies = await turn("You have the Fair Isle Crew Sweater, ₹2,699 in total.", "View cart", session);
+  assert.notEqual(session.state, "mini_cart|cart|action", "the Cart block must not take over");
+  assert.equal(session.state, "sales", "the employee is still the one talking");
   assert.match(replies.join("\n"), /Fair Isle Crew Sweater/);
-  assert.match(replies.join("\n"), /Subtotal: ₹2699/);
-  assert.equal(session.state, "mini_cart|cart|action");
 });
 
-test("without a Cart block the customer is told, not left silent", async () => {
-  const noCart = { ...flow(), nodes: flow().nodes.filter((node) => node.type !== "cart") };
-  const session = { state: "sales", vars: {}, miniStoreCart: [{ key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
-  const replies = await handleMessage(noCart, "checkout", session);
-  assert.match(replies.join("\n"), /Cart block/);
+test("checking out with an empty cart is something the employee is told, not hidden", async () => {
+  const session = { state: "sales", vars: {} };
+  const prompt = await systemPromptFor(session, "i wanna checkout");
+  assert.match(prompt, /THEIR CART IS EMPTY/);
+  assert.equal(session.state, "sales");
 });
 
 test("what the customer asked about reaches the employee, not just a sample", async () => {
@@ -314,14 +321,27 @@ test("deciding whether to trouble the owner stays strict", () => {
   assert.ok(S.searchCatalog(nodes, "classic watch stock").length, "a real product question still answers itself");
 });
 
-test("wanting to check out opens the cart, whatever words they use", async () => {
+test("wanting to check out is recognised however they say it", async () => {
   for (const said of ["i wanna checkout", "can i view my cart", "place the order", "checkout"]) {
     const session = { state: "sales", vars: {}, miniStoreCart: [
       { key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
-    const replies = await handleMessage(flow(), said, session);   // no model: nothing to ask it
-    assert.match(replies.join("\n"), /Subtotal: ₹2699/, `"${said}" should open the cart`);
-    assert.equal(session.state, "mini_cart|cart|action");
+    const prompt = await systemPromptFor(session, said);
+    assert.match(prompt, /THEY WANT TO CHECK OUT/, `"${said}" should read as checkout`);
+    assert.match(prompt, /Total: ₹2699\.00/);
+    assert.match(prompt, /Order received/, "the Cart block's own words are data for the employee");
+    assert.notEqual(session.state, "mini_cart|cart|action");
   }
+});
+
+test("a number means the same product for the whole conversation", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("Three shirts: Fair Isle Crew Sweater, Quilted Gilet — Olive, Corduroy Shirt.", "shirts?", session);
+  // a later message offers one more product; its button must not reuse number 1
+  const later = await turn("The Merino Roll Neck is lovely too.", "anything warmer?", session);
+  assert.deepEqual(menus(later).map((menu) => menu.options[0]), ["Add to Cart 4"]);
+  // scrolling back and tapping the second button still means the second product
+  await turn("Added.", "Add to Cart 2", session);
+  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
 });
 
 test("a sentence that merely mentions a cart is not a checkout", async () => {
