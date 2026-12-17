@@ -162,6 +162,19 @@ async function googleLogin(req, res) {
   if(user.status==="deletion_pending") { const restored=await store.pool.query("UPDATE users SET status='active',deletion_requested_at=NULL WHERE id=$1 AND status='deletion_pending' AND deletion_requested_at > now()-interval '30 days' RETURNING id",[user.id]); if(!restored.rows[0]) return res.status(403).json({error:"The 30-day recovery period has expired. This account is no longer available."}); await store.pool.query("UPDATE flows SET active=COALESCE(deletion_was_active,false),deletion_was_active=NULL WHERE user_id=$1",[user.id]); }
   const token=await createSession(user.id); res.json({token,user:publicUser(user)});
 }
+async function updatePhone(req, res) {
+  const countryCode = String(req.body.countryCode || "").trim();
+  const phone = String(req.body.phone || "").replace(/\D/g, "");
+  if (!/^\+[1-9]\d{0,3}$/.test(countryCode)) return res.status(400).json({ error: "Choose a valid country calling code." });
+  if (phone.length < 5 || phone.length > 15) return res.status(400).json({ error: "Please enter a valid phone number." });
+  const { rows } = await store.pool.query(
+    "UPDATE users SET country_code=$1, phone=$2 WHERE id=$3 RETURNING id,email,name,country_code,phone,tz_offset_minutes",
+    [countryCode, phone, req.user.id]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "Account not found." });
+  res.json({ user: publicUser(rows[0]) });
+}
+
 async function logout(req, res) {
   await store.pool.query(`DELETE FROM sessions WHERE token = $1`, [req.token]);
   res.json({ ok: true });
@@ -183,4 +196,4 @@ async function me(req, res) {
   res.json({ user: req.user });
 }
 
-module.exports = { requireAuth, signup, login, googleLogin, logout, me, requestAccountDeletion };
+module.exports = { requireAuth, signup, login, googleLogin, updatePhone, logout, me, requestAccountDeletion };
