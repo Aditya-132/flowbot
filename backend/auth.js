@@ -165,7 +165,7 @@ async function googleLogin(req, res) {
 async function updatePhone(req, res) {
   const countryCode = String(req.body.countryCode || "").trim();
   const phone = String(req.body.phone || "").replace(/\D/g, "");
-  if (!/^\\+[1-9]\\d{0,3}$/.test(countryCode)) return res.status(400).json({ error: "Choose a valid country calling code." });
+  if (!/^\+[1-9]\d{0,3}$/.test(countryCode)) return res.status(400).json({ error: "Choose a valid country calling code." });
   if (phone.length < 5 || phone.length > 15) return res.status(400).json({ error: "Please enter a valid phone number." });
   const { rows } = await store.pool.query(
     "UPDATE users SET country_code=$1, phone=$2 WHERE id=$3 RETURNING id,email,name,country_code,phone,tz_offset_minutes",
