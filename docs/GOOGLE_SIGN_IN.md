@@ -18,7 +18,7 @@ Set one Web OAuth client ID variable in Vercel:
 
 - `VITE_GOOGLE_CLIENT_ID` — used by both the frontend and the backend for Google Sign-In.
 
-Use the exact client ID ending in `.apps.googleusercontent.com`. Do not put the client secret in frontend variables; this sign-in flow does not require a client secret. The separate `GOOGLE_CLIENT_ID` variable may still be needed if you use FlowBot Email Tracking; it is not required for Google Sign-In.
+Use the exact Google Sign-In client ID ending in `.apps.googleusercontent.com`. Do not put a client secret in frontend variables; this sign-in flow does not require one.\n\nEmail Tracking is a separate OAuth integration. Keep its own dedicated Google OAuth Web client and server-only variables: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `EMAIL_OAUTH_ENC_KEY`. Do not reuse the Sign-In client ID or its `VITE_GOOGLE_CLIENT_ID` setting for Email Tracking.
 
 Redeploy the frontend and backend after setting variables. The database migration adds a nullable `users.google_sub` column and a unique partial index automatically through the existing `store.ready()` schema setup.
 
