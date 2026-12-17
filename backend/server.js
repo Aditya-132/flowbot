@@ -1237,6 +1237,7 @@ app.delete("/api/shopify/:shop", auth.requireAuth, requirePlanFeature("Shopify i
 /* ------------------- Auth ------------------- */
 app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
+app.post("/api/auth/google", wrap(auth.googleLogin));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
 app.post("/api/auth/delete-account", auth.requireAuth, wrap(auth.requestAccountDeletion));
