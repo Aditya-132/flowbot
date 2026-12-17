@@ -640,7 +640,11 @@ function pushSalesPhotos(out, session, products, sys) {
  */
 function pushSalesReply(out, session, flow, reply, customerText, sys) {
   const sales = require("./ai-sales");
-  const named = sales.productImages(flow.nodes || [], reply, { max: 0 })
+  // When the employee used its tool, it has already said which products to show.
+  // Reading the reply for names is the fallback for a turn that did not use it.
+  const chosen = Array.isArray(session.salesActionShow) ? session.salesActionShow : null;
+  delete session.salesActionShow;
+  const named = (chosen || sales.productImages(flow.nodes || [], reply, { max: 0 }))
     // A card already sent this conversation is noise the second time, unless the
     // customer asked about that product themselves.
     .filter((product) => !session.salesShown?.[product.key] || sales.mentions(customerText, product.name));
@@ -2588,7 +2592,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
+      const selling = cur.type === "ai_sales_employee";
+      const rules = `Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object${selling ? ", salesAction: null or object" : ""}}. ` +
+        (selling ? require("./ai-sales").SALES_ACTION_RULES + " " : "") +
         "BOOKING TOOL: Use bookingAction ONLY if the PDF/verified business instructions/owner configuration explicitly require scheduler availability checking or a scheduler-backed create/cancel/reschedule operation. An enabled scheduler alone is not a requirement. If no explicit restriction/process requires the scheduler, leave bookingAction null and directly confirm a clear appointment/meeting request in the reply. If the instructions explicitly require a scheduler, allowed actions are availability, create, cancel, reschedule; follow that process and ask only for required fields. Check availability first, then create when the customer has clearly requested booking and the slot is available. If instructions explicitly require human approval instead, do not claim approval; use a configured handoff if available. Never pretend a handoff was sent. Never set bookingAction for general enquiries. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
         "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. Save a booking as confirmed after successful scheduler creation when the PDF/owner instructions require scheduler use; when no scheduler or human approval is required and the business policy allows direct confirmation, the assistant's direct confirmation may be saved as confirmed. Do not add staff confirmation, human follow-up or other steps unless the uploaded PDF or owner configuration explicitly requires them. Never claim an external calendar/system was updated or an appointment slot was technically reserved unless a connected booking action confirms it. " +
@@ -2727,6 +2733,25 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
+            }
+            if (cur.type === "ai_sales_employee" && envelope.salesAction) {
+              const sales = require("./ai-sales");
+              const done = sales.applySalesAction(flow.nodes || [], session.miniStoreCart, envelope.salesAction);
+              session.miniStoreCart = done.cart;
+              // Cards for exactly what it chose to show, in the order it chose.
+              if (done.show.length) session.salesActionShow = done.show;
+              if (done.checkout) {
+                const order = sales.orderRecord(done.cart);
+                if (!dryRun && order && hooks?.saveAiEmployeeMemory) {
+                  // The order is the one thing that must outlive the chat, so the engine
+                  // writes it rather than hoping the model remembers to.
+                  try { await hooks.saveAiEmployeeMemory(cur.id, { action: "create", data: order }); }
+                  catch (error) { logAiDiagnostic("AI_SALES_ORDER_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0, 40) }); }
+                }
+                session.salesLastOrder = order;
+                session.miniStoreCart = [];
+                delete session.salesCartOffer;
+              }
             }
             const captureEnabled = employeeMemory.settings?.enabled && String(employeeMemory.settings?.captureInstructions || "").trim();
             if (!dryRun && captureEnabled && envelope.dataAction && hooks?.saveAiEmployeeMemory) {

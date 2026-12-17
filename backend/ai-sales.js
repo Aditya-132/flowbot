@@ -354,6 +354,99 @@ function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars 
   return out.join("\n").slice(0, maxChars);
 }
 
+
+// What the employee is allowed to do, rather than only say. It names products; the
+// catalogue supplies every price, and the engine does the arithmetic — a shop where
+// the model could invent a total is a shop that overcharges someone eventually.
+const SALES_ACTION_RULES =
+  'SALES TOOL: salesAction is null, or {show: [product names], add: [{product, quantity}], '
+  + 'remove: [product names], checkout: true}. Use exact names from your catalogue — anything '
+  + 'else is dropped. show sends their photographs and an add button, so name products there '
+  + 'instead of listing them in reply. add when they say to add one; remove when they drop it; '
+  + 'checkout only when they are ready to order, and never state a total yourself.';
+
+/** The catalogue entry a name refers to, or null. Prices only ever come from here. */
+function resolveProduct(nodes, name) {
+  const wanted = String(name || "").trim();
+  if (wanted.length < 3) return null;
+  const all = [];
+  for (const node of nodes || []) {
+    if (!node || !CATALOG_TYPES.has(node.type)) continue;
+    const c = node.config || {};
+    const currency = String(c.currency || "₹").trim() || "₹";
+    const list = node.type === "product_card" ? [c] : [...(c.products || []), ...(c.items || [])];
+    list.forEach((product, index) => {
+      const label = String(product?.name || "").trim();
+      if (!label) return;
+      const price = Number(product?.price);
+      all.push({
+        key: `${node.id}:${index}`, name: label, price: Number.isFinite(price) ? price : null,
+        currency, specifications: String(product?.specifications || ""),
+        description: String(product?.description || ""), image: String(product?.image || ""),
+        caption: [label, Number.isFinite(price) ? `${currency}${price}` : "",
+          clip(product?.specifications || product?.description, 90)].filter(Boolean).join(" · "),
+      });
+    });
+  }
+  const exact = all.find((item) => normalizeForMatch(item.name) === normalizeForMatch(wanted));
+  if (exact) return exact;
+  // Longest name first, so "Wool Scarf" cannot win over "Tartan Wool Scarf — Red".
+  return [...all].sort((a, b) => b.name.length - a.name.length)
+    .find((item) => mentions(wanted, item.name) || mentions(item.name, wanted)) || null;
+}
+
+/**
+ * Runs what the employee asked for against the catalogue and the cart it was given.
+ * Pure: hands back a new cart rather than editing the session, so what the engine
+ * stores is always something this function agreed to.
+ */
+function applySalesAction(nodes, cart, action, { maxShow = 20 } = {}) {
+  const result = { cart: [...(Array.isArray(cart) ? cart : [])], show: [], checkout: false, unknown: [] };
+  if (!action || typeof action !== "object" || Array.isArray(action)) return result;
+
+  const resolve = (name) => {
+    const product = resolveProduct(nodes, name);
+    if (!product) result.unknown.push(String(name || "").slice(0, 60));
+    return product;
+  };
+
+  for (const name of (Array.isArray(action.show) ? action.show : []).slice(0, maxShow)) {
+    const product = resolve(name);
+    if (product && product.image && !result.show.some((item) => item.key === product.key)) result.show.push(product);
+  }
+
+  for (const entry of (Array.isArray(action.add) ? action.add : []).slice(0, 20)) {
+    const product = resolve(typeof entry === "string" ? entry : entry?.product);
+    if (!product || product.price == null) continue;
+    const quantity = Math.min(99, Math.max(1, Math.round(Number(typeof entry === "object" ? entry?.quantity : 1) || 1)));
+    const line = result.cart.find((item) => item.key === product.key);
+    if (line) line.quantity += quantity;
+    else result.cart.push({ ...product, quantity });
+  }
+
+  for (const name of (Array.isArray(action.remove) ? action.remove : []).slice(0, 20)) {
+    const product = resolve(name);
+    if (product) result.cart = result.cart.filter((item) => item.key !== product.key);
+  }
+
+  result.checkout = action.checkout === true && result.cart.length > 0;
+  return result;
+}
+
+/** An order, as a flat record the owner can read in the Data tab. */
+function orderRecord(cart) {
+  const lines = (Array.isArray(cart) ? cart : []).filter((item) => item && item.name);
+  if (!lines.length) return null;
+  const currency = lines[0].currency || "₹";
+  const total = lines.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
+  return {
+    order: lines.map((item) => `${item.quantity || 1} × ${item.name}`).join(", ").slice(0, 600),
+    order_total: `${currency}${total.toFixed(2)}`,
+    order_items: String(lines.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0)),
+    order_placed_at: new Date().toISOString().slice(0, 16).replace("T", " "),
+  };
+}
+
 /**
  * Drops catalogue image links a reply pasted as text. The photo is attached as media
  * right after, so the raw URL is noise at best and a wrong link at worst.
@@ -407,4 +500,5 @@ function buildSalesContext(nodes, { maxChars = 2000, query = "" } = {}) {
   return parts.filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, formatCart, stripImageLinks, buildSalesContext };
+module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, formatCart, stripImageLinks, buildSalesContext,
+  SALES_ACTION_RULES, resolveProduct, applySalesAction, orderRecord };
