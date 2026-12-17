@@ -20,6 +20,11 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
+  const [googlePhone, setGooglePhone] = useState("");
+  const [googleCountryCode, setGoogleCountryCode] = useState("+91");
+  const [phoneSaving, setPhoneSaving] = useState(false);
+  const [phoneError, setPhoneError] = useState("");
   const googleButtonRef=useRef(null);
   const googleClientId=import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
   useEffect(() => {
@@ -29,7 +34,16 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
       if(!active || !window.google?.accounts?.id || !googleButtonRef.current) return;
       window.google.accounts.id.initialize({client_id:googleClientId,callback:async ({credential})=>{
         if(!credential || !active) return; setError(null); setBusy(true);
-        try { const result=await api.googleLogin({credential}); setToken(result.token); onAuth({...result.user,accountRestored:result.accountRestored===true}); }
+        try {
+          const result=await api.googleLogin({credential});
+          setToken(result.token);
+          if (!result.user.phone) {
+            setGoogleCountryCode(result.user.countryCode || "+91");
+            setPendingGoogleUser(result.user);
+          } else {
+            onAuth({...result.user,accountRestored:result.accountRestored===true});
+          }
+        }
         catch(err) { setError(err.message || "Google sign-in failed. Please try again."); } finally { if(active) setBusy(false); }
       }});
       googleButtonRef.current.innerHTML="";
@@ -60,6 +74,26 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const submitGooglePhone = async (e) => {
+    e.preventDefault();
+    setPhoneError("");
+    const digits = googlePhone.replace(/\\D/g, "");
+    if (digits.length < 5 || digits.length > 15) {
+      setPhoneError("Please enter a valid phone number.");
+      return;
+    }
+    setPhoneSaving(true);
+    try {
+      const result = await api.updatePhone({ countryCode: googleCountryCode, phone: digits });
+      setPendingGoogleUser(null);
+      onAuth({ ...pendingGoogleUser, ...result.user, accountRestored: false });
+    } catch (err) {
+      setPhoneError(err.message || "Could not save your phone number. Please try again.");
+    } finally {
+      setPhoneSaving(false);
     }
   };
 
@@ -205,6 +239,27 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
           )}
         </div>
       </div>
+      {pendingGoogleUser && (
+        <div style={{position:"fixed",inset:0,zIndex:100000,background:"rgba(15,23,42,.62)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+          <div role="dialog" aria-modal="true" aria-labelledby="google-phone-title" style={{width:"min(440px,100%)",background:"#fff",borderRadius:18,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.28)",color:"#0f172a"}}>
+            <h2 id="google-phone-title" style={{fontSize:21,fontWeight:800,margin:"0 0 8px"}}>Add your phone number</h2>
+            <p style={{fontSize:13,lineHeight:1.5,color:"#64748b",margin:"0 0 18px"}}>We need your phone number to help you connect WhatsApp with FlowBot.</p>
+            <form onSubmit={submitGooglePhone} style={{display:"flex",flexDirection:"column",gap:12}}>
+              <label style={{fontSize:13,fontWeight:700}}>Country code
+                <select value={googleCountryCode} onChange={(e)=>setGoogleCountryCode(e.target.value)} style={{...S.input,marginTop:6,width:"100%"}}>
+                  {COUNTRY_CODES.map((country)=><option key={country.name+"-"+country.code} value={country.code}>{country.name} ({country.code})</option>)}
+                </select>
+              </label>
+              <label style={{fontSize:13,fontWeight:700}}>Phone number
+                <input autoFocus type="tel" inputMode="numeric" autoComplete="tel-national" required value={googlePhone} onChange={(e)=>setGooglePhone(e.target.value.replace(/[^0-9]/g,""))} placeholder="Enter phone number" style={{...S.input,marginTop:6,width:"100%"}} />
+              </label>
+              <p style={{fontSize:12,lineHeight:1.5,color:"#64748b",margin:0}}>Please enter correct number as it will be used in conecting whatsapp.</p>
+              {phoneError && <div role="alert" style={S.error}>{phoneError}</div>}
+              <button type="submit" disabled={phoneSaving} style={{...S.primaryBtn,opacity:phoneSaving?.65:1}}>{phoneSaving?"Saving…":"Continue"}</button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
