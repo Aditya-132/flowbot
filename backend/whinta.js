@@ -82,6 +82,13 @@ function extractIncoming(body) {
     const name = value.contacts?.find((c) => c.wa_id === from)?.profile?.name ?? value.contacts?.[0]?.profile?.name;
     const audio = msg.audio || msg.voice || null;
     if (from && audio) return { from: String(from).replace(/^whatsapp:/i, ""), text: "", name, type: "audio", audioId: audio.id || "", audioUrl: audio.url || audio.link || audio.download_url || "", mimeType: audio.mime_type || "audio/ogg" };
+    const picture = msg.image || null;
+    if (from && picture) {
+      const caption = String(picture.caption || "");
+      return { from: String(from).replace(/^whatsapp:/i, ""), text: caption, name, type: "image", caption,
+        imageId: picture.id || "", imageUrl: picture.url || picture.link || picture.download_url || "",
+        mimeType: picture.mime_type || "image/jpeg" };
+    }
     if (from) return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text), name, type: "text" };
   }
 
@@ -99,6 +106,13 @@ function extractIncoming(body) {
   const message = b.message || b.data?.message || b.data?.data?.message || {};
   const audio = message.audio || message.voice || b.audio || b.data?.audio;
   if (audio) return { from: String(from).replace(/^whatsapp:/i, ""), text: "", type: "audio", audioId: audio.id || "", audioUrl: audio.url || audio.link || audio.download_url || "", mimeType: audio.mime_type || "audio/ogg" };
+  const picture = message.image || b.image || b.data?.image;
+  if (picture) {
+    const caption = String(picture.caption || "");
+    return { from: String(from).replace(/^whatsapp:/i, ""), text: caption, type: "image", caption,
+      imageId: picture.id || "", imageUrl: picture.url || picture.link || picture.download_url || "",
+      mimeType: picture.mime_type || "image/jpeg" };
+  }
   return { from: String(from).replace(/^whatsapp:/i, ""), text: String(text || ""), type: "text" };
 }
 

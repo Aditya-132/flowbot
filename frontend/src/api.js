@@ -80,6 +80,8 @@ const send = (url, method, body) =>
 export const api = {
   signup: (body) => send("/api/auth/signup", "POST", body).then(j),
   login: (body) => send("/api/auth/login", "POST", body).then(j),
+  googleLogin: (body) => send("/api/auth/google", "POST", body).then(j),
+  updatePhone: (body) => send("/api/auth/phone", "PUT", body).then(j),
   logout: () => send("/api/auth/logout", "POST", {}).then(j),
   me: () => get("/api/auth/me").then(j),
   requestAccountDeletion: () => send("/api/auth/delete-account", "POST", {}).then(j),
@@ -97,6 +99,18 @@ export const api = {
   saveAiEmployeeSettings: (flowId,nodeId,body) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`, "PUT", body).then(j),
   aiEmployeeRecords: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records`).then(j),
   aiEmployeeRecordHistory: (flowId,nodeId,recordId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records/${encodeURIComponent(recordId)}/history`).then(j),
+  systemMessages: (flowId) => get(`/api/flows/${encodeURIComponent(flowId)}/system-messages`).then(j),
+  saveSystemMessages: (flowId, overrides) => send(`/api/flows/${encodeURIComponent(flowId)}/system-messages`, "PUT", { overrides }).then(j),
+  saveBotLanguage: (flowId, language) => send(`/api/flows/${encodeURIComponent(flowId)}/system-messages`, "PUT", { language }).then(j),
+  bookings: (from, to) => get(`/api/bookings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then(j),
+  setBookingStatus: (id, status) => send(`/api/bookings/${encodeURIComponent(id)}`, "PATCH", { status }).then(j),
+  catalogProducts: () => get("/api/catalog/products").then(j),
+  addCatalogProduct: (product) => send("/api/catalog/products", "POST", product).then(j),
+  updateCatalogProduct: (id, product) => send(`/api/catalog/products/${encodeURIComponent(id)}`, "PUT", product).then(j),
+  deleteCatalogProduct: (id) => send(`/api/catalog/products/${encodeURIComponent(id)}`, "DELETE", {}).then(j),
+  aiEmployeeUpdates: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/updates`).then(j),
+  addAiEmployeeUpdate: (flowId,nodeId,body,hours) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/updates`, "POST", {body,hours}).then(j),
+  deleteAiEmployeeUpdate: (flowId,nodeId,updateId) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/updates/${encodeURIComponent(updateId)}`, "DELETE", {}).then(j),
   aiEmployeeLearning: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning`).then(j),
   approveAiEmployeeLearning: (flowId,nodeId,questionId,answer) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning/${encodeURIComponent(questionId)}/approve`, "POST", {answer}).then(j),
   updateAiEmployeeKnowledge: (flowId,nodeId,knowledgeId,answer) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/learning/knowledge/${encodeURIComponent(knowledgeId)}`, "PUT", {answer}).then(j),
@@ -112,6 +126,8 @@ export const api = {
     }).then(j),
 
   globalLeadCountries: () => get("/api/global-leads/countries").then(j),
+  createGlobalLeadCreditOrder: (packageId) => send("/api/global-leads/credits/order", "POST", { packageId }).then(j),
+  verifyGlobalLeadCreditPayment: (body) => send("/api/global-leads/credits/verify", "POST", body).then(j),
   globalLeadCampaigns: () => get("/api/global-leads/campaigns").then(j),
   createGlobalLeadCampaign: (body) => send("/api/global-leads/campaigns", "POST", body).then(j),
   planGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/plan`, "POST", {}).then(j),
@@ -119,7 +135,20 @@ export const api = {
   pauseGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/pause`, "POST", {}).then(j),
   resumeGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/resume`, "POST", {}).then(j),
   cancelGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/cancel`, "POST", {}).then(j),
-  globalLeadCampaign: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}`).then(j),
+  globalLeadCampaign: (id, page = 1) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}?page=${Math.max(1, Number(page) || 1)}`).then(j),
+  downloadGlobalLeadExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/leads-export`).then(async (response) => {
+    if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Lead Excel download failed."); }
+    return response.blob();
+  }),
+  downloadBuyerIntentExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/buyer-export`).then(async (response) => {
+    if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Buyer Excel download failed."); }
+    return response.blob();
+  }),
+  saveGoogleMapsExcel: (id, rows) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/maps-export`, "POST", { rows }).then(j),
+  downloadGoogleMapsExcel: (id) => get(`/api/global-leads/campaigns/${encodeURIComponent(id)}/maps-export`).then(async (response) => {
+    if (!response.ok) { let data={}; try { data=await response.json(); } catch {} throw new Error(data.error || response.statusText || "Excel download failed."); }
+    return response.blob();
+  }),
 
   assistant: (body) => send("/api/assistant", "POST", body).then(j),
 
@@ -173,6 +202,20 @@ export const api = {
       method: "POST",
       headers: headers({ "Content-Type": mimeType }),
       body: audioBlob,
+    }).then(j);
+  },
+  simulateImage: (id, file, caption = "") => {
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot send a photo: flow ID is missing."));
+    }
+    const query = caption ? `?caption=${encodeURIComponent(caption)}` : "";
+    return fetch(`/api/flows/${encodeURIComponent(String(flowId))}/simulate-image${query}`, {
+      method: "POST",
+      headers: headers({ "Content-Type": file.type || "image/jpeg" }),
+      body: file,
     }).then(j);
   },
   billingPlans: () => get("/api/billing/plans").then(j),

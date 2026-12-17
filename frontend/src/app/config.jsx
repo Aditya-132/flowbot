@@ -357,6 +357,55 @@ const NODE_TYPES = {
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
     }),
   },
+  ai_employee_pro: {
+    label: "AI Employee Pro", icon: "🧠", color: "#6D28D9",
+    desc: "Everything the AI Employee does, plus it asks you on WhatsApp when it doesn't know an answer, replies to the waiting customer once you answer, remembers it forever, and reminds customers before their appointments. Set your number in the Learning Center.",
+    defaults: () => ({
+      greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
+      context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. When you do not know something business-specific, say you are checking with the team — it will be escalated to the owner and answered here.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "",
+      schedulerEnabled: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+  },
+  image_reader: {
+    label: "Image Reader", icon: "📷", color: "#0EA5E9",
+    desc: "Asks the customer for a photo and reads it — a prescription, a meter, a damaged part, a payment screenshot. What it reads goes into a variable, and the block branches on whether it could read it.",
+    // Numbered per block, so a flow that reads two photos keeps two answers instead of
+    // the second quietly overwriting the first.
+    defaults: (nodes = []) => {
+      const n = nodes.filter((node) => node?.type === "image_reader").length + 1;
+      const field = `image_${n}_text`;
+      return {
+        prompt: "Please send a photo and I'll take a look.",
+        instructions: "Say what this photo shows in a few plain sentences, and include any text, numbers or amounts that matter. No headings or bullet points. Keep it under 80 words.",
+        field,
+        showOutput: true,
+        ack: `Got it — here's what I can see:\n\n{${field}}`,
+        retryMessage: "I need a photo for this — please send the picture itself.",
+        skipMessage: "No problem — let's carry on without the photo.",
+        failureMessage: "I couldn't read that image, sorry.",
+        maxAttempts: 2,
+      };
+    },
+    outputs: () => 2,
+  },
+  ai_sales_employee: {
+    label: "AI Sales Employee", icon: "🤝", color: "#C2410C",
+    desc: "Everything AI Employee Pro does, tuned to sell: understands the customer's problem before pitching, recommends from your Store Catalog blocks, handles objections, takes the initiative and asks for the sale. Quotes only real prices, stock and offers.",
+    defaults: () => ({
+      greeting: "👋 Hi! Tell me what you're looking for and I'll help you find the right one.",
+      context: "You sell for this business. Follow the SOP and product information given to you exactly. Never invent a price, discount, stock level or delivery promise.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save the customer's name, what they are looking for, their budget, the product they chose, what they have ordered before, objections they raised, and anything else they tell you about themselves.",
+      schedulerEnabled: true,
+      imageReading: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+  },
   ai_shopping_assistant: {
     label: "AI Shopping Assistant", icon: "🛍️", color: "#0D9488",
     desc: "Understands what shoppers want, recommends matching products from your Store Catalog blocks, and adds selections to the shared Cart.",
@@ -434,7 +483,7 @@ const NODE_TYPES = {
     defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
   },
 };
-const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam"]);
+const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"]);
 const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type || "").startsWith("shopify_");
 
 const BLOCK_CATEGORIES = [
@@ -443,7 +492,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_shopping_assistant"] },
+  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
@@ -457,6 +506,7 @@ const branchLabels = {
   condition: ["true", "false"],
   business_hours: ["open", "closed"],
   product_search: ["found", "not found"],
+  image_reader: ["read", "no photo"],
   http_request: ["success", "error"],
   shopify_action: ["success", "error"],
   shopify_list_products: ["success", "error"], shopify_search_products: ["success", "error"], shopify_get_product: ["success", "error"], shopify_get_inventory: ["success", "error"], shopify_create_product: ["success", "error"], shopify_update_product: ["success", "error"], shopify_list_orders: ["success", "error"], shopify_get_order: ["success", "error"], shopify_update_order: ["success", "error"], shopify_add_order_tags: ["success", "error"], shopify_create_draft_order: ["success", "error"],

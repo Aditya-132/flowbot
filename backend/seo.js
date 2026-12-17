@@ -9,7 +9,9 @@
 const CANONICAL = "https://flochatbot.com";
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
-const LASTMOD = "2026-12-05"; // bump when page copy changes
+const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
+const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
+const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -175,6 +177,7 @@ const NAV = `
   <a href="/whatsapp-bot-for-restaurants">Use cases</a>
   <a href="/how-to-make-a-whatsapp-bot">Guide</a>
   <a href="/docs">Docs</a>
+  <a href="/global-lead-finder">Lead Finder</a>
   <a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Help</a>
   <a class="cta" href="/app">Open the builder</a>
 </nav>`;
@@ -187,6 +190,12 @@ const FOOTER = `
       <p>Free drag-and-drop WhatsApp bot builder. Design it as a flowchart, test it live, launch it — or take the code with you.</p>
       <a href="https://smollaunch.com" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
         <img src="https://smollaunch.com/badges/featured.svg" alt="FlowBot — Featured on Smol Launch" loading="lazy" width="250" height="60" style="max-width:100%;height:auto" />
+      </a>
+      <a href="https://produk.co/flowbot?ref=badge" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
+        <img src="https://produk.co/badge/flowbot.svg" alt="FlowBot di Produk.co" loading="lazy" width="220" height="54" style="max-width:100%;height:auto" />
+      </a>
+      <a href="https://www.website.show" title="Featured on website.show" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
+        <img src="https://www.website.show/badge/websiteshow-badge-dark-c1.svg" alt="Featured on website.show" loading="lazy" width="216" height="64" style="max-width:100%;height:auto" />
       </a>
     </div>
     <div>
@@ -210,6 +219,9 @@ const FOOTER = `
         <li><a href="/chatbot-flow-builder">Chatbot flow builder</a></li>
         <li><a href="/whatsapp-bot-templates">Free templates</a></li>
         <li><a href="/export-whatsapp-bot-code">Export bot code</a></li>
+        <li><a href="/b2b-lead-generation-playbook">B2B lead generation playbook</a></li>
+        <li><a href="/how-to-find-b2b-leads-without-buying-a-database">Find B2B leads without a database</a></li>
+        <li><a href="/b2b-lead-research-sop-template">Lead research SOP template</a></li>
         <li><a href="/whatsapp-bot-comparisons">Compare vs Wati, AiSensy…</a></li>
       </ul>
     </div>
@@ -226,6 +238,7 @@ const FOOTER = `
       <ul>
         <li><a href="/app">Open the builder (free)</a></li>
         <li><a href="/docs/blocks">Block reference</a></li>
+        <li><a href="/global-lead-finder">Global Lead Finder</a></li>
         <li><a href="/shopify-whatsapp-integration">Shopify integration</a></li>
         <li><a href="/#faq">FAQ</a></li>
       </ul>
@@ -268,9 +281,11 @@ const CTA_BAND = `
 
 function renderPage(page) {
   const url = `${CANONICAL}${page.path}`;
+  const faviconHref = page.path === "/global-lead-finder" ? "/columbus-leads-favicon.svg" : "/favicon.svg";
   const jsonLd = [];
   if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd, videoJsonLd);
   else jsonLd.push(breadcrumbJsonLd(page), orgJsonLd);
+  if (page.schema) jsonLd.push(...page.schema);
   if (page.faqs && page.faqs.length) jsonLd.push(faqJsonLd(page.faqs));
 
   const crumbs =
@@ -293,7 +308,7 @@ function renderPage(page) {
 <link rel="canonical" href="${url}">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#25D366">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="${faviconHref}">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FlowBot">
@@ -322,7 +337,7 @@ ${crumbs}
 ${page.path !== "/" && page.h1 && !page.body.includes("<h1") ? `<h1>${esc(page.h1)}</h1>` : ""}
 ${page.body}
 ${page.faqs && page.faqs.length ? `<section id="faq"><h2>Frequently asked questions</h2>${faqHtml(page.faqs)}</section>` : ""}
-${CTA_BAND}
+${page.ctaBand || CTA_BAND}
 </main>
 ${page.exitIntent ? EXIT_CTA : ""}
 ${FOOTER}
@@ -347,7 +362,7 @@ const HOME = {
     <h1>Build a WhatsApp chatbot visually — free, no code</h1>
     <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
     <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
-    <a class="cta big" href="/app">Open the free builder</a>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a class="cta big" href="/app">Open the free builder</a><a class="cta big" href="/global-lead-finder" style="background:#0b7a4b;color:#fff">Find B2B leads</a></div>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
   <div class="videowrap">
@@ -480,6 +495,547 @@ const HOME = {
     <li><strong>Launch.</strong> Connect Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud — or <a href="/export-whatsapp-bot-code">export the code</a> and host it yourself.</li>
   </ol>
   <p>New to WhatsApp bots? Read the full guide: <a href="/how-to-make-a-whatsapp-bot">How to make a WhatsApp bot (free, step by step)</a>.</p>
+</section>
+ 
+<section>
+  <h2>WhatsApp chatbot automation for everyday business tasks</h2>
+  <p>A WhatsApp chatbot can do more than send an automatic greeting. A well-planned business chatbot can answer frequently asked questions, collect enquiry details, guide customers through product options, qualify leads and pass conversations to a person when a request needs individual attention. FlowBot lets you map these steps visually, so you can decide what the bot asks, which answer leads to each branch and when a human should take over.</p>
+  <p>For example, a service business can collect a customer's name, preferred service and appointment details before routing the enquiry. A retailer can show a product catalog, collect an order and share the next step. A support team can use menus and FAQ replies to handle routine questions while keeping a clear route to human support.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot ideas for small businesses</h2>
+  <div class="grid">
+    <div class="card"><h3>Restaurants and cafes</h3><p>Help customers browse menu options, ask common questions, collect takeaway or booking details and route special requests. Explore the <a href="/whatsapp-bot-for-restaurants">restaurant WhatsApp bot example</a>.</p></div>
+    <div class="card"><h3>Online stores and retailers</h3><p>Let shoppers browse products, ask questions, add items to a cart and follow an order journey through WhatsApp. See the <a href="/whatsapp-bot-for-ecommerce">e-commerce WhatsApp bot</a>.</p></div>
+    <div class="card"><h3>Hotels and hospitality</h3><p>Answer guest questions, share useful information and guide guests through common service requests with a structured conversation. View the <a href="/whatsapp-bot-for-hotels">hotel concierge bot</a>.</p></div>
+    <div class="card"><h3>Consultants and service providers</h3><p>Collect project requirements, qualify enquiries, capture contact details and send complex questions to the right person.</p></div>
+  </div>
+  <p>These are starting points, not fixed scripts. You can adapt a <a href="/whatsapp-bot-templates">ready-made WhatsApp bot template</a> or create a new flow for your own products, services and customer journey.</p>
+</section>
+
+<section>
+  <h2>Why use a visual no-code WhatsApp chatbot builder?</h2>
+  <p>Traditional chatbot development often means writing and maintaining conversation logic in code. A visual WhatsApp chatbot builder makes that logic easier to inspect: each message, question, condition and action is represented by a block on a canvas. You can follow the path a customer takes, change a branch without rewriting the whole conversation and test the result before connecting a live WhatsApp number.</p>
+  <p>FlowBot combines a drag-and-drop <a href="/chatbot-flow-builder">chatbot flow builder</a> with a live simulator and optional AI assistance. The core flow remains under your control. You can connect a supported WhatsApp provider, use the same flow as a website chat widget, or export a Node.js project when you want to customize and host the bot yourself.</p>
+</section>
+
+<section>
+  <h2>Build a WhatsApp automation workflow that fits your process</h2>
+  <p>Start by listing the questions customers ask most often and the information your team needs before responding. Turn each step into a message, menu, question, condition or action. Keep simple requests short, make important choices clear and provide a human handoff for exceptions. Then test common paths—including unexpected answers—before publishing the workflow.</p>
+  <ol class="steps">
+    <li><strong>Map the customer journey.</strong> Decide what customers need and what information your team must collect.</li>
+    <li><strong>Create the conversation.</strong> Add messages, menus, questions, conditions and integrations on the visual canvas.</li>
+    <li><strong>Test realistic scenarios.</strong> Use the simulator to check the main path, alternate choices and handoff points.</li>
+    <li><strong>Connect and improve.</strong> Activate through your chosen provider, review conversations and refine the flow as your process changes.</li>
+  </ol>
+  <p>For a practical walkthrough, read <a href="/how-to-make-a-whatsapp-bot">how to make a WhatsApp bot step by step</a> or browse the <a href="/docs">FlowBot documentation</a>.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot builder: frequently considered features</h2>
+  <p>When comparing a free WhatsApp chatbot builder, check more than the number of templates. Look for a visual editor, a way to test conversations before launch, support for the WhatsApp provider you already use, clear human handoff options and a practical way to keep control of your workflow.</p>
+  <p>FlowBot brings these parts into one browser-based workspace: visual flow design, reusable templates, a live simulator, supported provider connections, optional AI steps, a website chat widget and Node.js code export on eligible plans. You can <a href="/app">open the builder and try a flow</a> before deciding how to launch it.</p>
+
+<section>
+  <h2>WhatsApp customer support chatbot</h2>
+  <p>Organise common questions into clear topics, write concise answers and give customers a route to a person when the issue is account-specific or unusual.</p>
+  <p>A support bot should make the next action obvious. If a customer cannot find the right topic, provide a fallback instead of trapping them in a menu.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp lead capture for service businesses</h2>
+  <p>Collect only the context your team needs to respond: the service requested, a short description and a preferred way to follow up.</p>
+  <p>Explain why each detail is requested. Confirm the enquiry before routing it, and do not promise availability until your business process verifies it.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/global-lead-finder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Appointment booking on WhatsApp</h2>
+  <p>Help customers understand services, share a preferred date or time and see what happens next in the booking process.</p>
+  <p>Distinguish between a booking request and a confirmed appointment. Confirmation should follow the availability and approval rules used by the business.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-templates">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp product discovery and catalogue</h2>
+  <p>Use categories, short descriptions and clear follow-up options to help shoppers explore a catalogue on a small screen.</p>
+  <p>For stores with changing inventory, make sure product information reflects the data source your business treats as authoritative.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-mini-store">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Order status and post-purchase support</h2>
+  <p>Guide customers to the right order information and explain how to request help after a purchase.</p>
+  <p>Order information is personal. Verify the appropriate reference or account context before revealing details, and do not invent delivery estimates or refund outcomes.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/shopify-whatsapp-integration">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for restaurants</h2>
+  <p>Organise menu questions, opening-hour enquiries, takeaway requests and table enquiries into separate, understandable paths.</p>
+  <p>A takeaway journey should not look like a table reservation journey. Neither should promise availability without confirmation.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-restaurants">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for hotels</h2>
+  <p>Help guests find routine information about check-in, amenities and services, and route requests to the right hotel team.</p>
+  <p>Make it clear when a request has been sent to staff and when it has actually been completed. Verify identity before showing booking-specific details.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-hotels">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for online stores</h2>
+  <p>Answer product questions, guide shoppers through categories and help customers find order support through a familiar chat channel.</p>
+  <p>Decide which tasks belong in chat and which should open the store website or be handled by a team member. Never request passwords or payment card details in chat.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/shopify-whatsapp-integration">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for education and coaching</h2>
+  <p>Answer course enquiries, share programme information and collect a prospective student's preferred follow-up method.</p>
+  <p>Review course details, fees and schedules whenever the institution updates its offerings. Do not imply guaranteed admission or outcomes.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for clinics</h2>
+  <p>Use messaging for approved administrative information and appointment enquiries, with a clear boundary between general information and clinical advice.</p>
+  <p>Collect only the minimum administrative information. Route clinical questions to qualified healthcare staff and use secure channels for sensitive details.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/privacy-policy">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for property enquiries</h2>
+  <p>Capture a concise property brief such as location, property type, broad budget range and preferred follow-up.</p>
+  <p>Keep listings and availability connected to an accurate source. Route property-specific questions to an agent rather than making unsupported claims.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/global-lead-finder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for agencies and freelancers</h2>
+  <p>Use reusable visual flows to demonstrate ideas, review the conversation with a client and adjust logic before launch.</p>
+  <p>A client handover should explain workflow ownership, provider accounts, credential handling and who maintains the bot.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bots-for-clients">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot for developers</h2>
+  <p>Use a visual tool to prototype conversation logic and source code when deeper customisation is required.</p>
+  <p>Review generated code before production. Add the logging, monitoring, security controls and deployment practices required by your environment.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-for-developers">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Choosing a WhatsApp API provider</h2>
+  <p>Compare provider terms, supported regions, onboarding requirements, pricing and technical capabilities before connecting a number.</p>
+  <p>The chatbot builder describes conversation logic; the messaging provider connects that logic to WhatsApp. Provider fees and policies are separate.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp message design</h2>
+  <p>Write each message with one purpose. Long paragraphs, unclear menu labels and unrelated questions make conversations harder to follow on a phone.</p>
+  <p>Use familiar words, distinct options and one clear question at a time. Explain what happens after each choice.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/chatbot-flow-builder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Human handoff in WhatsApp bots</h2>
+  <p>Give customers a route to a person for complaints, unusual requests, account-specific issues and situations the bot cannot resolve.</p>
+  <p>Make the transition explicit. Do not say a ticket was created or promise a response time unless the system and team confirm it.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Multilingual WhatsApp chatbot experiences</h2>
+  <p>Make language selection easy to find and keep menus, fallback messages and follow-up content consistent throughout the conversation.</p>
+  <p>Choose languages your team can support and have fluent speakers review translations, especially for legal, medical or financial content.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp business hours and out-of-office flows</h2>
+  <p>Acknowledge messages received while the business is closed, share verified operating hours and explain how the team will follow up.</p>
+  <p>Use the correct business time zone and update holiday schedules. Do not imply that a person is monitoring messages when the business is closed.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot analytics</h2>
+  <p>Review where conversations stop, which options customers choose and which questions remain unanswered to identify improvements.</p>
+  <p>Use analytics as a guide, not a substitute for customer feedback. Collect only the data needed and apply appropriate access and retention controls.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/docs">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot privacy and customer data</h2>
+  <p>Decide what information a bot genuinely needs and explain the purpose of collection in language customers understand.</p>
+  <p>Avoid collecting passwords or payment card details in chat. Review privacy, access, retention and provider requirements for your business.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/privacy-policy">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Testing a WhatsApp chatbot before launch</h2>
+  <p>Test realistic customer paths, unexpected replies, handoff routes and integration failures before connecting a live number.</p>
+  <p>A flow that works for the ideal answer may still fail when a customer makes a typo or changes their mind. Retest after edits.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/app">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp chatbot templates</h2>
+  <p>Treat templates as starting structures, not finished business processes. Replace sample details and make the questions and branches match your organisation.</p>
+  <p>Remove options you do not provide, verify prices and policies, and test every branch after changing the template.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-templates">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Website chat widget and WhatsApp strategy</h2>
+  <p>Plan website chat and WhatsApp around a consistent customer journey while explaining which channel is handling the conversation.</p>
+  <p>A shared workflow does not automatically mean identity or conversation history transfers between channels. Make transitions clear.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/chatbot-flow-builder">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>WhatsApp automation for small businesses</h2>
+  <p>Start with one high-volume customer task, build the smallest useful workflow and expand after reviewing real usage.</p>
+  <p>Automation should reduce repetitive work without hiding important requests or creating unnecessary maintenance.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/app">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
+
+<section>
+  <h2>Evaluating chatbot platforms</h2>
+  <p>Compare the editor, channel support, testing tools, data practices, integrations and ownership model—not just the marketing feature list.</p>
+  <p>Test a realistic customer journey and verify current plan limits and third-party provider costs before choosing a platform.</p>
+  <h3>Practical points to consider</h3>
+  <p>Use these checks when planning, building or reviewing this type of WhatsApp customer journey.</p>
+  <ul>
+    <li>List the customer's main goal and the information needed to help them.</li>
+    <li>Use short menu labels that customers can understand without explanation.</li>
+    <li>Ask only for information that is necessary for the next step.</li>
+    <li>Provide a useful fallback when the customer's reply is unexpected.</li>
+    <li>Show a clear route to a human when the automated path is not suitable.</li>
+    <li>Test the complete conversation on a phone-sized screen.</li>
+  </ul>
+  <h3>Build and review the workflow</h3>
+  <p>Map the conversation as connected steps, then test the main route and its alternatives before publishing. Make sure each message reflects the actual process and the information source your business relies on.</p>
+  <p>Assign someone to review this flow when products, services, schedules or team responsibilities change. A small update to the underlying business process can make an old automated answer inaccurate.</p>
+  <p>Explore the relevant <a href="/whatsapp-bot-comparisons">FlowBot guide</a> and use the <a href="/app">visual chatbot builder</a> to create and test a workflow that matches your own requirements.</p>
+</section>
 </section>`,
   faqs: [
     {
@@ -1056,7 +1612,301 @@ const DEVELOPERS = {
   ],
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS];
+// Country-based B2B prospect research landing page.
+const GLOBAL_LEAD_FINDER = {
+  path: "/global-lead-finder",
+  crumb: "Columbus Leads",
+  priority: "0.95",
+  changefreq: "weekly",
+  title: "Columbus Leads | B2B Lead Finder with Decision-Maker Contacts",
+  desc: "Find B2B leads and the decision-makers behind them — CEOs, founders, directors and managers — cross-checked against free public company registries. Export organized prospect lists to Excel.",
+  h1: "Find B2B leads. Discover your next customers.",
+  faqs: [
+    { q: "What is a global lead finder?", a: "A global lead finder helps sales and growth teams discover potential business customers across countries. Columbus Leads turns target countries and ideal-customer requirements into a research campaign, then organizes discovered leads with source context." },
+    { q: "Can Columbus Leads find the CEO, owner or director of a business, not just a generic contact?", a: "Yes. Columbus Leads researches named decision-makers — owners, founders, CEOs, directors and managers — behind each business, and cross-checks those names against free public company registries, such as UK Companies House, in addition to public web research." },
+    { q: "Are the decision-maker names verified?", a: "Each decision-maker is labelled Verified, Likely or Unconfirmed depending on how many independent public sources — registry filings, public web mentions, the business's own website — agree on that name and title. A personal email is only shown when it was already published publicly; Columbus Leads never guesses a contact." },
+    { q: "How can I find B2B leads online?", a: "Define the businesses you want to reach, choose target countries, and provide a clear SOP or ideal-customer description. Columbus Leads uses that brief to prepare a campaign and research relevant public business information." },
+    { q: "Can I find business leads by country?", a: "Yes. Enter one or more target countries when creating a campaign. Describe the industries, company types, buyer roles, locations, and exclusions that matter to your search." },
+    { q: "How do I find B2B leads in India or another country?", a: "Choose India or another supported target country in your campaign brief, then define the industries, company types, regions and ideal customer profile you want to research. Results depend on available public sources and the detail in your brief." },
+    { q: "Can I find leads for a specific industry or niche?", a: "Yes. Describe the industry, niche, company size, location, business model and buyer profile in your campaign requirements. A focused ideal customer profile helps the research process prioritize more relevant companies." },
+    { q: "Can I build a prospect list for my agency or startup?", a: "Agencies, startups, consultants and B2B sales teams can define their target customer profile and use a campaign to research potential business accounts. Review source evidence and validate contact details before outreach." },
+    { q: "Is Columbus Leads a prebuilt B2B contact database?", a: "No. Columbus Leads runs brief-led research campaigns and organizes discovered public business information with source context. It does not claim that every company or contact is present in a fixed, pre-verified database." },
+    { q: "What information is included in a lead?", a: "Depending on what is publicly available and discovered, campaign records can include a business name, country, website, public email, public phone, source name, source URL, research evidence, and lead score. Not every business publishes every contact field." },
+    { q: "Can I export my B2B leads to Excel?", a: "Yes. Download saved leads from a campaign as an Excel workbook, with up to 5,000 rows including business details, public contact fields, source links, research evidence, social profiles, lead score and creation date. Google Maps and buyer-intent research keep their own separate export options." },
+    { q: "Do I need an SOP for lead research?", a: "A clear standard operating procedure improves relevance. Include your product or service, ideal customer profile, target industries, countries, company size, buying signals, exclusions, and the evidence you want collected. You can also use the prompt builder to prepare an SOP with ChatGPT." },
+    { q: "Does Columbus Leads guarantee verified email addresses?", a: "No. Columbus Leads does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
+    { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Columbus Leads workspace. Saved leads remain available when research is stopped." },
+    { q: "Is Columbus Leads suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
+    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid, one-time lead credits — no subscription or per-seat fee. Current packs are ₹100 for 200 leads and ₹500 for 1,200 leads; always check the product for the latest pricing before purchase." },
+  ],
+  schema: [{
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Columbus Leads",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: "https://flochatbot.com/global-lead-finder",
+    description: "Columbus Leads helps sales teams find B2B leads through country-based, ICP-guided company research with public-source evidence review and Excel exports.",
+    featureList: ["Country-based B2B lead research campaigns", "Ideal customer profile and SOP-guided research", "Named decision-maker discovery (CEO, founder, director, manager) cross-checked against free public company registries", "Public business contact and source evidence review", "Campaign progress controls", "Campaign-wide Excel export for up to 5,000 saved leads"]
+  }],
+  body: `
+<style>
+body:has(.glf-page) header.site,body:has(.glf-page) footer.site,body:has(.glf-page) .crumbs,body:has(.glf-page) main.wrap>.ctaband{display:none!important}
+body:has(.glf-page){background:#f5f8f5}
+body:has(.glf-page) main.wrap{width:100%;max-width:1760px;padding:0 clamp(20px,4vw,72px)}
+.glf-brandbar{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px 0 10px}
+.glf-brand{display:flex;align-items:center;gap:11px;color:#10251c;text-decoration:none;font-size:18px;font-weight:900;letter-spacing:-.5px}
+.glf-brand small{display:block;margin-top:1px;color:#718177;font-size:10px;font-weight:700;letter-spacing:.3px}
+.glf-brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#c5ff73;color:#102718;font-size:21px;font-weight:950}
+.glf-brandbar nav{display:flex;align-items:center;gap:clamp(12px,2.4vw,30px)}
+.glf-brandbar nav a{color:#486052;text-decoration:none;font-size:13px;font-weight:750}
+.glf-brandbar nav a:hover{color:#08794c}
+.glf-brandbar nav .glf-nav-cta{padding:11px 16px;border-radius:11px;background:#0a3826;color:#fff}
+.glf-tagline{margin-top:18px!important;color:#baf56d!important;font-size:12px!important;font-weight:850;letter-spacing:1px;text-transform:uppercase}
+@media(max-width:680px){.glf-brandbar{align-items:flex-start;flex-direction:column}.glf-brandbar nav{width:100%;justify-content:space-between;gap:8px;flex-wrap:wrap}.glf-brandbar nav a{font-size:12px}.glf-brandbar nav .glf-nav-cta{padding:9px 12px}}
+.glf-page{--glf-ink:#10251c;--glf-muted:#63766c;--glf-green:#08794c;--glf-line:#e4ece7;--glf-soft:#f4f8f5;color:var(--glf-ink);font-family:inherit}
+/* Let this landing page use the desktop viewport instead of the site's
+   generic 1000px article column. Keep comfortable gutters at every size. */
+main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2vw,68px);padding-right:clamp(24px,4.2vw,68px)}
+.glf-hero-copy{max-width:760px}
+.glf-section-head{max-width:920px}
+.glf-page h2{max-width:980px}
+.glf-intro{max-width:900px}
+@media(min-width:1500px){
+  main.wrap:has(.glf-page){max-width:1760px;padding-left:76px;padding-right:76px}
+  .glf-hero{grid-template-columns:minmax(0,1.08fr) minmax(480px,.92fr);gap:clamp(48px,5vw,88px);min-height:590px}
+  .glf-product{width:100%}
+}
+
+.glf-page *{box-sizing:border-box}
+.glf-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(360px,.98fr);gap:clamp(28px,5vw,64px);align-items:center;min-height:530px;padding:clamp(28px,5vw,66px);margin:24px 0 42px;border:1px solid #e0eae3;border-radius:28px;background:radial-gradient(ellipse at 90% 8%,#d9f4e5 0,transparent 38%),linear-gradient(135deg,#f7fbf8 0%,#edf6f0 55%,#e5f3e9 100%);overflow:hidden}
+.glf-hero:before{content:"";position:absolute;z-index:-1;width:480px;height:480px;border:1px solid #d8e9dd;border-radius:50%;right:-190px;bottom:-300px;box-shadow:0 0 0 38px #ffffff42,0 0 0 78px #ffffff2e}
+.glf-hero-copy{max-width:620px}
+.glf-eyebrow{display:inline-flex;align-items:center;gap:9px;color:#08794c;font-size:11px;font-weight:850;letter-spacing:1.5px;text-transform:uppercase}
+.glf-eyebrow:before{content:"";width:22px;height:2px;border-radius:3px;background:#16a36a}
+.glf-hero h1{max-width:650px;color:#10251c;font-size:clamp(38px,5.2vw,64px);line-height:1.02;letter-spacing:-2.8px;margin:19px 0 18px;font-weight:850}
+.glf-hero h1 span{color:#078653}
+.glf-hero-copy>p{max-width:570px;color:#526b5d;font-size:17px;line-height:1.8;margin:0}
+.glf-hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:28px}
+.glf-cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 21px;border-radius:13px;background:#08794c;color:#fff!important;text-decoration:none!important;font-size:14px;font-weight:800;box-shadow:0 10px 22px #08794c2b;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.glf-cta:hover{background:#066b42;transform:translateY(-2px);box-shadow:0 14px 28px #08794c38}
+.glf-cta-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 17px;border:1px solid #d5e3da;border-radius:13px;background:#ffffffb8;color:#244b36!important;text-decoration:none!important;font-size:13px;font-weight:750}
+.glf-cta-secondary:hover{background:#fff;border-color:#a9cbb6}
+.glf-hero-note{display:flex;align-items:center;gap:9px;margin-top:22px;color:#6b7d73;font-size:11px;line-height:1.5}
+.glf-hero-note strong{color:#365745}
+.glf-live-dot{width:8px;height:8px;border-radius:50%;background:#18a66a;box-shadow:0 0 0 4px #18a66a20;flex:none}
+.glf-product{position:relative;min-width:0;padding:13px;border:1px solid #ffffffc9;border-radius:22px;background:#ffffffa8;box-shadow:0 28px 70px #163e2920,0 4px 14px #163e2910;backdrop-filter:blur(18px);transform:rotateY(-3deg) rotateX(1deg)}
+.glf-product-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 7px 14px}
+.glf-product-brand{display:flex;align-items:center;gap:9px;color:#183c2a;font-size:12px;font-weight:850}
+.glf-product-mark{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#08794c;color:#fff;font-size:14px}
+.glf-product-state{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #d7eee0;border-radius:99px;background:#effaf3;color:#08794c;font-size:9px;font-weight:800}
+.glf-product-state:before{content:"";width:6px;height:6px;border-radius:50%;background:#19a66a}
+.glf-product-window{padding:17px;border:1px solid #e7eee9;border-radius:15px;background:#fff}
+.glf-product-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.glf-product-heading small{display:block;color:#839188;font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.glf-product-heading strong{display:block;margin-top:5px;color:#173c29;font-size:16px;letter-spacing:-.3px}
+.glf-product-heading em{font-style:normal;color:#7c8c82;font-size:10px}
+.glf-progress{height:6px;margin:15px 0 17px;border-radius:20px;background:#edf2ee;overflow:hidden}
+.glf-progress span{display:block;width:68%;height:100%;border-radius:20px;background:linear-gradient(90deg,#0a8755,#6cc995)}
+.glf-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.glf-metric{padding:11px 10px;border:1px solid #edf1ee;border-radius:11px;background:#fbfdfb}
+.glf-metric small{display:block;color:#849188;font-size:9px}
+.glf-metric strong{display:block;margin-top:5px;color:#173c29;font-size:19px;letter-spacing:-.6px}
+.glf-table-preview{margin-top:14px;border:1px solid #e8efea;border-radius:12px;overflow:hidden}
+.glf-table-preview-head,.glf-table-preview-row{display:grid;grid-template-columns:1.35fr .8fr .8fr;gap:8px;align-items:center;padding:10px 12px;font-size:9px}
+.glf-table-preview-head{background:#f7faf8;color:#849188;font-weight:800}
+.glf-table-preview-row{border-top:1px solid #eff3f0;color:#4d6457}
+.glf-company{display:flex;align-items:center;gap:7px;min-width:0;color:#234b35;font-weight:750}
+.glf-company-icon{width:23px;height:23px;display:grid;place-items:center;flex:none;border-radius:7px;background:#e9f6ed;color:#08794c;font-size:10px;font-weight:850}
+.glf-source-tag{display:inline-flex;justify-content:center;padding:4px 6px;border-radius:99px;background:#edf8f1;color:#08794c;font-size:8px;font-weight:800;white-space:nowrap}
+.glf-product-foot{display:flex;justify-content:space-between;gap:10px;padding:12px 5px 2px;color:#829087;font-size:9px}
+.glf-section{padding:34px 0}
+.glf-section-head{max-width:720px;margin-bottom:22px}
+.glf-kicker{color:#078653;font-size:10px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase}
+.glf-page h2{max-width:760px;color:#142c20;font-size:clamp(27px,3.6vw,40px);line-height:1.12;letter-spacing:-1.35px;margin:10px 0 12px}
+.glf-intro{max-width:760px;color:#617469;font-size:15px;line-height:1.8;margin:0}
+.glf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.glf-card{position:relative;min-width:0;padding:22px;border:1px solid var(--glf-line);border-radius:17px;background:#fff;box-shadow:0 4px 14px #183d2907;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.glf-card:hover{transform:translateY(-3px);border-color:#c5dfce;box-shadow:0 14px 30px #183d2910}
+.glf-icon{width:42px;height:42px;display:grid;place-items:center;margin-bottom:17px;border:1px solid #dcefe2;border-radius:13px;background:linear-gradient(145deg,#effaf2,#e2f4e8);color:#08794c;font-size:20px}
+.glf-card h3,.glf-step h3{color:#1b3a29;font-size:16px;line-height:1.35;margin:0 0 8px;letter-spacing:-.2px}
+.glf-card p,.glf-step p{color:#65776c;font-size:13px;line-height:1.75;margin:0}
+.glf-workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.glf-step{position:relative;padding:23px;border:1px solid #e1ebe4;border-radius:17px;background:linear-gradient(145deg,#fff,#f8fbf9)}
+.glf-step-num{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.glf-step-num span:first-child{color:#08794c;font-size:10px;font-weight:900;letter-spacing:1px}
+.glf-step-num span:last-child{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:#e8f6ec;color:#08794c;font-size:14px;font-weight:850}
+.glf-cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,62px);align-items:center}
+.glf-checks{display:grid;gap:13px;margin:22px 0 0;padding:0;list-style:none}
+.glf-checks li{display:flex;align-items:flex-start;gap:11px;color:#536a5c;font-size:13px;line-height:1.7}
+.glf-checks li:before{content:"✓";width:21px;height:21px;display:grid;place-items:center;flex:none;border-radius:7px;background:#e6f6eb;color:#08794c;font-size:11px;font-weight:900}
+.glf-evidence-panel{padding:22px;border:1px solid #e1ebe4;border-radius:20px;background:linear-gradient(145deg,#f8fbf9,#eef6f0);box-shadow:0 16px 36px #163e2909}
+.glf-evidence-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px;color:#234b35;font-size:13px;font-weight:850}
+.glf-evidence-top span{color:#809086;font-size:10px;font-weight:650}
+.glf-record{padding:15px;border:1px solid #e5eee8;border-radius:13px;background:#fff}
+.glf-record-title{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.glf-record-logo{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:#eaf6ee;color:#08794c;font-weight:900}
+.glf-record-title strong{display:block;color:#244a34;font-size:12px}
+.glf-record-title small{display:block;margin-top:3px;color:#87948c;font-size:9px}
+.glf-record-line{display:flex;justify-content:space-between;gap:15px;padding:9px 0;border-top:1px solid #eff3f0;color:#68796f;font-size:10px}
+.glf-record-line b{color:#365744;font-weight:750;text-align:right}
+.glf-band{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:36px 0 18px;padding:clamp(24px,4vw,40px);border-radius:22px;background:radial-gradient(circle at 90% 0,#16865d 0,transparent 35%),linear-gradient(120deg,#082f20,#08794c);color:#fff}
+.glf-band h2{max-width:600px;color:#fff;margin:0 0 9px;font-size:clamp(24px,3vw,34px)}
+.glf-band p{max-width:620px;color:#d7eee1;font-size:14px;line-height:1.7;margin:0}
+.glf-band .glf-cta{flex:none;background:#fff;color:#075b3c!important;box-shadow:none}
+.glf-page a:focus-visible,.glf-page summary:focus-visible{outline:3px solid #84d8a7;outline-offset:3px}
+@media(max-width:900px){.glf-hero{grid-template-columns:1fr;min-height:0}.glf-hero-copy{max-width:760px}.glf-product{max-width:650px;width:100%;margin:0 auto;transform:none}.glf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.glf-band{align-items:flex-start;flex-direction:column}}
+@media(max-width:620px){.glf-hero{padding:26px 20px;border-radius:20px;margin-top:16px;gap:28px}.glf-hero h1{font-size:40px;letter-spacing:-1.8px}.glf-hero-copy>p{font-size:15px}.glf-hero-actions{display:grid;grid-template-columns:1fr}.glf-cta,.glf-cta-secondary{width:100%}.glf-product{padding:9px;border-radius:17px}.glf-product-window{padding:12px}.glf-metric{padding:9px 7px}.glf-metric strong{font-size:17px}.glf-table-preview-head,.glf-table-preview-row{grid-template-columns:1.25fr .75fr .75fr;padding:9px 8px;font-size:8px}.glf-grid,.glf-workflow,.glf-cols{grid-template-columns:1fr}.glf-section{padding:25px 0}.glf-band{padding:25px 20px;border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.glf-card,.glf-cta{transition:none}.glf-card:hover,.glf-cta:hover{transform:none}}
+
+/* High-impact conversion hero */
+.glf-hero-bold{grid-template-columns:minmax(0,1.02fr) minmax(460px,.98fr);min-height:610px;padding:clamp(34px,5vw,76px);border:0;border-radius:30px;background:radial-gradient(ellipse at 78% 45%,#176b49 0,transparent 42%),linear-gradient(120deg,#071f16 0%,#0a3826 55%,#0b4930 100%);box-shadow:0 28px 70px #0b38231c}
+.glf-hero-bold:before{width:620px;height:620px;right:-190px;bottom:-420px;border-color:#ffffff20;box-shadow:0 0 0 48px #ffffff08,0 0 0 100px #ffffff06}
+.glf-hero-bold .glf-hero-copy{position:relative;z-index:2;max-width:760px}
+.glf-hero-bold .glf-eyebrow{color:#a9f36b;letter-spacing:1.8px}
+.glf-eyebrow-pulse{width:8px;height:8px;border-radius:50%;background:#b9f66b;box-shadow:0 0 0 5px #b9f66b20}
+.glf-hero-bold h1{max-width:760px;color:#fff;font-size:clamp(44px,5.6vw,76px);line-height:.99;letter-spacing:-3.8px;margin:24px 0 22px}
+.glf-hero-bold h1 span{color:#baf56d}
+.glf-hero-bold .glf-hero-copy>p{max-width:620px;color:#d0e5d8;font-size:clamp(16px,1.35vw,19px);line-height:1.75}
+.glf-hero-bold .glf-hero-actions{gap:14px;margin-top:34px}
+.glf-hero-bold .glf-cta-primary{min-height:64px;padding:0 13px 0 25px;border:1px solid #d5ff9b;border-radius:15px;background:#c5ff73;color:#102718!important;font-size:16px;box-shadow:0 12px 32px #a8ed5a35,0 0 0 6px #c5ff7315}
+.glf-hero-bold .glf-cta-primary:hover{background:#d5ff98;transform:translateY(-3px);box-shadow:0 18px 38px #a8ed5a48,0 0 0 7px #c5ff731b}
+.glf-cta-arrow{display:grid;place-items:center;width:38px;height:38px;margin-left:9px;border-radius:11px;background:#173b25;color:#d4ff9b;font-size:20px}
+.glf-hero-bold .glf-cta-secondary-dark{min-height:60px;padding:0 20px;border:1px solid #ffffff38;border-radius:14px;background:#ffffff0b;color:#f1fff5!important}
+.glf-hero-bold .glf-cta-secondary-dark:hover{background:#ffffff17;border-color:#ffffff75}
+.glf-hero-proof{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:30px;color:#c3d9cb;font-size:12px;font-weight:650}
+.glf-hero-proof span{display:inline-flex;align-items:center;gap:7px}
+.glf-hero-proof b{color:#baf56d;font-size:14px}
+.glf-visual-wrap{position:relative;isolation:isolate;min-width:0;padding:30px 8px}
+.glf-visual-orbit{position:absolute;z-index:-1;border:1px solid #baf56d26;border-radius:50%;pointer-events:none}
+.glf-orbit-one{width:520px;height:520px;max-width:100%;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 36px #baf56d08,0 0 0 78px #baf56d05}
+.glf-orbit-two{width:390px;height:390px;top:50%;left:50%;transform:translate(-50%,-50%);border-style:dashed;border-color:#baf56d32}
+.glf-visual-wrap .glf-product{z-index:1;width:100%;transform:rotateY(-4deg) rotateX(2deg);box-shadow:0 32px 90px #00000055,0 0 0 1px #ffffff18}
+.glf-floating-label{position:absolute;z-index:3;display:flex;align-items:center;gap:9px;padding:11px 15px;border:1px solid #ffffff2c;border-radius:12px;background:#123d2b;color:#eaffef;box-shadow:0 12px 30px #00170e55;font-size:10px;font-weight:850;letter-spacing:.7px}
+.glf-floating-top{top:0;right:-4px}.glf-floating-top span{color:#c5ff73;font-size:16px}
+.glf-floating-bottom{bottom:0;left:-10px;color:#e5f7e9;letter-spacing:0;text-transform:none;font-size:11px}
+.glf-floating-check{display:grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#c5ff73;color:#173b25;font-size:12px}
+@media(max-width:900px){.glf-hero-bold{grid-template-columns:1fr;gap:25px;min-height:0}.glf-hero-bold .glf-hero-copy{max-width:780px}.glf-visual-wrap{width:min(100%,700px);margin:0 auto}.glf-floating-top{right:0}.glf-floating-bottom{left:0}}
+@media(max-width:620px){.glf-hero-bold{padding:30px 22px;margin-top:16px;border-radius:22px;gap:25px}.glf-hero-bold h1{font-size:clamp(42px,12vw,56px);letter-spacing:-2.8px}.glf-hero-bold .glf-hero-actions{display:grid;grid-template-columns:1fr}.glf-hero-bold .glf-cta-primary,.glf-hero-bold .glf-cta-secondary-dark{width:100%}.glf-hero-proof{display:grid;gap:9px;margin-top:23px}.glf-visual-wrap{padding:25px 0}.glf-visual-wrap .glf-product{transform:none}.glf-floating-label{font-size:8px;padding:8px 10px}.glf-floating-bottom{bottom:0}.glf-floating-top{top:0}}
+@media(prefers-reduced-motion:reduce){.glf-hero-bold .glf-cta-primary{transition:none}}
+</style>
+<div class="glf-page">
+<header class="glf-brandbar"><a class="glf-brand" href="/global-lead-finder"><span class="glf-brand-mark">C</span><span>Columbus Leads<small>by FlowBot</small></span></a><nav aria-label="Columbus Leads"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#decision-makers">Decision-makers</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a class="glf-nav-cta" href="/app#lead-finder">Find B2B leads <span aria-hidden="true">↗</span></a></nav></header>
+<section class="glf-hero glf-hero-bold">
+  <div class="glf-hero-copy">
+    <div class="glf-eyebrow"><span class="glf-eyebrow-pulse"></span> GLOBAL B2B LEAD RESEARCH</div>
+    <h1>Find B2B leads.<br><span>Discover your next customers.</span></h1>
+    <p>Find and research potential business customers across countries — and the decision-makers who run them. Define your ideal customer, explore relevant companies and review the public sources behind each prospect.</p>
+    <p class="glf-tagline">Discover Where Others Can’t Even Imagine.</p>
+    <div class="glf-hero-actions">
+      <a class="glf-cta glf-cta-primary" href="/app#lead-finder">Start finding leads <span class="glf-cta-arrow" aria-hidden="true">↗</span></a>
+      <a class="glf-cta-secondary glf-cta-secondary-dark" href="#how-it-works">Explore how it works <span aria-hidden="true">↓</span></a>
+    </div>
+    <div class="glf-hero-proof"><span><b>✓</b> Named decision-makers</span><span><b>✓</b> ICP-guided research</span><span><b>✓</b> Source-linked records</span><span><b>✓</b> Excel export</span></div>
+  </div>
+  <div class="glf-visual-wrap">
+    <div class="glf-visual-orbit glf-orbit-one"></div><div class="glf-visual-orbit glf-orbit-two"></div>
+    <div class="glf-floating-label glf-floating-top"><span>✦</span> YOUR NEXT MARKET, MAPPED</div>
+    <div class="glf-product" aria-label="Illustrative preview of the Columbus Leads dashboard">
+      <div class="glf-product-top"><div class="glf-product-brand"><span class="glf-product-mark">C</span> Columbus Leads <span style="color:#9aa89f;font-weight:600">/ by FlowBot</span></div><span class="glf-product-state">Campaign workspace</span></div>
+      <div class="glf-product-window">
+        <div class="glf-product-heading"><div><small>Campaign overview</small><strong>Industrial automation buyers</strong><em>India · United States · United Kingdom</em></div><span class="glf-source-tag">SOP guided</span></div>
+        <div class="glf-progress"><span></span></div>
+        <div class="glf-metrics">
+          <div class="glf-metric"><small>Saved leads</small><strong>128</strong></div>
+          <div class="glf-metric"><small>Countries</small><strong>03</strong></div>
+          <div class="glf-metric"><small>With website</small><strong>86%</strong></div>
+        </div>
+        <div class="glf-table-preview">
+          <div class="glf-table-preview-head"><span>Business</span><span>Market</span><span>Evidence</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">N</i>Northstar Mfg.</span><span>India</span><span class="glf-source-tag">Website</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">A</i>Atlas Systems</span><span>United States</span><span class="glf-source-tag">Source</span></div>
+          <div class="glf-table-preview-row"><span class="glf-company"><i class="glf-company-icon">V</i>Vertex Controls</span><span>United Kingdom</span><span class="glf-source-tag">Public page</span></div>
+        </div>
+        <div class="glf-product-foot"><span>Illustrative product preview</span><span>Source-linked research ↗</span></div>
+      </div>
+    </div>
+    <div class="glf-floating-label glf-floating-bottom"><span class="glf-floating-check">✓</span> Every lead has context to review</div>
+  </div>
+</section>
+
+<section class="glf-section" id="features">
+  <div class="glf-section-head"><div class="glf-kicker">Built for focused prospecting</div><h2>A lead finder shaped around your ideal customer</h2><p class="glf-intro">Good B2B lead generation starts with a clear target. Columbus Leads brings your market brief, research workflow and saved prospects into one campaign-led experience.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">◎</div><h3>Research across countries</h3><p>Choose one or more markets and describe the regions, industries, company types and business models you want to explore.</p></article>
+    <article class="glf-card"><div class="glf-icon">⌕</div><h3>ICP and SOP-led discovery</h3><p>Guide research with your ideal customer profile, qualification rules, buying signals and explicit exclusions.</p></article>
+    <article class="glf-card"><div class="glf-icon">↗</div><h3>Public-source context</h3><p>Review discovered business details alongside available website, public contact information, source links and evidence.</p></article>
+    <article class="glf-card"><div class="glf-icon">◷</div><h3>Campaign controls</h3><p>Prepare, start, pause, resume or stop a campaign. Saved leads remain available when you stop research.</p></article>
+    <article class="glf-card"><div class="glf-icon">▤</div><h3>Excel-ready lead lists</h3><p>Export up to 5,000 saved campaign leads with available business details, public contacts, evidence and source links.</p></article>
+    <article class="glf-card"><div class="glf-icon">✦</div><h3>Build a repeatable SOP</h3><p>Use the ChatGPT prompt builder to turn your product, audience and market requirements into a practical research brief.</p></article>
+  </div>
+</section>
+
+<section class="glf-section" id="decision-makers">
+  <div class="glf-section-head"><div class="glf-kicker">Beyond a business listing</div><h2>Find the actual decision-maker — not just a company name</h2><p class="glf-intro">Most lead tools stop at a business name, a generic email and a phone number. Columbus Leads goes further: it researches the person who actually runs the business — the owner, founder, director or manager — and cross-checks that name against official public company registries before showing it to you.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">☖</div><h3>Named decision-makers</h3><p>Discovers the CEO, founder, owner, director, managing partner or operations manager behind a business — not just a generic contact form.</p></article>
+    <article class="glf-card"><div class="glf-icon">⚖</div><h3>Cross-checked against official registries</h3><p>Names are checked against free public company registries, such as UK Companies House, wherever the business is registered there — alongside public web research.</p></article>
+    <article class="glf-card"><div class="glf-icon">◉</div><h3>Confidence you can see</h3><p>Every decision-maker is labelled Verified, Likely or Unconfirmed based on how many independent public sources agree — never a single unchecked guess.</p></article>
+  </div>
+  <p class="glf-intro" style="margin-top:18px"><strong>No guessed contacts, ever:</strong> a personal email is only shown when it was already published on the business's own website — Columbus Leads never invents an address.</p>
+</section>
+
+<section class="glf-section" id="how-it-works">
+  <div class="glf-section-head"><div class="glf-kicker">A clear three-step workflow</div><h2>From customer profile to a reviewable prospect list</h2><p class="glf-intro">Keep the process simple: tell Columbus Leads what a good-fit company looks like, run the research campaign, then review the evidence before taking the next step.</p></div>
+  <div class="glf-workflow">
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 01 · DEFINE</span><span>01</span></div><h3>Set your target market</h3><p>Choose countries and describe industries, company size, buyer profile, relevant signals and businesses you want to exclude.</p></article>
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 02 · DISCOVER</span><span>02</span></div><h3>Prepare and run research</h3><p>Create a campaign from your brief, prepare its research plan and monitor progress from your workspace.</p></article>
+    <article class="glf-step"><div class="glf-step-num"><span>STEP 03 · REVIEW</span><span>03</span></div><h3>Validate and export</h3><p>Inspect saved business records, open source links, review evidence and download supported campaign results to Excel.</p></article>
+  </div>
+</section>
+
+<section class="glf-section glf-cols">
+  <div><div class="glf-kicker">Evidence over guesswork</div><h2>Know why a business made the list</h2><p class="glf-intro">A company name by itself is not enough. Source context helps your team review whether a prospect fits your ICP and decide which records need more validation.</p>
+    <ul class="glf-checks">
+      <li><span><strong>Business identity:</strong> company name and target country where identified.</span></li>
+      <li><span><strong>Public business details:</strong> website, public email or phone when present in available sources.</span></li>
+      <li><span><strong>Traceable research:</strong> source name, source URL and supporting evidence for review.</span></li>
+      <li><span><strong>Organized output:</strong> saved campaign records, lead scores and Excel export.</span></li>
+    </ul>
+  </div>
+  <div class="glf-evidence-panel">
+    <div class="glf-evidence-top">Inside a research record <span>Illustrative example</span></div>
+    <div class="glf-record">
+      <div class="glf-record-title"><span class="glf-record-logo">N</span><div><strong>Northstar Manufacturing</strong><small>Industrial equipment · India</small></div></div>
+      <div class="glf-record-line"><span>Official website</span><b>northstar.example ↗</b></div>
+      <div class="glf-record-line"><span>Public contact</span><b>When available</b></div>
+      <div class="glf-record-line"><span>Research source</span><b>Company website</b></div>
+      <div class="glf-record-line"><span>Evidence status</span><b style="color:#08794c">Ready for review ✓</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="glf-section">
+  <div class="glf-section-head"><div class="glf-kicker">Flexible business research</div><h2>Built for the markets and customers you serve</h2><p class="glf-intro">Use a global B2B lead finder for focused company discovery, sales prospecting and business lead research—not a generic list that ignores your target customer.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><h3>B2B sales teams</h3><p>Research target accounts and organize prospects before sales outreach.</p></article>
+    <article class="glf-card"><h3>Startups and founders</h3><p>Explore potential customer segments and new markets for your offer.</p></article>
+    <article class="glf-card"><h3>Agencies and consultants</h3><p>Build focused business prospect lists around a service niche and ideal client.</p></article>
+  </div>
+</section>
+
+<section class="glf-section" id="pricing">
+  <div class="glf-section-head"><div class="glf-kicker">No seat, no subscription</div><h2>Pay once for leads, not a monthly seat</h2><p class="glf-intro">Most lead-gen tools charge a recurring per-seat fee before you see a single lead. Columbus Leads uses prepaid, one-time credits — buy leads only when you need them.</p></div>
+  <div class="glf-grid">
+    <article class="glf-card"><div class="glf-icon">₹</div><h3>Columbus Leads</h3><p>₹100 for 200 leads, or ₹500 for 1,200 leads. One-time purchase, no subscription, no per-seat fee.</p></article>
+    <article class="glf-card"><h3>Typical SMB tools</h3><p>Budget competitors like Apollo.io or Lusha start around $29–$49 per seat, per month — a recurring charge regardless of how many leads you actually use that month.</p></article>
+    <article class="glf-card"><h3>Enterprise platforms</h3><p>Database-first platforms like ZoomInfo typically start at $15,000+ per year, built for large sales teams rather than a founder or small agency.</p></article>
+  </div>
+  <p class="glf-intro" style="margin-top:18px">Prices above are independently published rates as of research at time of writing; verify current competitor pricing directly with each vendor before comparing.</p>
+</section>
+
+<div class="glf-band"><div><h2>Make your next prospecting campaign more focused.</h2><p>Define your ideal customer, choose your markets and start a source-aware B2B lead research campaign with Columbus Leads.</p><small style="display:block;margin-top:10px;color:#c8e6d4">A lead research product by FlowBot.</small></div><a class="glf-cta" href="/app#lead-finder">Start finding B2B leads <span aria-hidden="true">→</span></a></div>
+</div>`,
+
+};
+
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 

@@ -33,16 +33,23 @@ if (!isLocalDb) {
     }
     poolConnectionString = parsedDbUrl.toString();
 
-    const caBase64 = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
-    if (!caBase64) {
+    const caValue = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
+    if (!caValue) {
       throw new Error(
-        "AIVEN_CA_CERT_BASE64 is required for Aiven PostgreSQL. Download the service CA certificate, Base64-encode it, and add it to the deployment environment."
+        "AIVEN_CA_CERT_BASE64 is required for Aiven PostgreSQL. Add the Aiven service CA certificate as PEM or Base64-encoded PEM."
       );
     }
 
-    const ca = Buffer.from(caBase64, "base64").toString("utf8").trim();
+    // Accept both a raw PEM value and Base64-encoded PEM. Normalize escaped
+    // newlines because deployment environment variables may contain literal \\n.
+    const ca = (
+      caValue.includes("-----BEGIN CERTIFICATE-----")
+        ? caValue.replace(/\\n/g, "\n")
+        : Buffer.from(caValue.replace(/\\s+/g, ""), "base64").toString("utf8")
+    ).trim();
+
     if (!ca.includes("-----BEGIN CERTIFICATE-----") || !ca.includes("-----END CERTIFICATE-----")) {
-      throw new Error("AIVEN_CA_CERT_BASE64 is not a valid PEM certificate encoded as Base64");
+      throw new Error("AIVEN_CA_CERT_BASE64 must contain a valid PEM certificate, either directly or Base64-encoded");
     }
 
     sslOptions = { ca, rejectUnauthorized: true };
@@ -96,6 +103,7 @@ async function init() {
       green      JSONB,
       whapi      JSONB,
       whinta     JSONB,
+      wasender   JSONB,
       provider   TEXT NOT NULL DEFAULT 'twilio',
       active     BOOLEAN NOT NULL DEFAULT false,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -106,6 +114,7 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS green JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whapi JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS wasender JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS voice_input_enabled BOOLEAN NOT NULL DEFAULT false;`);
 
@@ -128,6 +137,9 @@ async function init() {
       created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Google Identity Services account linking.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub) WHERE google_sub IS NOT NULL;`);
   // Signup phone details (safe for existing databases).
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT '+91';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
@@ -559,6 +571,8 @@ async function init() {
       PRIMARY KEY (bot_id, node_id)
     );
   `);
+  await pool.query(`ALTER TABLE ai_employee_documents
+    ADD COLUMN IF NOT EXISTS document_manifest JSONB NOT NULL DEFAULT '{}'::jsonb;`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_employee_knowledge_chunks (
       bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
@@ -603,6 +617,99 @@ async function init() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_verified_knowledge_scope
     ON ai_employee_verified_knowledge (bot_id,node_id,status,updated_at DESC);`);
+
+  // Customers who asked something the employee could not answer. The question row is
+  // deduplicated across everyone who asked it; this remembers each individual asker so
+  // the owner's eventual answer can be delivered back to all of them.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_learning_waiters (
+      id BIGSERIAL PRIMARY KEY,
+      question_id BIGINT NOT NULL REFERENCES ai_employee_learning_questions(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      contact TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','answered')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      answered_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_learning_waiter_dedupe
+    ON ai_employee_learning_waiters (question_id,contact) WHERE status='waiting';`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_learning_waiter_scope
+    ON ai_employee_learning_waiters (bot_id,node_id,status,created_at DESC);`);
+
+  // Appointment reminders are sent once per booking; the timestamp is the sent marker.
+  await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
+  // The owner's wording for FlowBot's own sentences — what makes a bot speak one
+  // language all the way through instead of switching to English at the error messages.
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS system_messages JSONB NOT NULL DEFAULT '{}'::jsonb`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en'`);
+  // A booking outlives its appointment: the owner needs to record what happened, not
+  // just whether it was cancelled beforehand. "completed" and "no_show" are the two
+  // outcomes a front desk actually marks.
+  await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings DROP CONSTRAINT IF EXISTS ai_employee_bookings_status_check`);
+  await pool.query(`DO $$ BEGIN
+    IF to_regclass('public.ai_employee_bookings') IS NOT NULL THEN
+      ALTER TABLE ai_employee_bookings ADD CONSTRAINT ai_employee_bookings_status_check
+        CHECK (status IN ('confirmed','completed','cancelled','no_show'));
+    END IF;
+  END $$;`);
+
+  // The owner's product library: one list per workspace, imported into whichever
+  // Store Catalog blocks need it. Kept at the user level rather than per bot, because
+  // a business that runs three bots sells the same things through all of them.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS catalog_products (
+      id BIGSERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      price TEXT NOT NULL DEFAULT '',
+      currency TEXT NOT NULL DEFAULT '₹',
+      stock TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS catalog_products_owner ON catalog_products (user_id, created_at DESC);`);
+
+  // --- AI Employee Pro only -------------------------------------------------
+  // What the owner tells the employee today: "closed at 5", "new offer", "Dr. Shah is
+  // on leave". A PDF is the manual and changes rarely; this is the day's news, outranks
+  // the manual while it is live, and expires on its own so stale notices cannot leak.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_daily_updates (
+      id BIGSERIAL PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'dashboard',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      expires_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_daily_updates_live
+    ON ai_employee_daily_updates (bot_id,node_id,created_at DESC);`);
+
+  // The shape of what the employee keeps about customers, learned from the records it
+  // actually writes rather than declared up front. Every JSONB key it has ever saved
+  // shows up here with how often it is used, which is what lets the Data view render
+  // columns and lets the employee tell a customer what it already has on file.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_record_fields (
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      field TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'text',
+      occurrences INTEGER NOT NULL DEFAULT 1,
+      sample TEXT NOT NULL DEFAULT '',
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (bot_id,node_id,field)
+    );
+  `);
 
 }
 
@@ -662,10 +769,13 @@ const rowToFlow = (r) =>
     green: r.green,
     whapi: r.whapi,
     whinta: r.whinta,
+    wasender: r.wasender,
     payments: r.payments,
     provider: r.provider,
     active: r.active,
     voiceInputEnabled: r.voice_input_enabled === true,
+    systemMessages: r.system_messages || {},
+    language: r.language || "en",
     userId: r.user_id,
     updatedAt: r.updated_at,
     publicKey: r.public_key,
@@ -733,10 +843,243 @@ module.exports = {
     return rows[0]||null;
   },
   listAiEmployeeLearningQuestions: async (botId,nodeId) => {
-    const {rows}=await pool.query(`SELECT id,question,occurrences,first_seen,last_seen
-      FROM ai_employee_learning_questions WHERE bot_id=$1 AND node_id=$2 AND status='open'
-      ORDER BY last_seen DESC,id DESC LIMIT 200`,[String(botId),String(nodeId)]);
+    const {rows}=await pool.query(`SELECT q.id,q.question,q.occurrences,q.first_seen,q.last_seen,
+        (SELECT COUNT(*)::int FROM ai_employee_learning_waiters w
+          WHERE w.question_id=q.id AND w.status='waiting') AS waiting
+      FROM ai_employee_learning_questions q WHERE q.bot_id=$1 AND q.node_id=$2 AND q.status='open'
+      ORDER BY q.last_seen DESC,q.id DESC LIMIT 200`,[String(botId),String(nodeId)]);
     return rows;
+  },
+  // Every open question on the bot, across blocks — what the owner sees over WhatsApp,
+  // where there is no block to pick from.
+  listOpenAiEmployeeLearningQuestionsForBot: async (botId) => {
+    const {rows}=await pool.query(`SELECT id,node_id,question,occurrences,last_seen,
+        (SELECT COUNT(*)::int FROM ai_employee_learning_waiters w
+          WHERE w.question_id=ai_employee_learning_questions.id AND w.status='waiting') AS waiting
+      FROM ai_employee_learning_questions WHERE bot_id=$1 AND status='open'
+      ORDER BY last_seen DESC,id DESC LIMIT 20`,[String(botId)]);
+    return rows;
+  },
+  getAiEmployeeLearningQuestion: async (botId,questionId) => {
+    if(!/^\d+$/.test(String(questionId||""))) return null;
+    const {rows}=await pool.query(`SELECT id,node_id,question,status FROM ai_employee_learning_questions
+      WHERE bot_id=$1 AND id=$2`,[String(botId),String(questionId)]);
+    return rows[0]||null;
+  },
+  addAiEmployeeLearningWaiter: async (questionId,botId,nodeId,contact,channel) => {
+    const who=String(contact||"").trim();
+    if(!questionId||!who) return null;
+    const {rows}=await pool.query(`INSERT INTO ai_employee_learning_waiters
+      (question_id,bot_id,node_id,contact,channel) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT DO NOTHING RETURNING id`,
+      [String(questionId),String(botId),String(nodeId),who,String(channel||"")]);
+    return rows[0]||null;
+  },
+  // Claim the people waiting on a question: returns them and marks them answered in one
+  // statement, so a retry or a second owner reply cannot message the same customer twice.
+  //
+  // olderThanHours limits the claim to customers who have waited that long. The timeout
+  // sweep needs it: without a cutoff it would also sweep up someone who asked seconds
+  // ago and tell them nobody could answer. An actual answer passes no cutoff, because
+  // everyone waiting should receive it.
+  claimAiEmployeeLearningWaiters: async (questionId,olderThanHours=null) => {
+    if(!questionId) return [];
+    const cutoff=olderThanHours==null?null:Math.max(0,Math.trunc(Number(olderThanHours)||0));
+    const {rows}=await pool.query(`UPDATE ai_employee_learning_waiters
+      SET status='answered',answered_at=now()
+      WHERE question_id=$1 AND status='waiting'
+        AND ($2::int IS NULL OR created_at <= now() - make_interval(hours => $2::int))
+      RETURNING contact,channel`,[String(questionId),cutoff]);
+    return rows;
+  },
+  // --- Bookings, across every bot in the workspace --------------------------
+  // The calendar is a workspace view: an owner thinks in days, not in which bot took
+  // the booking, so the bot's name travels with each row instead of scoping the query.
+  listBookingsForOwner: async (userId, from, to) => {
+    const { rows } = await pool.query(
+      `SELECT b.id, b.bot_id, f.name AS bot_name, b.node_id, b.contact, b.customer_name, b.customer_phone,
+              b.booking_date, b.booking_time, b.status, b.notes, b.timezone, b.created_at
+         FROM ai_employee_bookings b JOIN flows f ON f.id = b.bot_id
+        WHERE f.user_id = $1 AND b.booking_date >= $2::date AND b.booking_date <= $3::date
+        ORDER BY b.booking_date ASC, b.booking_time ASC NULLS FIRST
+        LIMIT 1000`,
+      [String(userId), String(from), String(to)]);
+    return rows;
+  },
+  setBookingStatusForOwner: async (userId, bookingId, status) => {
+    const { rows } = await pool.query(
+      `UPDATE ai_employee_bookings b SET status = $3, updated_at = now()
+         FROM flows f
+        WHERE f.id = b.bot_id AND f.user_id = $1 AND b.id = $2
+        RETURNING b.id, b.status`,
+      [String(userId), String(bookingId), String(status)]);
+    return rows[0] || null;
+  },
+
+  // --- Product library ------------------------------------------------------
+  listCatalogProducts: async (userId, limit = 1000) => {
+    const { rows } = await pool.query(
+      `SELECT id,name,price,currency,stock,description,image,created_at,updated_at
+         FROM catalog_products WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2`,
+      [String(userId), Number(limit) || 1000]);
+    return rows;
+  },
+  countCatalogProducts: async (userId) => {
+    const { rows } = await pool.query("SELECT COUNT(*)::int AS total FROM catalog_products WHERE user_id=$1", [String(userId)]);
+    return rows[0]?.total || 0;
+  },
+  // Every field is stored as given except for trimming and length caps — a price is
+  // text because "₹1,999" and "From 500" are both things businesses actually write.
+  saveCatalogProduct: async (userId, product, productId = null) => {
+    const value = (field, max) => String(product?.[field] ?? "").trim().slice(0, max);
+    const name = value("name", 120);
+    if (!name) throw new Error("product_name_required");
+    const fields = [name, value("price", 40), value("currency", 8) || "₹", value("stock", 24), value("description", 600), value("image", 600)];
+    if (productId) {
+      const { rows } = await pool.query(
+        `UPDATE catalog_products SET name=$3,price=$4,currency=$5,stock=$6,description=$7,image=$8,updated_at=now()
+          WHERE id=$1 AND user_id=$2 RETURNING id,name,price,currency,stock,description,image,created_at,updated_at`,
+        [String(productId), String(userId), ...fields]);
+      if (!rows[0]) throw new Error("product_not_found");
+      return rows[0];
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO catalog_products (user_id,name,price,currency,stock,description,image)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,price,currency,stock,description,image,created_at,updated_at`,
+      [String(userId), ...fields]);
+    return rows[0];
+  },
+  deleteCatalogProduct: async (userId, productId) => {
+    if (!/^\d+$/.test(String(productId || ""))) return false;
+    const { rowCount } = await pool.query("DELETE FROM catalog_products WHERE id=$1 AND user_id=$2", [String(productId), String(userId)]);
+    return rowCount > 0;
+  },
+
+  // --- AI Employee Pro: daily updates ---------------------------------------
+  addAiEmployeeDailyUpdate: async (botId,nodeId,body,{source="dashboard",hours=24}={}) => {
+    const text=String(body||"").replace(/\s+/g," ").trim().slice(0,600);
+    if(!text) throw new Error("update_body_required");
+    // hours <= 0 pins the note until the owner removes it; anything else expires itself.
+    const ttl=Number(hours);
+    const {rows}=await pool.query(`INSERT INTO ai_employee_daily_updates (bot_id,node_id,body,source,expires_at)
+      VALUES ($1,$2,$3,$4,CASE WHEN $5::int > 0 THEN now() + make_interval(hours => $5::int) ELSE NULL END)
+      RETURNING id,body,source,created_at,expires_at`,
+      [String(botId),String(nodeId),text,String(source).slice(0,32),Number.isFinite(ttl)?Math.trunc(ttl):24]);
+    return rows[0];
+  },
+  listAiEmployeeDailyUpdates: async (botId,nodeId,{liveOnly=true,limit=20}={}) => {
+    const {rows}=await pool.query(`SELECT id,body,source,created_at,expires_at
+      FROM ai_employee_daily_updates WHERE bot_id=$1 AND node_id=$2
+        AND ($3::bool IS NOT TRUE OR expires_at IS NULL OR expires_at > now())
+      ORDER BY created_at DESC LIMIT $4`,
+      [String(botId),String(nodeId),liveOnly,Number(limit)||20]);
+    return rows;
+  },
+  deleteAiEmployeeDailyUpdate: async (botId,nodeId,updateId) => {
+    if(!/^\d+$/.test(String(updateId||""))) return false;
+    const {rowCount}=await pool.query(`DELETE FROM ai_employee_daily_updates
+      WHERE bot_id=$1 AND node_id=$2 AND id=$3`,[String(botId),String(nodeId),String(updateId)]);
+    return rowCount>0;
+  },
+
+  // --- AI Employee Pro: dynamic record schema -------------------------------
+  // Learned from each record written, so the stored shape describes itself. Values are
+  // only sampled to show the owner what a field looks like — a short, redacted example.
+  registerAiEmployeeRecordFields: async (botId,nodeId,data) => {
+    if(!data||typeof data!=="object"||Array.isArray(data)) return 0;
+    const entries=Object.entries(data).slice(0,40);
+    if(!entries.length) return 0;
+    const SENSITIVE=/(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+    const rows=[];
+    for(const [rawKey,value] of entries){
+      const field=String(rawKey).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,64);
+      if(!field||SENSITIVE.test(field)) continue;
+      const kind=value==null?"text":Array.isArray(value)?"list":typeof value==="number"?"number":typeof value==="boolean"?"boolean":
+        /^\d{4}-\d{2}-\d{2}/.test(String(value))?"date":"text";
+      const sample=SENSITIVE.test(String(value))?"":String(typeof value==="object"?JSON.stringify(value):value).slice(0,60);
+      rows.push([field,kind,sample]);
+    }
+    if(!rows.length) return 0;
+    const values=rows.map((_,i)=>`($1,$2,$${i*3+3},$${i*3+4},$${i*3+5})`).join(",");
+    await pool.query(`INSERT INTO ai_employee_record_fields (bot_id,node_id,field,kind,sample) VALUES ${values}
+      ON CONFLICT (bot_id,node_id,field) DO UPDATE SET
+        occurrences=ai_employee_record_fields.occurrences+1,
+        last_seen=now(),
+        sample=CASE WHEN EXCLUDED.sample<>'' THEN EXCLUDED.sample ELSE ai_employee_record_fields.sample END`,
+      [String(botId),String(nodeId),...rows.flat()]);
+    return rows.length;
+  },
+  listAiEmployeeRecordFields: async (botId,nodeId,limit=40) => {
+    const {rows}=await pool.query(`SELECT field,kind,occurrences,sample,first_seen,last_seen
+      FROM ai_employee_record_fields WHERE bot_id=$1 AND node_id=$2
+      ORDER BY occurrences DESC,field ASC LIMIT $3`,[String(botId),String(nodeId),Number(limit)||40]);
+    return rows;
+  },
+
+  // --- AI Employee Pro: who this customer is --------------------------------
+  // One round trip for the things a human colleague would simply remember: how long
+  // they have been a customer, how often they talk to us, and their appointments.
+  // sessionKey identifies the conversation; bookingContact is the phone the booking
+  // rows were written under — the two differ, and a profile needs both.
+  getAiEmployeeCustomerProfile: async (botId,nodeId,sessionKey,bookingContact) => {
+    const who=String(sessionKey||"");
+    const booked=String(bookingContact||sessionKey||"");
+    if(!who) return null;
+    const [chat,bookings]=await Promise.all([
+      pool.query(`SELECT count(*)::int AS messages,min(ts) AS first_seen,max(ts) AS last_seen
+        FROM chat_messages WHERE bot_id=$1 AND session_key=$2 AND direction='in'`,[String(botId),who]),
+      pool.query(`SELECT booking_date,booking_time,status,timezone
+        FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND contact=ANY($3::text[])
+        ORDER BY booking_date DESC LIMIT 5`,[String(botId),String(nodeId),[...new Set([who,booked])]]).catch(()=>({rows:[]})),
+    ]);
+    const stats=chat.rows[0]||{};
+    if(!Number(stats.messages) && !bookings.rows.length) return null;
+    return {messages:Number(stats.messages||0),firstSeen:stats.first_seen||null,lastSeen:stats.last_seen||null,bookings:bookings.rows};
+  },
+
+  // Customers still waiting on a question the owner has not answered, grouped by the
+  // question so one timeout message can cover everyone who asked it.
+  listStaleAiEmployeeLearningWaiters: async (hours,limit=50) => {
+    const {rows}=await pool.query(`
+      SELECT w.question_id,w.bot_id,w.node_id,q.question,MIN(w.created_at) AS oldest_waiting,
+             json_agg(json_build_object('contact',w.contact,'channel',w.channel)) AS waiters
+        FROM ai_employee_learning_waiters w
+        JOIN ai_employee_learning_questions q ON q.id=w.question_id
+       WHERE w.status='waiting' AND q.status='open'
+         AND w.created_at <= now() - make_interval(hours => $1::int)
+       GROUP BY w.question_id,w.bot_id,w.node_id,q.question
+       ORDER BY w.question_id LIMIT $2`,[Number(hours)||24,Number(limit)||50]);
+    return rows;
+  },
+  // Appointments starting within the lead window that have not been reminded yet.
+  // Date-only bookings are skipped: without a time there is no sensible moment to
+  // remind at, and guessing one would wake customers at the wrong hour.
+  listDueAiEmployeeBookingReminders: async (leadMinutes=120,limit=50) => {
+    const start=`COALESCE(b.starts_at,((b.booking_date::text||' '||b.booking_time)::timestamp AT TIME ZONE b.timezone))`;
+    const {rows}=await pool.query(`
+      SELECT b.id,b.bot_id,b.node_id,b.contact,b.customer_name,b.customer_phone,
+             b.booking_date,b.booking_time,b.timezone,${start} AS starts_at_effective
+        FROM ai_employee_bookings b
+       WHERE b.status='confirmed' AND b.reminded_at IS NULL
+         AND (b.starts_at IS NOT NULL OR b.booking_time IS NOT NULL)
+         AND ${start} > now()
+         AND ${start} <= now() + make_interval(mins => $1::int)
+       ORDER BY starts_at_effective ASC LIMIT $2`,[Number(leadMinutes)||120,Number(limit)||50]);
+    return rows;
+  },
+  markAiEmployeeBookingReminded: async (bookingId) => {
+    const {rowCount}=await pool.query(`UPDATE ai_employee_bookings SET reminded_at=now()
+      WHERE id=$1 AND reminded_at IS NULL`,[String(bookingId)]);
+    return rowCount>0;
+  },
+  addAiEmployeeVerifiedKnowledge: async (botId,nodeId,question,answer) => {
+    const q=String(question||"").replace(/\s+/g," ").trim().slice(0,1200);
+    const a=String(answer||"").trim().slice(0,6000);
+    if(!q||!a) throw new Error("question_and_answer_required");
+    const {rows}=await pool.query(`INSERT INTO ai_employee_verified_knowledge
+      (bot_id,node_id,question,answer,status) VALUES ($1,$2,$3,$4,'active')
+      RETURNING id,question,answer,created_at,updated_at`,[String(botId),String(nodeId),q,a]);
+    return rows[0];
   },
   listAiEmployeeVerifiedKnowledge: async (botId,nodeId) => {
     const {rows}=await pool.query(`SELECT id,question,answer,created_at,updated_at
@@ -800,8 +1143,26 @@ module.exports = {
     const {rows}=await pool.query("SELECT settings FROM ai_employee_settings WHERE bot_id=$1 AND node_id=$2",[String(botId),String(nodeId)]);
     return rows[0]?.settings || {};
   },
-  setAiEmployeeSettings: async (botId,nodeId,settings) => {
+  // pro: only an ai_employee_pro node stores the owner-loop settings. An original
+  // block writes the exact four-key object it has always written — nothing new appears
+  // in its row, even unread.
+  setAiEmployeeSettings: async (botId,nodeId,settings,pro=false) => {
+    // Whitelist: anything not named here is dropped, so a new setting must be added
+    // both to this shape and to whoever reads it.
     const safe={captureInstructions:String(settings?.captureInstructions||"").slice(0,5000),tone:["professional","friendly","casual","empathetic","custom"].includes(settings?.tone)?settings.tone:"friendly",customTone:String(settings?.customTone||"").slice(0,1000),enabled:settings?.enabled!==false};
+    if(pro){
+      const reminderMinutes=Math.trunc(Number(settings?.bookingReminderMinutes));
+      const followUpHours=settings?.learningFollowUpHours==null||settings.learningFollowUpHours===""?24:Math.trunc(Number(settings.learningFollowUpHours));
+      // Owner-in-the-loop learning: who gets escalations, and whether they are sent.
+      safe.learningOwnerNumbers=require("./ai-employee-learning").ownerNumbers(settings);
+      safe.learningOwnerAlerts=settings?.learningOwnerAlerts!==false;
+      // Appointment reminder lead time in minutes; 0 (or absent) means no reminders.
+      // Capped at a week, below which an out-of-range value is treated as "off".
+      safe.bookingReminderMinutes=Number.isFinite(reminderMinutes)&&reminderMinutes>0&&reminderMinutes<=10080?reminderMinutes:0;
+      // How long a customer may wait on an unanswered escalation before the employee
+      // goes back and says so. Absent means the default (24h); 0 means never.
+      safe.learningFollowUpHours=Number.isFinite(followUpHours)&&followUpHours>=0&&followUpHours<=168?followUpHours:24;
+    }
     const {rows}=await pool.query(`INSERT INTO ai_employee_settings (bot_id,node_id,settings) VALUES ($1,$2,$3::jsonb)
       ON CONFLICT (bot_id,node_id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now() RETURNING settings`,
       [String(botId),String(nodeId),JSON.stringify(safe)]);
@@ -1206,9 +1567,9 @@ module.exports = {
 
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, language, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, COALESCE($15, '{}'::jsonb), COALESCE($16, 'en'), now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -1222,6 +1583,9 @@ module.exports = {
          active     = COALESCE($10, flows.active),
          user_id    = COALESCE($11, flows.user_id),
          voice_input_enabled = COALESCE($13, flows.voice_input_enabled),
+         wasender   = COALESCE($14, flows.wasender),
+         system_messages = COALESCE($15, flows.system_messages),
+         language   = COALESCE($16, flows.language),
          updated_at = now()
        RETURNING *`,
       [
@@ -1238,6 +1602,9 @@ module.exports = {
         flow.userId ?? null,
         flow.whinta ? JSON.stringify(flow.whinta) : null,
         typeof flow.voiceInputEnabled === "boolean" ? flow.voiceInputEnabled : null,
+        flow.wasender ? JSON.stringify(flow.wasender) : null,
+        flow.systemMessages ? JSON.stringify(require("./system-messages").sanitize(flow.systemMessages)) : null,
+        flow.language ? require("./wording-packs").normalizeLanguage(flow.language) : null,
       ]
     );
     dropFlow(flow.id);
@@ -1625,6 +1992,15 @@ module.exports = {
     );
   },
 
+  // One contact's saved variables, which outlive the chat session they were collected
+  // in — a cart checkout writes the order here, and the session is cleaned after 12
+  // hours. This is how a returning customer's name and last order are still known.
+  getBotVariablesForContact: async (botId, contact) => {
+    const { rows } = await pool.query(
+      `SELECT name, vars, updated_at FROM bot_variables WHERE bot_id = $1 AND contact = $2 LIMIT 1`,
+      [String(botId), String(contact)]);
+    return rows[0] || null;
+  },
   listBotVariables: async (botId, limit = 500) => {
     const { rows } = await pool.query(
       `SELECT phone, name, channel, vars, created_at, updated_at FROM bot_variables

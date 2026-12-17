@@ -39,6 +39,13 @@ function extractIncoming(body) {
   const audio = msg.audio || msg.voice || null;
   const audioUrl = audio?.link || audio?.url || audio?.download_url || audio?.downloadUrl || "";
   if (audio) return { from, text: "", id: msg.id, name: msg.from_name, type: "audio", audioUrl, audioId: audio.id || msg.id, mimeType: audio.mime_type || audio.mimeType || "audio/ogg" };
+  const image = msg.image || null;
+  if (image) {
+    const caption = String(image.caption || "");
+    return { from, text: caption, id: msg.id, name: msg.from_name, type: "image", caption,
+      imageUrl: image.link || image.url || image.download_url || image.downloadUrl || "",
+      imageId: image.id || msg.id, mimeType: image.mime_type || image.mimeType || "image/jpeg" };
+  }
   return { from, text: extractText(msg), id: msg.id, name: msg.from_name, type: "text" };
 }
 

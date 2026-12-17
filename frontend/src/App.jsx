@@ -6,6 +6,8 @@ import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
+import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
+import { t, setUiLanguage, useUiLanguage, uiLanguage } from "./i18n.js";
 import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
@@ -88,7 +90,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
-  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","bookings","wording","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
@@ -96,6 +98,19 @@ function Builder({ user, onAuthed, onLogout }) {
   const [aiEmployeePdfBusy, setAiEmployeePdfBusy] = useState(false);
   const [aiEmployeeMemoryRows, setAiEmployeeMemoryRows] = useState([]);
   const [aiEmployeeLearningRows, setAiEmployeeLearningRows] = useState([]);
+  // The product library is workspace-wide, so it loads with the page rather than with
+  // whichever bot happens to be open.
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [catalogImport, setCatalogImport] = useState(null);
+  const [catalogImportBusy, setCatalogImportBusy] = useState(false);
+  const [catalogLimit, setCatalogLimit] = useState(null);
+  const [catalogTick, setCatalogTick] = useState(0);
+  // Bookings are a workspace view: one month at a time, across every bot.
+  const [bookingMonth, setBookingMonth] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; });
+  const [bookings, setBookings] = useState([]);
+  const [bookingTick, setBookingTick] = useState(0);
+  const [wording, setWording] = useState(null);   // {defaults, base, groups, overrides, language}
+  const [wordingTick, setWordingTick] = useState(0);
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -103,7 +118,7 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
     Promise.all(employees.map(async n => {
       try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:"AI Employee"})); }
       catch { return []; }
@@ -113,16 +128,73 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "learning" || !botId) { setAiEmployeeLearningRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
     Promise.all(employees.map(async n => {
+      const label = n.type === "ai_sales_employee" ? "AI Sales Employee" : n.type === "ai_employee_pro" ? "AI Employee Pro" : n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
       try {
-        const result = await api.aiEmployeeLearning(botId,n.id);
-        return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:result.questions||[],knowledge:result.knowledge||[]};
-      } catch { return {nodeId:n.id,employeeLabel:n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee",questions:[],knowledge:[],error:true}; }
+        // Settings ride along with the questions: the owner numbers that receive
+        // escalations belong on the same page where those questions are answered.
+        // Daily updates and the learned record shape are Pro-only routes, so an
+        // original block never asks for them.
+        const isPro = ["ai_employee_pro", "ai_sales_employee"].includes(n.type);
+        const [result, settings, pro] = await Promise.all([
+          api.aiEmployeeLearning(botId,n.id),
+          api.aiEmployeeSettings(botId,n.id).catch(() => ({})),
+          isPro ? api.aiEmployeeUpdates(botId,n.id).catch(() => ({updates:[],fields:[]})) : Promise.resolve({updates:[],fields:[]}),
+        ]);
+        return {nodeId:n.id,employeeLabel:label,isPro,questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{},updates:pro.updates||[],fields:pro.fields||[]};
+      } catch { return {nodeId:n.id,employeeLabel:label,isPro:["ai_employee_pro","ai_sales_employee"].includes(n.type),questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
     })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
   const refreshLearning = () => setLearningRefreshTick(value => value + 1);
+  useEffect(() => {
+    if (workspacePage !== "catalog") return;
+    let active = true;
+    api.catalogProducts()
+      .then(result => { if (!active) return; setCatalogProducts(result.products || []); setCatalogLimit(result.limit ?? null); })
+      .catch(() => { if (active) setCatalogProducts([]); });
+    return () => { active = false; };
+  }, [workspacePage, catalogTick]);
+  const refreshCatalog = () => setCatalogTick(value => value + 1);
+
+  // The language the bot answers in on its own behalf. Offered in both top bars, so
+  // the handler lives here rather than beside either of them.
+  async function changeBotLanguage(code) {
+    setBotLanguage(code);
+    setUiLanguage(code);   // one control: the bot's language and the site's language
+    setLangBusy(true);
+    try {
+      // Saved bots switch right away; an unsaved one carries the choice to its first save.
+      if (botId) {
+        await api.saveBotLanguage(botId, code);
+        setWording(null);
+        setWordingTick(tick => tick + 1);   // the wording page reloads against the new language
+        flash(t("Bot now answers in {lang}.", { lang: languageName(code) }));
+      } else setDirty(true);
+    } catch (e) {
+      flash(t("Could not change language: ") + e.message, true);
+    } finally { setLangBusy(false); }
+  }
+
+  useEffect(() => {
+    if (workspacePage !== "wording" || !botId) { setWording(null); return; }
+    let active = true;
+    api.systemMessages(botId).then(r => { if (active) setWording(r); }).catch(() => { if (active) setWording(null); });
+    return () => { active = false; };
+  }, [workspacePage, botId, wordingTick]);
+  useEffect(() => {
+    if (workspacePage !== "bookings") return;
+    let active = true;
+    const pad = (n) => String(n).padStart(2, "0");
+    const { year, month } = bookingMonth;
+    const from = `${year}-${pad(month + 1)}-01`;
+    const to = `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`;
+    api.bookings(from, to)
+      .then(result => { if (active) setBookings(result.bookings || []); })
+      .catch(() => { if (active) setBookings([]); });
+    return () => { active = false; };
+  }, [workspacePage, bookingMonth, bookingTick]);
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
@@ -136,16 +208,30 @@ function Builder({ user, onAuthed, onLogout }) {
   const [greenCreds, setGreenCreds] = useState({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
   const [whapiCreds, setWhapiCreds] = useState({ token: "", apiUrl: "https://gate.whapi.cloud" });
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
+  const [wasenderCreds, setWasenderCreds] = useState({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
   const [activation, setActivation] = useState(null); // {webhook, verifyToken?}
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
+  // Starts at the language the site is already in, so the picker never disagrees with
+  // what is on screen before a bot is opened.
+  const [botLanguage, setBotLanguage] = useState(uiLanguage());
+  const [langBusy, setLangBusy] = useState(false);
+  useUiLanguage();   // re-render the builder chrome when the site language changes
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [micRecording, setMicRecording] = useState(false);
   const [micBusy, setMicBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [voiceUsage, setVoiceUsage] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
+  // /api/ai/usage omits daily/monthly entirely when token budgeting does not apply
+  // (every plan outside starter/test_1rs), yet Connect to WhatsApp and test still shows
+  // Free users their explicit zero balances — so read the counters through a zeroed
+  // default rather than off the response, which would crash the whole builder.
+  const NO_TOKENS = { input: 0, output: 0, cachedInput: 0 };
+  const aiDaily = aiUsage?.daily || NO_TOKENS;
+  const aiMonthly = aiUsage?.monthly || NO_TOKENS;
   const micRecorderRef = useRef(null);
   const micStreamRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -178,8 +264,8 @@ function Builder({ user, onAuthed, onLogout }) {
     let done = "1";
     try { done = localStorage.getItem("flowbot_tour_done"); } catch { /* private mode */ }
     if (!isMobile && !done) {
-      const t = setTimeout(() => setTourStep(0), 900);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => setTourStep(0), 900);
+      return () => clearTimeout(timer);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const openTour = () => { setTab(0); setAiPanel(false); setShowPalette(false); setTourStep(0); };
@@ -252,14 +338,14 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => { setReplay(null); }, [botId]);
   useEffect(() => {
     if (!replay?.playing) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setReplay((r) => {
         if (!r) return r;
         if (r.idx >= r.trail.length - 1) return { ...r, playing: false };
         return { ...r, idx: r.idx + 1 };
       });
     }, 900);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [replay?.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = replay?.trail[replay.idx]?.node;
@@ -362,11 +448,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const openConvo = (key) => { setInboxSel(key); setInboxThread(null); refreshThread(botId, key); };
   useEffect(() => {
     if (!inboxOpen || !botId) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       refreshInbox(botId);
       if (inboxSel) refreshThread(botId, inboxSel);
     }, 4000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [inboxOpen, inboxSel, botId]); // eslint-disable-line react-hooks/exhaustive-deps
   async function sendAgentReply() {
     const msg = inboxInput.trim();
@@ -394,8 +480,8 @@ function Builder({ user, onAuthed, onLogout }) {
   }
   useEffect(() => {
     if (!bcOpen || !botId) return;
-    const t = setInterval(() => api.broadcasts(botId).then(setBcInfo).catch(() => {}), 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => api.broadcasts(botId).then(setBcInfo).catch(() => {}), 5000);
+    return () => clearInterval(timer);
   }, [bcOpen, botId]);
   async function sendBroadcast() {
     const msg = bcMsg.trim();
@@ -432,8 +518,8 @@ function Builder({ user, onAuthed, onLogout }) {
     if (!dataOpen) return;
     const load = () => (dataMode === "shared" ? api.sharedData(dataKey) : api.botData(botId));
     if (dataMode === "own" && !botId) return;
-    const t = setInterval(() => load().then((d) => setDataInfo((old) => ({ ...(old || {}), ...d }))).catch(() => {}), 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => load().then((d) => setDataInfo((old) => ({ ...(old || {}), ...d }))).catch(() => {}), 5000);
+    return () => clearInterval(timer);
   }, [dataOpen, dataMode, dataKey, botId]);
   // /app?data=KEY — a shared data link: log in first, then show the table read-only
   useEffect(() => {
@@ -454,7 +540,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || !["ai_employee", "ai_employee_sarvam"].includes(selNode?.type)) {
+    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
@@ -555,7 +641,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
   const webhookFor = (p, id) =>
-    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : `/whatsapp/${id}`;
+    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : p === "wasender" ? `/wasender/webhook/${id}` : `/whatsapp/${id}`;
 
   /* ---------- persistence ---------- */
   // Returns the bot id on success, null on failure (avoids stale-state reads
@@ -566,9 +652,9 @@ function Builder({ user, onAuthed, onLogout }) {
     try {
       let id = botId;
       if (id) {
-        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled });
+        await api.updateFlow(id, { name: botName, nodes, edges, voiceInputEnabled, language: botLanguage });
       } else {
-        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled });
+        const created = await api.createFlow({ name: botName, nodes, edges, voiceInputEnabled, language: botLanguage });
         id = created.id;
         setBotId(id);
       }
@@ -597,6 +683,8 @@ function Builder({ user, onAuthed, onLogout }) {
       setBotId(f.id); setBotName(f.name); setNodes(loadedNodes); setEdges(loadedEdges);
       setActivated(!!f.active);
       setVoiceInputEnabled(f.voiceInputEnabled === true);
+      setBotLanguage(f.language || "en");
+      setUiLanguage(f.language || "en");
       setVoiceUsage(null);
       setProvider(f.provider || "meta");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
@@ -608,6 +696,7 @@ function Builder({ user, onAuthed, onLogout }) {
       });
       setWhapiCreds({ token: "", apiUrl: f.whapi?.apiUrl || "https://gate.whapi.cloud" });
       setWhintaCreds({ token: "", apiUrl: f.whinta?.apiUrl || "https://app.whinta.com/api" });
+      setWasenderCreds({ apiKey: "", apiUrl: f.wasender?.apiUrl || "https://www.wasenderapi.com/api", webhookSecret: "" });
       setActivation(f.active ? { webhook: webhookFor(f.provider, f.id), verifyToken: f.meta?.verifyToken } : null);
       setDirty(false); setSel(null); setChat([]); setTab(0);
       flash("📂 Loaded: " + f.name);
@@ -615,25 +704,26 @@ function Builder({ user, onAuthed, onLogout }) {
   }
 
   function newFlow() {
-    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false);
+    setBotId(null); setBotName("My WhatsApp Bot"); setVoiceInputEnabled(false); setBotLanguage(uiLanguage());
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
     setGreenCreds({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
     setWhapiCreds({ token: "", apiUrl: "https://gate.whapi.cloud" });
     setWhintaCreds({ token: "", apiUrl: "https://app.whinta.com/api" });
+    setWasenderCreds({ apiKey: "", apiUrl: "https://www.wasenderapi.com/api", webhookSecret: "" });
     setActivation(null);
     setDirty(true); setSel(null); setChat([]); setTab(0);
   }
 
   function loadTemplate(key) {
-    const t = TEMPLATES[key];
-    if (!t) return;
+    const tpl = TEMPLATES[key];
+    if (!tpl) return;
     newFlow();
-    setBotName(t.name);
-    setNodes(t.nodes());
-    setEdges(t.edges());
-    flash(`${t.emoji} Template loaded: ${t.name} — hit Save to keep it`);
+    setBotName(tpl.name);
+    setNodes(tpl.nodes());
+    setEdges(tpl.edges());
+    flash(`${tpl.emoji} Template loaded: ${tpl.name} — hit Save to keep it`);
   }
 
   /* ---------- tab switching (auto-saves before code/activate) ---------- */
@@ -748,7 +838,8 @@ function Builder({ user, onAuthed, onLogout }) {
     const view = canvasRef.current;
     const baseX = (view?.scrollLeft || 0) + 120;
     const baseY = (view?.scrollTop || 0) + 80;
-    const n = { id: uid(), type, x: baseX + Math.random() * 120, y: baseY + Math.random() * 140, config: NODE_TYPES[type].defaults() };
+    // Defaults see the canvas so a block can number itself against its own kind.
+    const n = { id: uid(), type, x: baseX + Math.random() * 120, y: baseY + Math.random() * 140, config: NODE_TYPES[type].defaults(nodes) };
     setNodes((ns) => [...ns, n]); setSel(n.id); markDirty();
     return true;
   };
@@ -816,6 +907,8 @@ function Builder({ user, onAuthed, onLogout }) {
               ? { provider: "whapi", ...whapiCreds }
               : provider === "whinta"
                 ? { provider: "whinta", ...whintaCreds }
+                : provider === "wasender"
+                  ? { provider: "wasender", ...wasenderCreds }
             : creds;
       payload.voiceInputEnabled = voiceInputEnabled;
       const r = await api.activate(botId, payload);
@@ -1015,6 +1108,8 @@ function Builder({ user, onAuthed, onLogout }) {
           ? whapiCreds.token
           : provider === "whinta"
             ? whintaCreds.token
+            : provider === "wasender"
+              ? wasenderCreds.apiKey
         : creds.sid && creds.token && creds.number;
 
   return (
@@ -1030,6 +1125,29 @@ function Builder({ user, onAuthed, onLogout }) {
       onApproveLearning={async (nodeId, questionId, answer) => { await api.approveAiEmployeeLearning(botId,nodeId,questionId,answer); refreshLearning(); }}
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
+      onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      botLanguage={botLanguage}
+      onChangeBotLanguage={changeBotLanguage}
+      wording={wording}
+      onSaveWording={async (overrides) => {
+        const saved = await api.saveSystemMessages(botId, overrides);
+        setWording(w => w ? { ...w, overrides: saved.overrides || {} } : w);
+      }}
+      bookings={bookings}
+      bookingMonth={bookingMonth}
+      onChangeBookingMonth={setBookingMonth}
+      onSetBookingStatus={async (id, status) => { await api.setBookingStatus(id, status); setBookingTick(v => v + 1); }}
+      catalogProducts={catalogProducts}
+      catalogLimit={catalogLimit}
+      onSaveProduct={async (product) => {
+        if (product.id) await api.updateCatalogProduct(product.id, product);
+        else await api.addCatalogProduct(product);
+        refreshCatalog();
+      }}
+      onDeleteProduct={async (id) => { await api.deleteCatalogProduct(id); refreshCatalog(); }}
+      onUploadProductImage={(file) => api.uploadMiniStoreImage(file)}
+      onAddDailyUpdate={async (nodeId, body, hours) => { await api.addAiEmployeeUpdate(botId,nodeId,body,hours); refreshLearning(); }}
+      onDeleteDailyUpdate={async (nodeId, updateId) => { await api.deleteAiEmployeeUpdate(botId,nodeId,updateId); refreshLearning(); }}
       onLoadAIEmployeeHistory={(nodeId, recordId) => api.aiEmployeeRecordHistory(botId, nodeId, recordId)}
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
@@ -1059,30 +1177,37 @@ function Builder({ user, onAuthed, onLogout }) {
             {!isMobile && <div style={{ fontSize: 10.5, color: "#64748b" }}>flowchart → WhatsApp bot · no AI needed</div>}
           </div>
           <input style={{ ...S.input, width: isMobile ? 120 : 190 }} value={botName}
-            onChange={(e) => { setBotName(e.target.value); markDirty(); }} placeholder="Bot name" />
+            onChange={(e) => { setBotName(e.target.value); markDirty(); }} placeholder={t("Bot name")} />
           <button data-tour="save" style={S.ghostBtn} onClick={saveFlow} disabled={busy}>
-            {dirty ? "💾 Save*" : "✓ Saved"}
+            {dirty ? t("💾 Save*") : t("✓ Saved")}
           </button>
           <select style={{ ...S.input, width: isMobile ? 130 : 160 }} value=""
             onChange={(e) => e.target.value && loadFlow(e.target.value)}>
-            <option value="">📂 Open saved bot…</option>
+            <option value="">{t("📂 Open saved bot…")}</option>
             {savedFlows.map((f) => (
               <option key={f.id} value={f.id}>{f.name} {f.active ? "· live" : ""}</option>
             ))}
           </select>
-          <button style={S.ghostBtn} onClick={newFlow}>+ New</button>
+          <button style={S.ghostBtn} onClick={newFlow}>{t("+ New")}</button>
+          <select style={{ ...S.input, width: isMobile ? 116 : 150 }} value={botLanguage} disabled={langBusy}
+            title={t("The language your bot answers in on its own — menus, errors, cart lines")}
+            onChange={(e) => changeBotLanguage(e.target.value)}>
+            {BOT_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>{lang.flag} {lang.native}</option>
+            ))}
+          </select>
           <select style={{ ...S.input, width: isMobile ? 130 : 180 }} value=""
             onChange={(e) => e.target.value && loadTemplate(e.target.value)}>
-            <option value="">✨ Start from template…</option>
-            {Object.entries(TEMPLATES).map(([k, t]) => (
-              <option key={k} value={k}>{t.emoji} {t.name}</option>
+            <option value="">{t("✨ Start from template…")}</option>
+            {Object.entries(TEMPLATES).map(([k, tpl]) => (
+              <option key={k} value={k}>{tpl.emoji} {tpl.name}</option>
             ))}
           </select>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
-            ✨ AI Builder
+            {t("✨ AI Builder")}
           </button>
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
@@ -1092,19 +1217,19 @@ function Builder({ user, onAuthed, onLogout }) {
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🩺 Flow Doctor
+              {t("🩺 Flow Doctor")}
             </button>
           )}
           {tab === 0 && (
             <button onClick={runChaosTest}
               title="100 simulated messy customers — typos, emoji, blank messages, wrong numbers, out-of-range choices — hammer this draft to find where real customers would get stuck. Dry-run, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              🌪 Chaos Test
+              {t("🌪 Chaos Test")}
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6 }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((t, i) => (
-              <button key={t} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t}</button>
+            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((label, i) => (
+              <button key={label} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t(label)}</button>
             ))}
           </div>
           {!isMobile && (
@@ -1115,8 +1240,8 @@ function Builder({ user, onAuthed, onLogout }) {
               title={user.email}>
               👤 {user.name || user.email}
             </span>
-            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>⚙ Settings</button>
-            <button style={S.ghostBtn} onClick={handleLogout}>Log out</button>
+            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("⚙ Settings")}</button>
+            <button style={S.ghostBtn} onClick={handleLogout}>{t("Log out")}</button>
           </>) : (
             <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
           )}
@@ -1136,6 +1261,59 @@ function Builder({ user, onAuthed, onLogout }) {
 
       {toast && <div style={{ ...S.toast, background: toast.err ? "#fef2f2" : "#ecfdf5", borderColor: toast.err ? "#ef4444" : "#059669", color: toast.err ? "#b91c1c" : "#0f766e" }}>{toast.msg}</div>}
       
+      {/* Catalog picker: copies chosen products into the selected Store Catalog block,
+          respecting the per-block limit the plan already enforces on save. */}
+      {catalogImport && (
+        <div role="dialog" aria-modal="true" aria-label="Import products from your Catalog"
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", display: "grid", placeItems: "center", zIndex: 70, padding: 16 }}
+          onClick={(e) => { if (e.target === e.currentTarget) setCatalogImport(null); }}>
+          <div style={{ width: "min(560px, 100%)", maxHeight: "80vh", overflow: "auto", boxSizing: "border-box", borderRadius: 16, padding: 20, background: "#fff" }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>Import from your Catalog</div>
+            <p style={{ margin: "7px 0 14px", color: "#64748b", fontSize: 12, lineHeight: 1.6 }}>
+              Pick what this block should sell. They are copied in, so editing them here leaves your Catalog untouched.
+            </p>
+            {catalogImport.products.map((product) => {
+              const picked = !!catalogImport.picked[product.id];
+              return (
+                <label key={product.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 10px", borderRadius: 10, cursor: "pointer", border: picked ? "1px solid #86efac" : "1px solid #e2e8f0", background: picked ? "#f0fdf4" : "#fff", marginBottom: 7 }}>
+                  <input type="checkbox" checked={picked}
+                    onChange={() => setCatalogImport((old) => ({ ...old, picked: { ...old.picked, [product.id]: !old.picked[product.id] } }))} />
+                  {product.image && <img src={product.image} alt="" style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 8 }} />}
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ display: "block", fontSize: 12.5 }}>{product.name}</b>
+                    <small style={{ color: "#64748b", fontSize: 11 }}>
+                      {[product.price ? `${product.currency || ""}${product.price}` : "", String(product.stock || "").trim() ? `stock ${product.stock}` : ""].filter(Boolean).join(" · ")}
+                    </small>
+                  </span>
+                </label>
+              );
+            })}
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <button type="button" style={{ ...S.primaryBtn, flex: 1 }}
+                onClick={() => {
+                  const chosen = catalogImport.products.filter((p) => catalogImport.picked[p.id]);
+                  if (!chosen.length) { setCatalogImport(null); return; }
+                  const node = nodes.find((n) => n.id === catalogImport.nodeId);
+                  const existing = node?.config?.products || [];
+                  // Same shape the block already stores, so nothing downstream has to know
+                  // these came from the library.
+                  const incoming = chosen.map((p) => ({
+                    name: p.name, price: Number(String(p.price).replace(/[^\d.]/g, "")) || p.price || "",
+                    specifications: p.description || "", description: p.description || "",
+                    image: p.image || "", ...(String(p.stock || "").trim() ? { stock: p.stock } : {}),
+                  }));
+                  updateConfig(catalogImport.nodeId, { products: [...existing, ...incoming], currency: node?.config?.currency || chosen[0].currency || "₹" });
+                  flash(`${chosen.length} product${chosen.length === 1 ? "" : "s"} imported. Save the bot to keep them.`);
+                  setCatalogImport(null);
+                }}>
+                Import selected
+              </button>
+              <button type="button" style={{ ...S.secondaryBtn, flex: 1 }} onClick={() => setCatalogImport(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {premiumPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Upgrade to use premium block" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.55)" }}>
           <div style={{ width: "min(420px, 100%)", boxSizing: "border-box", borderRadius: 16, padding: 22, background: "#fff", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
@@ -1300,8 +1478,8 @@ function Builder({ user, onAuthed, onLogout }) {
                       {c.agentMode && <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 999, padding: "1px 7px", fontWeight: 700 }}>🧑 you</span>}
                       <span style={{ fontSize: 10.5, color: "#94a3b8", flexShrink: 0 }}>{fmtTs(c.lastTs)}</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
+                    <div style={{ fontSize: 11.5, color: c.lastDirection === "delivery_failed" ? "#b91c1c" : "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {c.lastDirection === "delivery_failed" ? "⚠️ Delivery failed: " : c.lastDirection === "in" ? "" : c.lastDirection === "agent" ? "🧑 " : "🤖 "}{c.lastBody}
                     </div>
                   </div>
                 ))}
@@ -1334,7 +1512,17 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6, background: "#f8fafc" }}>
                     {!inboxThread ? (
                       <div style={{ margin: "auto", fontSize: 12, color: "#94a3b8" }}>Loading…</div>
-                    ) : inboxThread.messages.map((m) => (
+                    ) : inboxThread.messages.map((m) => m.direction === "delivery_failed" ? (
+                      <div key={m.id} style={{ display: "flex", justifyContent: "center" }}>
+                        <div title={fmtTs(m.ts)} style={{
+                          maxWidth: "90%", padding: "6px 11px", borderRadius: 10, fontSize: 11, lineHeight: 1.5,
+                          whiteSpace: "pre-wrap", wordBreak: "break-word",
+                          background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b",
+                        }}>
+                          ⚠️ Delivery failed — the bot's reply was not actually sent: {m.body}
+                        </div>
+                      </div>
+                    ) : (
                       <div key={m.id} style={{ display: "flex", justifyContent: m.direction === "in" ? "flex-start" : "flex-end" }}>
                         <div title={fmtTs(m.ts)} style={{
                           maxWidth: "78%", padding: "7px 11px", borderRadius: 12, fontSize: 12.5, lineHeight: 1.5,
@@ -1797,10 +1985,10 @@ function Builder({ user, onAuthed, onLogout }) {
               </>
             ) : (
               BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.blocks.filter((key) => NODE_TYPES[key]).map((key) => {
-                const t = NODE_TYPES[key];
+                const info = NODE_TYPES[key];
                 return <button key={key} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && !hasPremiumAccess ? { borderColor: "#fbbf24", background: "#fffbeb" } : {}) }}>
-                  <span style={{ fontSize: 18 }}>{t.icon}</span>
-                  <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(t.color) }}>{t.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{t.desc}</span></span>
+                  <span style={{ fontSize: 18 }}>{info.icon}</span>
+                  <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(info.color) }}>{info.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{info.desc}</span></span>
                 </button>;
               })
             )}
@@ -1853,7 +2041,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </svg>
 
             {nodes.map((n) => {
-              const t = typeInfo(n);
+              const info = typeInfo(n);
               const selected = sel === n.id;
               const isConnectTarget = connecting && connecting.from !== n.id && n.type !== "welcome";
               // heatmap: tint each block by how much real traffic reaches it
@@ -1872,11 +2060,11 @@ function Builder({ user, onAuthed, onLogout }) {
                   style={{
                     ...S.node, left: n.x, top: n.y, height: nodeH(n),
                     borderColor: rp ? (rp.current ? "#7c3aed" : rp.visited ? "#c4b5fd" : "#e2e8f0")
-                      : isConnectTarget ? "#0f766e" : selected ? t.color : heat?.color || "#e2e8f0",
+                      : isConnectTarget ? "#0f766e" : selected ? info.color : heat?.color || "#e2e8f0",
                     borderStyle: heat && !heat.sess ? "dashed" : "solid",
                     opacity: rp && !rp.visited && !rp.current ? 0.35 : heat && !heat.sess ? 0.7 : 1,
                     boxShadow: rp?.current ? "0 0 0 4px #7c3aed44, 0 14px 34px rgba(124,58,237,.35)"
-                      : selected ? `0 0 0 2px ${t.color}55, 0 10px 24px rgba(15,23,42,.18)`
+                      : selected ? `0 0 0 2px ${info.color}55, 0 10px 24px rgba(15,23,42,.18)`
                       : heat?.color ? `0 0 0 2px ${heat.color}33, 0 8px 20px rgba(15,23,42,.08)`
                       : "0 8px 20px rgba(15,23,42,.08)",
                     transition: "opacity .3s ease, border-color .3s ease, box-shadow .3s ease",
@@ -1888,8 +2076,8 @@ function Builder({ user, onAuthed, onLogout }) {
                     if (connecting) { connectTo(n.id); return; }
                     setSel(n.id);
                   }}>
-                  <div style={{ ...S.nodeHeader, background: t.color + "30", color: shade(t.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
-                    <span>{t.icon} {t.label}</span>
+                  <div style={{ ...S.nodeHeader, background: info.color + "30", color: shade(info.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
+                    <span>{info.icon} {info.label}</span>
                     {n.type === "welcome" && <span style={S.entryBadge}>ENTRY</span>}
                   </div>
                   <div style={S.nodeBody}>
@@ -1923,8 +2111,8 @@ function Builder({ user, onAuthed, onLogout }) {
                   {Array.from({ length: outputCount(n) }).map((_, i) => (
                     <div key={i}
                       style={{
-                        ...S.port, right: -7, top: outPortPos(n, i).y - n.y - 7, background: t.color,
-                        boxShadow: connecting?.from === n.id && connecting?.port === i ? `0 0 0 4px ${t.color}55` : "none",
+                        ...S.port, right: -7, top: outPortPos(n, i).y - n.y - 7, background: info.color,
+                        boxShadow: connecting?.from === n.id && connecting?.port === i ? `0 0 0 4px ${info.color}55` : "none",
                       }}
                       onPointerDown={(e) => startConnect(e, n, i)}
                       title={outputCount(n) > 1 ? `drag to connect · ${portLabel(n, i)}` : "drag to connect"} />
@@ -2084,6 +2272,28 @@ function Builder({ user, onAuthed, onLogout }) {
                     config={selNode.config}
                     onChange={(patch) => updateConfig(selNode.id, patch)}
                   />
+                )}
+                {/* Import from the workspace catalog, so a product typed once is not
+                    retyped into every block that sells it. The block's own plan limit
+                    still decides how many fit. */}
+                {selNode.type === "store_catalog" && (
+                  <Field label="Import from your Catalog">
+                    <button style={{ ...S.secondaryBtn, width: "100%" }} disabled={catalogImportBusy}
+                      onClick={async () => {
+                        setCatalogImportBusy(true);
+                        try {
+                          const { products = [] } = await api.catalogProducts();
+                          if (!products.length) { flash("Your Catalog is empty — add products in the Catalog page first.", true); return; }
+                          setCatalogImport({ nodeId: selNode.id, products, picked: {} });
+                        } catch (error) { flash(error.message || "Could not load your Catalog.", true); }
+                        finally { setCatalogImportBusy(false); }
+                      }}>
+                      {catalogImportBusy ? "Loading…" : "📦 Pick products from Catalog"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 6, lineHeight: 1.5 }}>
+                      Products live in the Catalog page. Importing copies them in, so editing one here does not change your Catalog.
+                    </div>
+                  </Field>
                 )}
 
                 {selNode.type === "global_variables" && (<>
@@ -2476,16 +2686,6 @@ function Builder({ user, onAuthed, onLogout }) {
                       Enable AI data capture and record updates
                     </label>
                     <div style={{ fontSize: 11, color: "#64748b", marginTop: 7, lineHeight: 1.5 }}>Changes are saved with the bot. The employee stores task-related details only when this capture rule is filled in.</div>
-                  <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, marginTop: 12, background: "#f8fafc" }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a", marginBottom: 8 }}>Connect with Calendar and Clock</div>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
-                      <input type="checkbox" checked={selNode.config.schedulerEnabled === true} onChange={(e) => updateConfig(selNode.id, { schedulerEnabled: e.target.checked })} />
-                      Enable built-in Calendar & Clock
-                    </label>
-                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, lineHeight: 1.5 }}>
-                      Write in the PDF specifically which requests should use the scheduler. It will only be used for requests explicitly covered by those PDF instructions. Default: OFF.
-                    </div>
-                  </div>
                   </div>
                   <Field label="Greeting">
                     <textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} />
@@ -2509,9 +2709,9 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
-                {["ai_employee", "ai_employee_sarvam"].includes(selNode.type) && (<>
+                {["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode.type) && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
-                    ✓ {selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
+                    ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
@@ -2548,7 +2748,7 @@ function Builder({ user, onAuthed, onLogout }) {
                           }
                           setAiEmployeePdfBusy(true);
                           try {
-                            const flowId = botId || await ensureSaved();
+                            const flowId = await ensureSaved();
                             if (!flowId) throw new Error("Save this bot before uploading its PDF.");
                             const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
                             setAiEmployeePdf(result.document || null);
@@ -2568,6 +2768,54 @@ function Builder({ user, onAuthed, onLogout }) {
                     ) : (
                       <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
                     )}
+                  </div>
+                  <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(145deg, #ffffff 0%, #f8faff 100%)", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)", minWidth: 0, boxSizing: "border-box" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
+                      <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 11, background: "#eef2ff", color: "#4f46e5", fontSize: 18 }}>◷</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#f1f5f9", color: selNode.config.schedulerEnabled === true ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.schedulerEnabled === true ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.schedulerEnabled === true ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>Connect the built-in scheduler to this AI Employee.</div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} aria-pressed={selNode.config.schedulerEnabled === true} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.schedulerEnabled === true ? "1px solid #bbf7d0" : "1px solid #4338ca", borderRadius: 10, padding: "10px 14px", background: selNode.config.schedulerEnabled === true ? "#ecfdf5" : "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: selNode.config.schedulerEnabled === true ? "none" : "0 3px 8px rgba(79, 70, 229, 0.2)" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.schedulerEnabled === true ? "✓" : "+"}</span>
+                      {selNode.config.schedulerEnabled === true ? "Scheduler enabled · Turn off" : "Enable Scheduler"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
+                      Used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
+                    </div>
+                  </div>
+                  {/* Photo understanding. On by default: a customer who sends a picture of
+                      the thing they are asking about expects it to be looked at. */}
+                  <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(140deg,#f8fbff,#fff)" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
+                      <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 10, background: "#e0f2fe", fontSize: 18 }}>📷</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Read customer photos</div>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.imageReading !== false ? "#dcfce7" : "#f1f5f9", color: selNode.config.imageReading !== false ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.imageReading !== false ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.imageReading !== false ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>
+                          When a customer sends a picture — a prescription, a product, a damaged part — your employee reads it and answers about what it sees. A photo with no caption works too.
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => updateConfig(selNode.id, { imageReading: selNode.config.imageReading === false })} aria-pressed={selNode.config.imageReading !== false} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.imageReading !== false ? "1px solid #bbf7d0" : "1px solid #0284c7", borderRadius: 10, padding: "10px 14px", background: selNode.config.imageReading !== false ? "#ecfdf5" : "linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)", color: selNode.config.imageReading !== false ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.imageReading !== false ? "✓" : "📷"}</span>
+                      {selNode.config.imageReading !== false ? "Photo reading on · Turn off" : "Turn on photo reading"}
+                    </button>
+                    <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
+                      Each photo costs one extra AI call. Turn this off if your customers send pictures you do not want read.
+                    </div>
                   </div>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>Customer types <b>0</b> to leave the AI Employee and continue the flow.</div>
                 </>)}
@@ -2697,7 +2945,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee", "ai_employee_sarvam"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 
@@ -2748,12 +2996,12 @@ function Builder({ user, onAuthed, onLogout }) {
               <div className="fb-connect-heading" style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>AI token usage <span style={{fontSize:10,fontWeight:600,color:"#8290a5",marginLeft:6}}>Live usage</span></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
                 {[
-                  ["Daily input used", aiUsage.daily.input],
-                  ["Daily output used", aiUsage.daily.output],
-                  ["Monthly input used", aiUsage.monthly.input],
-                  ["Monthly output used", aiUsage.monthly.output],
-                  ["Daily cached input used", aiUsage.daily.cachedInput],
-                  ["Monthly cached input used", aiUsage.monthly.cachedInput],
+                  ["Daily input used", aiDaily.input],
+                  ["Daily output used", aiDaily.output],
+                  ["Monthly input used", aiMonthly.input],
+                  ["Monthly output used", aiMonthly.output],
+                  ["Daily cached input used", aiDaily.cachedInput],
+                  ["Monthly cached input used", aiMonthly.cachedInput],
                 ].map(([label, used]) => (
                   <div key={label} style={{ padding: "9px 10px", border: "1px solid #e2e8f0", borderRadius: 9, background: "#f8fafc" }}>
                     <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 3 }}>{label}</div>
@@ -2765,8 +3013,8 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
               {(() => {
                 const groups = [
-                  { title: "Daily tokens", values: [["Input", aiUsage.daily.input], ["Output", aiUsage.daily.output], ["Cached input", aiUsage.daily.cachedInput]] },
-                  { title: "Monthly tokens", values: [["Input", aiUsage.monthly.input], ["Output", aiUsage.monthly.output], ["Cached input", aiUsage.monthly.cachedInput]] },
+                  { title: "Daily tokens", values: [["Input", aiDaily.input], ["Output", aiDaily.output], ["Cached input", aiDaily.cachedInput]] },
+                  { title: "Monthly tokens", values: [["Input", aiMonthly.input], ["Output", aiMonthly.output], ["Cached input", aiMonthly.cachedInput]] },
                 ];
                 return <div className="fb-connect-token-chart">{groups.map((group) => {
                   const max = Math.max(1, ...group.values.map(([, value]) => Number(value || 0)));
@@ -2793,9 +3041,15 @@ function Builder({ user, onAuthed, onLogout }) {
           <div className="fb-connect-providers" style={S.credCard}>
             <div className="fb-connect-heading" style={S.paneTitle}>Connect a provider</div>
             <div className="fb-connect-tabs" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-              {[["meta", "Meta Cloud API"], ["whinta", "Whinta"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label]) => (
+              {/* The two providers people actually choose between carry a one-line hint:
+                  Meta is free but needs a developer account, Wasender costs $6/month and
+                  only needs a QR scan. The rest stay bare — their trade-offs are niche. */}
+              {[["meta", "Meta Cloud API", "Free · best if you’re technical"], ["whinta", "Whinta"], ["wasender", "WasenderAPI", "$6/month · no tech skills needed"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label, hint]) => (
                 <button key={p} onClick={() => setProvider(p)}
-                  style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>{label}</button>
+                  style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>
+                  {label}
+                  {hint && <div style={{ fontSize: 9.5, fontWeight: 600, marginTop: 3, maxWidth: 150, whiteSpace: "normal", lineHeight: 1.3, opacity: 0.75 }}>{hint}</div>}
+                </button>
               ))}
               <button type="button" onClick={openShare}
                 style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap" }}>
@@ -2887,6 +3141,30 @@ function Builder({ user, onAuthed, onLogout }) {
               </button>
             </>)}
 
+            {provider === "wasender" && (<>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
+                From <b>wasenderapi.com → connect a WhatsApp session → Session Management</b> → copy that session's API key. The key stays on your backend.
+              </div>
+              <Field label="Session API Key">
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="WasenderAPI session API key (Bearer token)" value={wasenderCreds.apiKey}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiKey: e.target.value })} />
+              </Field>
+              <Field label="API URL">
+                <input style={S.input} placeholder="https://www.wasenderapi.com/api" value={wasenderCreds.apiUrl}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, apiUrl: e.target.value })} />
+              </Field>
+              <Field label="Webhook Secret (optional)">
+                <input style={S.input} type="password" placeholder="Only if you set one in Wasender's Webhook Secret field" value={wasenderCreds.webhookSecret}
+                  onChange={(e) => setWasenderCreds({ ...wasenderCreds, webhookSecret: e.target.value })} />
+              </Field>
+              <button
+                style={{ ...S.primaryBtn, width: "100%", opacity: hasWelcome && providerReady && !busy ? 1 : 0.45 }}
+                disabled={!(hasWelcome && providerReady) || busy}
+                onClick={activateBot}>
+                🚀 Activate bot
+              </button>
+            </>)}
+
             {provider === "twilio" && (<>
               <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
                 From <b>Twilio Console → WhatsApp Sandbox</b>. Stored on your backend; the auth token is never sent back to the browser.
@@ -2969,6 +3247,14 @@ function Builder({ user, onAuthed, onLogout }) {
                         <li>Whinta → Developer Tools → Webhooks → Add Webhook: paste this URL, select the <b>Message.Received</b> event, save.</li>
                         <li>Message your connected Whinta WhatsApp number — the bot replies via Whinta's API. Done. 🎉</li>
                       </ol>
+                    </>) : provider === "wasender" ? (<>
+                      Webhook URL (paste in Wasender → your session → Webhook URL field):
+                      <CodeRow text={`${base}/wasender/webhook/${botId}`} label="Webhook URL" />
+                      <ol style={{ margin: 0, paddingLeft: 18 }}>
+                        {isLocal && <li>Expose the backend: <code style={S.inlineCode}>ngrok http 3001</code>.</li>}
+                        <li>Wasender dashboard → your connected session → paste this URL into <b>Webhook URL</b> (must be HTTPS) and save.</li>
+                        <li>Message the connected WhatsApp number — the bot replies via WasenderAPI. Done. 🎉</li>
+                      </ol>
                     </>) : (<>
                       Webhook endpoint:
                       <CodeRow text={isLocal ? `POST http://<your-host>:3001/whatsapp/${botId}` : `${base}/whatsapp/${botId}`} label="Webhook URL" />
@@ -3044,6 +3330,48 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             )}
             <div style={S.phoneInput}>
+              {/* Send a photo the way a customer would. Whatever the caption box holds
+                  travels with it, exactly as a WhatsApp caption does. */}
+              <label
+                title={botId ? "Send a photo (the typed text becomes its caption)" : "Open a bot first"}
+                style={{
+                  width: 38, height: 38, flexShrink: 0, borderRadius: "50%",
+                  border: "1px solid #cbd5e1", background: "#ffffff",
+                  color: photoBusy ? "#94a3b8" : "#0284c7",
+                  display: "grid", placeItems: "center",
+                  cursor: !botId || photoBusy || micRecording ? "not-allowed" : "pointer",
+                  fontSize: 16, opacity: !botId || photoBusy || micRecording ? 0.5 : 1,
+                }}>
+                {photoBusy ? "…" : "📷"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }}
+                  disabled={!botId || photoBusy || micRecording}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (file.size > 8 * 1024 * 1024) { flash("Keep the photo under 8 MB.", true); return; }
+                    const caption = chatInput.trim();
+                    setPhotoBusy(true);
+                    setChatInput("");
+                    setChat((messages) => [...messages, { side: "me", text: "📷 " + (caption || file.name) }]);
+                    try {
+                      const result = await api.simulateImage(botId, file, caption);
+                      setChat((messages) => [
+                        ...messages,
+                        ...(result.replies || []).map(parseSimulatorReply),
+                        // Owner-only diagnosis: the bot's reply says "I couldn't read that",
+                        // which is right for a customer and useless for whoever has to fix it.
+                        ...(result.imageRead?.error
+                          ? [{ side: "bot", text: `⚠️ Photo not read — ${result.imageRead.error.code}: ${result.imageRead.error.message}` }]
+                          : []),
+                      ]);
+                    } catch (error) {
+                      setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Could not send that photo.") }]);
+                    } finally {
+                      setPhotoBusy(false);
+                    }
+                  }} />
+              </label>
               <button
                 type="button"
                 title={micRecording ? "Stop recording" : voiceInputEnabled ? "Record a voice note" : "Enable Voice Input in Connect to WhatsApp and test"}

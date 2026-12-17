@@ -32,8 +32,14 @@ const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
 const whintaApi = require("./whinta");
+const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
+const learning = require("./ai-employee-learning");
+const employeeTypes = require("./ai-employee-types");
+const proContext = require("./ai-employee-pro");
+const pdfIntelligence = require("./ai-employee-pdf");
+const vision = require("./vision");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -67,7 +73,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
     const { rows } = await store.pool.query(
-      "SELECT file_name, page_count, word_count, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
+      "SELECT file_name, page_count, word_count, document_manifest, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
       [flow.id, node.id]
     );
     res.json({ document: rows[0] || null });
@@ -96,34 +102,54 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         return res.status(503).json({ error: "PDF uploads are not configured. Contact the FlowBot team." });
 
       let parsed;
+      const extractedPages = [];
       try {
         const pdfParse = require("pdf-parse");
         parsed = await pdfParse(req.body, {
-          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: true }).then((content) => {
+          pagerender: (pageData) => pageData.getTextContent({ normalizeWhitespace: false }).then((content) => {
             const lines = [];
             for (const item of (content.items || [])) {
-              const value = String(item.str || "").trim();
-              if (!value) continue;
+              const value = String(item.str || "");
+              if (!value.trim()) continue;
               const x = Number(item.transform?.[4]) || 0;
               const y = Number(item.transform?.[5]) || 0;
+              const width = Number(item.width) || 0;
               let line = lines.find((entry) => Math.abs(entry.y - y) < 2.5);
               if (!line) { line = { y, items: [] }; lines.push(line); }
-              line.items.push({ x, value });
+              line.items.push({ x, width, value });
             }
-            return lines.sort((a, b) => b.y - a.y)
-              .map((line) => line.items.sort((a, b) => a.x - b.x).map((item) => item.value).join(" "))
+            const rendered = lines.sort((a, b) => b.y - a.y)
+              .map((line) => {
+                const items = line.items.sort((a, b) => a.x - b.x);
+                let output = "";
+                let previous = null;
+                for (const item of items) {
+                  if (previous) {
+                    const gap = item.x - (previous.x + previous.width);
+                    // Tabs preserve likely cell boundaries for table reconstruction.
+                    output += gap >= 22 ? "\t" : gap >= 4 ? "  " : " ";
+                  }
+                  output += item.value;
+                  previous = item;
+                }
+                return output;
+              })
               .join("\n");
+            extractedPages.push(rendered);
+            return rendered;
           }),
         });
       } catch (error) {
         console.error("AI Employee PDF parsing failed:", error.message);
         return res.status(422).json({ error: "Could not read this PDF. Please upload a text-based PDF." });
       }
-      const extractedText = String(parsed.text || "").replace(/\u0000/g, "").trim();
-      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Please upload a text-based PDF." });
+      const pageTexts = extractedPages.length ? extractedPages : [String(parsed.text || "")];
+      const pdfIndex = pdfIntelligence.buildPdfIndex(pageTexts);
+      const extractedText = pageTexts.join("\n\n").replace(/\u0000/g, "").trim();
+      if (!extractedText) return res.status(422).json({ error: "This PDF has no selectable text. Scanned/image-only PDFs need OCR before they can be indexed." });
       if (extractedText.length > 500000)
         return res.status(413).json({ error: "This PDF contains too much text. Please keep it under 500,000 extracted characters." });
-      const chunks = splitAiEmployeeText(extractedText);
+      const chunks = pdfIndex.chunks.map((chunk) => chunk.content);
       if (!chunks.length) return res.status(422).json({ error: "No readable text was found in this PDF." });
 
       let rawName = String(req.headers["x-file-name"] || "business-knowledge.pdf");
@@ -164,12 +190,13 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         await client.query("BEGIN");
         await client.query("DELETE FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2", [flow.id, node.id]);
         await client.query(
-          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+          `INSERT INTO ai_employee_documents (bot_id,node_id,file_name,cloudinary_public_id,cloudinary_url,page_count,word_count,document_manifest,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,now())
            ON CONFLICT (bot_id,node_id) DO UPDATE SET file_name=EXCLUDED.file_name,
              cloudinary_public_id=EXCLUDED.cloudinary_public_id, cloudinary_url=EXCLUDED.cloudinary_url,
-             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count, updated_at=now()`,
-          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || 0, extractedText.split(/\s+/).filter(Boolean).length]
+             page_count=EXCLUDED.page_count, word_count=EXCLUDED.word_count,
+             document_manifest=EXCLUDED.document_manifest, updated_at=now()`,
+          [flow.id, node.id, fileName, asset.public_id, asset.secure_url, Number(parsed.numpages) || pageTexts.length, extractedText.split(/\s+/).filter(Boolean).length, JSON.stringify(pdfIndex.manifest)]
         );
         for (let i = 0; i < chunks.length; i++) {
           await client.query(
@@ -204,9 +231,12 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
         }
       }
       res.status(201).json({ document: {
-        file_name: fileName, page_count: Number(parsed.numpages) || 0,
+        file_name: fileName, page_count: Number(parsed.numpages) || pageTexts.length,
         word_count: extractedText.split(/\s+/).filter(Boolean).length,
         chunk_count: chunks.length,
+        indexed_pages: pdfIndex.manifest.readablePages,
+        unreadable_pages: pdfIndex.manifest.unreadablePages,
+        extraction: pdfIndex.manifest.extraction,
       } });
     } catch (error) {
       if (uploadedPublicId) {
@@ -291,15 +321,46 @@ app.use((req, res, next) => {
 });
 
 const globalLeadFinder = require("./global-lead-finder");
-app.post("/api/cron/global-leads", async (req,res) => {
+
+// On persistent Node hosts (Render/local), drain the research queue continuously.
+// Vercel is serverless, so its authenticated cron endpoint remains the fallback.
+if (process.env.VERCEL !== "1" && process.env.GLOBAL_LEAD_WORKER_DISABLED !== "1") {
+  let globalLeadWorkerBusy = false;
+  const scheduleGlobalLeadWorker = (delay) => setTimeout(async () => {
+    if (globalLeadWorkerBusy) return scheduleGlobalLeadWorker(1500);
+    globalLeadWorkerBusy = true;
+    let nextDelay = 10000;
+    try {
+      const result = await globalLeadFinder.runWorkerOnce();
+      nextDelay = result.worked ? 1200 : 10000;
+    } catch (error) {
+      console.error("[global-leads-worker] tick failed:", error.message);
+      nextDelay = 5000;
+    } finally {
+      globalLeadWorkerBusy = false;
+      scheduleGlobalLeadWorker(nextDelay);
+    }
+  }, delay);
+  scheduleGlobalLeadWorker(2500);
+}
+async function globalLeadsCronHandler(req,res) {
   const secret=String(process.env.CRON_SECRET||"");
   const supplied=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   if(!secret)return res.status(503).json({error:"CRON_SECRET is not configured."});
   const a=Buffer.from(secret),b=Buffer.from(supplied);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized."});
-  try{const result=await globalLeadFinder.runWorkerOnce();res.json(result);}
-  catch(error){console.error("Global lead worker cron failed:",error.message);res.status(500).json({error:"Background worker tick failed."});}
-});
+  try{
+    const result=await globalLeadFinder.runWorkerOnce();
+    console.log("[global-leads-cron]",JSON.stringify({timestamp:new Date().toISOString(),...result}));
+    res.json(result);
+  }catch(error){
+    console.error("[global-leads-cron] worker tick failed:",error.message);
+    res.status(500).json({error:"Background worker tick failed."});
+  }
+}
+// Vercel Cron invokes scheduled endpoints with GET. Keep POST for manual/internal triggers.
+app.get("/api/cron/global-leads", globalLeadsCronHandler);
+app.post("/api/cron/global-leads", globalLeadsCronHandler);
 app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
 app.use("/api/global-leads", globalLeadFinder);
@@ -369,6 +430,23 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
   hooks.simulator = !live;
+  // The Image Reader block never sees the raw photo: it asks whether one arrived, and
+  // asks for it to be read. Downloading and model choice stay on this side.
+  hooks.incomingImage = opts.image || null;
+  hooks.readImage = async (instructions) => {
+    if (!opts.image) throw new vision.VisionError("NO_IMAGE", "No photo arrived with this message.");
+    try {
+      const { buffer, contentType } = await fetchProviderImage(opts.image, channel, providerCredsFor(flow, channel));
+      const text = await vision.readImage(buffer, contentType || opts.image.mimeType, instructions);
+      // The simulator is the owner's own surface, so it may see what happened. A real
+      // customer only ever gets the block's plain sentence.
+      if (opts.imageOutcome) opts.imageOutcome.ok = true;
+      return text;
+    } catch (error) {
+      if (opts.imageOutcome) opts.imageOutcome.error = { code: error?.code || "FAILED", message: String(error?.message || error).slice(0, 300) };
+      throw error;
+    }
+  };
   hooks.shopifyAction = async (config, vars) => {
     if (!live) {
       const action = config.action || "get_products";
@@ -410,47 +488,64 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // AI Employee knowledge combines structured facts already present in the bot flow
   // (FAQ, Catalog and Location blocks) with the optional uploaded PDF. No extra API call.
   const { getStructuredAiEmployeeKnowledge, normalizeAiEmployeeSearchTerms } = require("./ai-employee-knowledge");
-  hooks.getAiEmployeeKnowledge = async (nodeId, question) => {
+  const { buildBotStructureJson, scoreDocumentFacts, formatDocumentFacts, formatTableContext } = require("./ai-employee-pdf");
+  hooks.getAiEmployeeKnowledge = async (nodeId, question, userText) => {
     const q = String(question || "").slice(0, 500).trim();
     if (!q) return [];
+    const askedText = String(userText || question || "").slice(0, 500).trim() || q;
     const structured = getStructuredAiEmployeeKnowledge(flow.nodes || [], nodeId, q);
+    const botStructureJson = buildBotStructureJson(flow.nodes || [], nodeId, 5200);
     const terms = normalizeAiEmployeeSearchTerms(q);
     const broadListRequest = /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(q) &&
       /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(q);
     let pdfKnowledge = [];
+    let documentFacts = [];
+    const documentResult = await store.pool.query(
+      "SELECT document_manifest FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2 LIMIT 1",
+      [flow.id, String(nodeId)]
+    ).catch(() => ({ rows: [] }));
+    const manifest = documentResult.rows[0] && documentResult.rows[0].document_manifest || {};
+    if (Array.isArray(manifest.facts)) {
+      documentFacts = scoreDocumentFacts(manifest.facts, q, broadListRequest ? 80 : 24);
+    }
     if (terms.length) {
-      const tsQuery = terms.map((term) => `${term}:*`).join(" | ");
+      const tsQuery = terms.map((term) => term + ":*").join(" | ");
       if (broadListRequest) {
-        // A broad inventory request needs document coverage, not just the three
-        // highest-scoring snippets. Return matching sections in source order.
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-            ORDER BY chunk_index ASC
-            LIMIT 80`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 ORDER BY chunk_index ASC LIMIT 80",
           [flow.id, String(nodeId)]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
       } else {
-        const { rows } = await store.pool.query(
-          `SELECT content
-             FROM ai_employee_knowledge_chunks
-            WHERE bot_id=$1 AND node_id=$2
-              AND search_vector @@ to_tsquery('simple', $3)
-            ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC
-            LIMIT 7`,
+        const result = await store.pool.query(
+          "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND search_vector @@ to_tsquery('simple', $3) ORDER BY ts_rank_cd(search_vector, to_tsquery('simple', $3)) DESC, chunk_index ASC LIMIT 12",
           [flow.id, String(nodeId), tsQuery]
         );
-        pdfKnowledge = rows.map((row) => row.content);
+        pdfKnowledge = result.rows.map((row) => row.content);
+        // Full-text can miss abbreviations, model numbers and punctuation-heavy names.
+        if (pdfKnowledge.length < 5) {
+          const patterns = terms.slice(0, 8).map((term) => "%" + term + "%");
+          const fallback = await store.pool.query(
+            "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 AND content ILIKE ANY($3::text[]) ORDER BY chunk_index ASC LIMIT 8",
+            [flow.id, String(nodeId), patterns]
+          );
+          const known = new Set(pdfKnowledge);
+          for (const row of fallback.rows) {
+            if (!known.has(row.content)) { pdfKnowledge.push(row.content); known.add(row.content); }
+          }
+          pdfKnowledge = pdfKnowledge.slice(0, 8);
+        }
       }
     }
     const verified = await store.searchAiEmployeeVerifiedKnowledge(flow.id,nodeId,q).catch(() => []);
     // Bound the actual LLM context, not just the number of chunks. Broad catalogues
     // are intentionally paged by the employee instead of dumping an entire PDF.
     const combined = [];
-    let knowledgeBudget = broadListRequest ? 6000 : 3600;
-    for (const item of [...structured, ...pdfKnowledge, ...verified]) {
+    let knowledgeBudget = broadListRequest ? 18000 : 16000;
+    const factContext = formatDocumentFacts(documentFacts);
+    const tableContext = formatTableContext(manifest.tables || [], q, broadListRequest ? 20 : 8);
+    const contextItems = [tableContext, factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
+    for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
       if (text) combined.push(text);
@@ -459,14 +554,45 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // No second model call: queue only clear business-specific fact/availability questions
     // for staff review when neither configured sources nor approved knowledge matched.
     const businessSpecific = /\b(price|pricing|cost|fee|charge|discount|offer|stock|available|availability|timing|opening|closing|hours|address|location|appointment|booking|book|reschedule|cancel|refund|return|delivery|shipping|warranty|policy|service|treatment|procedure|package|plan|membership|clinic|salon|store|product|menu)\b/i.test(q);
+    // A Sales block answers product questions from its catalogue, which never passed
+    // through this search — so what it had already answered was being escalated anyway.
+    const salesNode = (flow.nodes || []).find((n) => String(n.id) === String(nodeId) && n.type === "ai_sales_employee");
+    if (!combined.length && salesNode) {
+      const hits = require("./ai-sales").searchCatalog(flow.nodes || [], askedText);
+      if (hits.length) combined.push("From your catalogue: " + hits.join("; "));
+    }
     if (!combined.length && businessSpecific) {
-      await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,q).catch(() => null);
+      // Queueing for the Learning Center is what every AI Employee has always done.
+      // Carrying the question out to the owner, and promising the customer a reply, is
+      // the Pro block's behaviour alone — an existing block keeps answering as before.
+      const isPro = employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(nodeId))?.type);
+      // Pro escalates to a human, so it logs the customer's own words. The original
+      // blocks keep logging the retrieval query they always logged, scheduler
+      // instructions and all: their Learning Center entries must not change shape
+      // underneath a business that has been reading them for months.
+      const queued = await store.recordAiEmployeeLearningQuestion(flow.id,nodeId,isPro ? askedText : q).catch(() => null);
+      if (queued && isPro) {
+        // Close the loop instead of leaving the question in a dashboard nobody opened:
+        // remember this customer so the owner's answer reaches them, ping the owner on
+        // WhatsApp, and tell the model to promise a follow-up rather than improvise one.
+        if (live && from) {
+          await store.addAiEmployeeLearningWaiter(queued.id,flow.id,nodeId,from,channel).catch(() => null);
+        }
+        if (live && Number(queued.occurrences) === 1) {
+          alertAiEmployeeOwners(flow,nodeId,queued).catch((e) => console.error("ai employee owner alert failed:",e.message));
+        }
+        combined.push(
+          "NO VERIFIED ANSWER EXISTS for this question, and it has just been escalated to the business owner. " +
+          "Tell the customer plainly that you are checking this with the team and will reply here shortly. " +
+          "Never invent prices, availability, policies or timings to fill the gap."
+        );
+      }
     }
     return combined;
   };
   hooks.executeAiEmployeeBookingAction = async (nodeId, action) => {
     const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId));
-    if (!node || !["ai_employee", "ai_employee_sarvam"].includes(node.type) || node.config?.schedulerEnabled !== true)
+    if (!node || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type) || node.config?.schedulerEnabled !== true)
       return { status: "rejected" };
     if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
       return { status: "rejected" };
@@ -479,14 +605,16 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
         slot_key TEXT NOT NULL, starts_at TIMESTAMPTZ, timezone TEXT NOT NULL DEFAULT 'UTC',
         status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
         notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), reminded_at TIMESTAMPTZ
       )
     `);
+    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
     await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
       ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
     const date = String(action.date || "").trim();
     const time = action.time == null || action.time === "" ? null : String(action.time).trim();
-    const timezone = String(action.timezone || "UTC").slice(0,80);
+    const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+    const timezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim().slice(0,80);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
         (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return { status: "rejected" };
@@ -509,6 +637,14 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
           [id,flow.id,nodeId,contact,String(action.customerName || "").slice(0,120),
            String(action.customerPhone || from || "").slice(0,40),date,time,slotKey,timezone,String(action.notes || "").slice(0,1000)]);
+        // The owner finds out an appointment was booked when it happens, not when they
+        // next open the dashboard. Pro only, and fire-and-forget: a failed alert must
+        // never fail a booking.
+        if (employeeTypes.isProEmployee(node.type)) notifyAiEmployeeOwners(flow, nodeId,
+          `📅 New appointment booked by your AI employee\n\n${date}${time ? ` at ${time}` : ""} (${timezone})\n` +
+          `${String(action.customerName || "Customer").slice(0, 120)} · ${String(action.customerPhone || from || "").slice(0, 40)}` +
+          (action.notes ? `\n\nNote: ${String(action.notes).slice(0, 200)}` : "")
+        ).catch((e) => console.error("booking owner alert failed:", e.message));
         return { status: "created", bookingId: inserted.rows[0].id };
       } catch (error) {
         if (error.code === "23505") return { status: "slot_full" };
@@ -555,6 +691,33 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const conversationMemory=await store.getAiEmployeeConversationMemory(flow.id,nodeId,key);
     return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at})),conversationMemory};
   };
+  // AI Employee Pro only: today's owner updates, who this customer is, and the record
+  // shape the employee has taught itself. The original blocks never call this.
+  hooks.getAiEmployeeProContext = async (nodeId) => {
+    const node = (flow.nodes || []).find((n) => String(n.id) === String(nodeId));
+    if (!employeeTypes.isProEmployee(node?.type)) return "";
+    const [settings, updates, profile, saved, record] = await Promise.all([
+      store.getAiEmployeeSettings(flow.id, nodeId).catch(() => ({})),
+      store.listAiEmployeeDailyUpdates(flow.id, nodeId, { liveOnly: true, limit: 6 }).catch(() => []),
+      store.getAiEmployeeCustomerProfile(flow.id, nodeId, key, String(from || "")).catch(() => null),
+      // Their name and last order live against the contact, not the chat session, so
+      // they survive the twelve-hour session cleanup and a month away.
+      store.getBotVariablesForContact(flow.id, String(from || key)).catch(() => null),
+      // Keyed by contact, so a customer returning weeks later — long after their chat
+      // session was cleaned up — still arrives with everything already known about them.
+      store.listAiEmployeeRecords(flow.id, nodeId, 5, key).catch(() => []),
+    ]);
+    const nodeConfig = node?.config || {};
+    const capture = settings?.enabled !== false && nodeConfig.captureEnabled !== false &&
+      String(settings?.captureInstructions || nodeConfig.captureInstructions || "").trim() !== "";
+    // The learned field list is only worth a query when it will actually be used: to
+    // teach a stranger the names, or to rank an overfull record down to what matters.
+    const crowded = record.some((r) => Object.keys(r?.data || {}).length > 14);
+    const fields = (capture && !record.length) || crowded
+      ? await store.listAiEmployeeRecordFields(flow.id, nodeId, 12).catch(() => [])
+      : [];
+    return proContext.buildProContext({ updates, profile, saved, record, vars: session.vars, fields, capture });
+  };
   hooks.saveAiEmployeeConversationMemory = async (nodeId, events) => {
     const { normalizeMemoryDelta } = require("./ai-employee-memory");
     return store.appendAiEmployeeMemoryEvents(flow.id,nodeId,key,normalizeMemoryDelta(events));
@@ -570,7 +733,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if(!keys.length || keys.length>30) return null;
     const recordId=action.action==="update"?action.recordId:null;
     // Conflict detection and persistence share one transaction/advisory slot lock.
-    return store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
+    const saved=await store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
+    // Pro learns its own storage shape from the records it writes; the original blocks
+    // keep writing exactly as before, with nothing derived from them.
+    if(employeeTypes.isProEmployee((flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.type))
+      store.registerAiEmployeeRecordFields(flow.id,nodeId,action.data).catch(()=>{});
+    return saved;
   };
 
   // AI Employee is the conversation owner when a bot has exactly one employee
@@ -578,7 +746,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // actions are available to the employee, while Welcome/Menu/Collector blocks
   // are not executed as a customer-facing state machine.
   const employeeNodes = (flow.nodes || []).filter((node) =>
-    ["ai_employee", "ai_employee_sarvam"].includes(node.type));
+    ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type));
   if (employeeNodes.length === 1) {
     const employee = employeeNodes[0];
     session.aiEmployeeAutonomousNodeId = employee.id;
@@ -671,7 +839,15 @@ function parseClickableMenu(text) {
 
 // Deliver replies over a live channel: pause on Delay, send native media when the
 // channel supports it, and render Clickable Menu blocks as native buttons when possible.
-async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
+// failCtx (optional): {botId, sessionKey, channel} — when a message has no further fallback
+// left to try, its delivery failure is also written to chat_messages as a "delivery_failed"
+// row (same table/session as the rest of the conversation) so it shows up in the Inbox
+// instead of only ever reaching the server console.
+function logDeliveryFailure(failCtx, error) {
+  if (!failCtx) return;
+  store.logChatMessages(failCtx.botId, failCtx.sessionKey, failCtx.channel, [["delivery_failed", String(error?.message || error).slice(0, 500)]]).catch(() => {});
+}
+async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn, failCtx) {
   for (const m of replies) {
     const menu = parseClickableMenu(m);
     if (menu) {
@@ -681,19 +857,19 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn) {
       } catch (e) {
         console.error("interactive menu send failed, falling back to text:", e.message);
         try { await sendFn(`${menu.prompt}\n\n${menu.options.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nReply with a number.`); }
-        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); }
+        catch (fallbackError) { console.error("menu fallback send failed:", fallbackError.message); logDeliveryFailure(failCtx, fallbackError); }
       }
       continue;
     }
     const ctl = parseControl(m);
-    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); } continue; }
+    if (!ctl) { try { await sendFn(m); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } continue; }
     if (ctl.kind === "delay") { await new Promise((r) => setTimeout(r, ctl.seconds * 1000)); continue; }
     if (ctl.kind === "media") {
       if (ctl.spec && sendMediaFn) {
         try { await sendMediaFn(ctl.spec); continue; }
         catch (e) { console.error("media send failed, falling back to link:", e.message); }
       }
-      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); } }
+      if (ctl.spec) { try { await sendFn(mediaFallbackText(ctl.spec)); } catch (e) { console.error("send failed:", e.message); logDeliveryFailure(failCtx, e); } }
     }
   }
 }
@@ -725,6 +901,31 @@ async function handleResolverCommand(f, incoming, sendFn) {
       : `⚠️ Ticket #${match[1]} was not found or is already closed for your number.`, incoming.from);
   } catch (e) { console.error("resolver confirmation failed:", e.message); }
   return true; // authorized resolver commands never enter the engine
+}
+
+const providerCredsFor = (flow, channel) =>
+  ({ meta: flow.meta, green: flow.green, whapi: flow.whapi, whinta: flow.whinta, wasender: flow.wasender, twilio: flow.twilio })[channel] || {};
+
+// Fetch a photo the customer sent. Meta hands out a media id that only its own token
+// can resolve; the rest give a URL, which Whapi still gates behind the account token.
+async function fetchProviderImage(incoming, provider, creds) {
+  // The simulator hands the bytes over directly; nothing to fetch.
+  if (incoming.buffer) return { buffer: incoming.buffer, contentType: incoming.mimeType || "" };
+  if (provider === "meta" && incoming.imageId) return metaApi.downloadMedia(creds, incoming.imageId);
+  let url = String(incoming.imageUrl || "");
+  if (!url && provider === "whapi" && incoming.imageId) {
+    const base = String(creds?.apiUrl || "https://gate.whapi.cloud").replace(/\/+$/, "");
+    url = `${base}/media/${encodeURIComponent(incoming.imageId)}`;
+  }
+  if (!url) throw new vision.VisionError("NO_MEDIA", "This provider did not send a downloadable photo.");
+  const headers = {};
+  if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new vision.VisionError("DOWNLOAD", `Could not download the photo (${response.status}).`);
+  return {
+    buffer: Buffer.from(await response.arrayBuffer()),
+    contentType: response.headers.get("content-type") || incoming.mimeType || "",
+  };
 }
 
 function voiceTranscriptionErrorMessage(error) {
@@ -781,8 +982,15 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
+    // Owner teaching the AI Employee (#a<id>, #learn, #q). Like resolver commands these
+    // are checked before the echo guard, because the owner may well be messaging from
+    // the business's own device.
+    if (await handleAiEmployeeOwnerCommand(f, incoming, sendFn)) return;
     if (incoming.fromMe) return; // own-account echo: only ever valid as a resolver command
-    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, { voiceInput: incoming.isVoice === true });
+    const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, {
+      voiceInput: incoming.isVoice === true,
+      image: incoming.type === "image" ? incoming : null,
+    });
     const customerReplies = [];
     for (const reply of replies) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
@@ -796,7 +1004,8 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
     }
-    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null);
+    await deliverReplies((msg) => sendFn(msg, incoming.from), customerReplies, sendMediaFn, sendMenuFn ? (menu) => sendMenuFn(menu, incoming.from) : null,
+      { botId: f.id, sessionKey: `${f.id}|${incoming.from}`, channel });
   })().catch((e) => console.error(`${channel} inbound failed:`, e.message));
 }
 
@@ -818,8 +1027,147 @@ async function sendToCustomer(flow, channel, to, text) {
   if (channel === "green" && flow.green) return greenApi.sendText(flow.green, to, text);
   if (channel === "whapi" && flow.whapi) return whapi.sendText(flow.whapi, to, text);
   if (channel === "whinta" && flow.whinta) return whintaApi.sendText(flow.whinta, to, text);
+  if (channel === "wasender" && flow.wasender) return wasenderApi.sendText(flow.wasender, to, text);
   if (channel === "widget") return; // delivered by the widget's poll
   throw new Error(`no credentials to send on channel "${channel}"`);
+}
+
+// ---------------------------------------------------------------------------
+// AI Employee: owner-in-the-loop learning.
+//
+// A question the employee cannot answer used to stop at a database row. These two
+// functions carry it the rest of the way: out to the owner's WhatsApp, and back to
+// every customer who was left waiting once the owner replies.
+// ---------------------------------------------------------------------------
+
+// The owner is reached on the bot's own provider, never on the asking customer's
+// channel — a widget visitor's question still has to reach a phone.
+const ownerPushChannel = (flow) => String(flow.provider || "");
+
+async function notifyAiEmployeeOwners(flow, nodeId, text) {
+  const settings = await store.getAiEmployeeSettings(flow.id, nodeId).catch(() => null);
+  if (!learning.alertsEnabled(settings)) return 0;
+  const channel = ownerPushChannel(flow);
+  let sent = 0;
+  for (const owner of learning.ownerNumbers(settings)) {
+    try { await sendToCustomer(flow, channel, owner, text); sent += 1; }
+    catch (e) { console.error(`ai employee owner alert to ${owner} failed:`, e.message); }
+  }
+  return sent;
+}
+
+async function alertAiEmployeeOwners(flow, nodeId, question) {
+  return notifyAiEmployeeOwners(flow, nodeId, learning.ownerAlert(question.question, question.id, 1));
+}
+
+// Owner commands sent to the bot's own number: #a<id> <answer>, #learn q | a, #q.
+// Returns true when the message was an owner command, so it never enters the engine.
+async function handleAiEmployeeOwnerCommand(f, incoming, sendFn) {
+  const command = learning.parseOwnerCommand(incoming.text);
+  if (!command) return false;
+  const employeeNodes = employeeTypes.proEmployeeNodes(f);
+  if (!employeeNodes.length) return false;
+
+  // Owner numbers are configured per AI Employee block, so the sender picks the block.
+  let node = null;
+  for (const candidate of employeeNodes) {
+    const settings = await store.getAiEmployeeSettings(f.id, candidate.id).catch(() => null);
+    if (settings && learning.isOwnerNumber(settings, incoming.from)) { node = candidate; break; }
+  }
+  // Not a configured owner: a customer whose message merely starts with "#" must still
+  // reach the bot normally.
+  if (!node) return false;
+
+  const reply = async (text) => {
+    try { await sendFn(text, incoming.from); }
+    catch (e) { console.error("ai employee owner reply failed:", e.message); }
+  };
+
+  if (command.kind === "list") {
+    const rows = await store.listOpenAiEmployeeLearningQuestionsForBot(f.id).catch(() => []);
+    await reply(learning.ownerQuestionList(rows));
+    return true;
+  }
+  if (command.kind === "answer_missing_text") {
+    await reply(`Add the answer after the id, like:\n#a${command.questionId} We open at 9am on Sundays.`);
+    return true;
+  }
+  if (command.kind === "learn_malformed") {
+    await reply(learning.LEARN_USAGE);
+    return true;
+  }
+  if (command.kind === "update_missing_text") {
+    await reply(learning.UPDATE_USAGE);
+    return true;
+  }
+  if (command.kind === "update") {
+    try {
+      // A note sent from a phone is about today; it expires itself a day later so a
+      // forgotten "closing early" cannot still be true next week.
+      await store.addAiEmployeeDailyUpdate(f.id, node.id, command.body, { source: "whatsapp", hours: 24 });
+      await reply(learning.ownerUpdateConfirmation(command.body, 24));
+    } catch (e) {
+      console.error("ai employee #update failed:", e.message);
+      await reply("Could not save that update just now. Please try again.");
+    }
+    return true;
+  }
+  if (command.kind === "learn") {
+    if (!command.question || !command.answer) { await reply(learning.LEARN_USAGE); return true; }
+    try {
+      await store.addAiEmployeeVerifiedKnowledge(f.id, node.id, command.question, command.answer);
+      await reply(learning.ownerLearnConfirmation(command.question));
+    } catch (e) {
+      console.error("ai employee #learn failed:", e.message);
+      await reply("Could not save that just now. Please try again.");
+    }
+    return true;
+  }
+
+  // command.kind === "answer"
+  const question = await store.getAiEmployeeLearningQuestion(f.id, command.questionId).catch(() => null);
+  if (!question) { await reply(`No open question #${command.questionId} on this bot. Send #q to see the list.`); return true; }
+  if (question.status !== "open") { await reply(`Question #${command.questionId} was already answered.`); return true; }
+  try {
+    await store.approveAiEmployeeLearningQuestion(f.id, question.node_id, question.id, command.answer);
+  } catch (e) {
+    console.error("ai employee owner answer failed:", e.message);
+    await reply("Could not save that answer just now. Please try again.");
+    return true;
+  }
+  const delivered = await deliverLearningAnswer(f, question, command.answer);
+  await reply(learning.ownerAnswerConfirmation(question.question, delivered));
+  return true;
+}
+
+// Send a freshly approved answer to everyone who asked while it was missing. Both ways
+// of answering — the owner's WhatsApp reply and the Learning Center's Approve button —
+// come through here, so the waiting customer hears back either way.
+//
+// Claim-then-send: the waiters are marked answered inside the claiming UPDATE, so a
+// double approval cannot message the same customer twice.
+async function deliverLearningAnswer(flow, question, answer) {
+  const waiters = await store.claimAiEmployeeLearningWaiters(question.id).catch(() => []);
+  if (!waiters.length) return 0;
+  const followUp = learning.customerFollowUp(question.question, answer);
+  let delivered = 0;
+  for (const waiter of waiters) {
+    const channel = waiter.channel || ownerPushChannel(flow);
+    try {
+      await deliverToWaiter(flow, channel, waiter.contact, followUp);
+      delivered += 1;
+    } catch (e) { console.error(`learning follow-up to ${waiter.contact} failed:`, e.message); }
+  }
+  return delivered;
+}
+
+// Send one message to a waiting customer on whatever surface they asked from.
+// The widget and the simulator have no push channel — their pages read the
+// conversation — so there the message is the log row, and writing it is the delivery.
+async function deliverToWaiter(flow, channel, contact, text) {
+  const sessionKey = String(contact).includes("|") ? String(contact) : `${flow.id}|${contact}`;
+  if (channel !== "widget" && channel !== "simulator") await sendToCustomer(flow, channel, contact, text);
+  await store.logChatMessages(flow.id, sessionKey, channel, [["out", text]]);
 }
 
 const NODE_LIMIT = 150;
@@ -889,6 +1237,8 @@ app.delete("/api/shopify/:shop", auth.requireAuth, requirePlanFeature("Shopify i
 /* ------------------- Auth ------------------- */
 app.post("/api/auth/signup", wrap(auth.signup));
 app.post("/api/auth/login", wrap(auth.login));
+app.post("/api/auth/google", wrap(auth.googleLogin));
+app.put("/api/auth/phone", auth.requireAuth, wrap(auth.updatePhone));
 app.post("/api/auth/logout", auth.requireAuth, wrap(auth.logout));
 app.get("/api/auth/me", auth.requireAuth, wrap(auth.me));
 app.post("/api/auth/delete-account", auth.requireAuth, wrap(auth.requestAccountDeletion));
@@ -898,6 +1248,8 @@ app.get("/api/billing/plans", auth.requireAuth, wrap(billing.listPlans));
 app.get("/api/billing/current", auth.requireAuth, wrap(billing.currentSubscription));
 app.post("/api/create-order", auth.requireAuth, wrap(billing.createOrder));
 app.post("/api/verify-payment", auth.requireAuth, wrap(billing.verifyPayment));
+app.post("/api/global-leads/credits/order", auth.requireAuth, wrap(billing.createLeadCreditOrder));
+app.post("/api/global-leads/credits/verify", auth.requireAuth, wrap(billing.verifyLeadCreditPayment));
 
 // Owner-only administration APIs (backend email allowlist, fail-closed).
 app.use("/api/admin", adminPlugin.router);
@@ -974,6 +1326,8 @@ const planFlowError = (nodes, plan) => {
     ["ai_shopping_assistant", "AI Shopping Assistant"],
     ["ai_employee", "AI Employee"],
     ["ai_employee_sarvam", "AI Employee"],
+    ["ai_employee_pro", "AI Employee"],
+    ["ai_sales_employee", "AI Employee"],
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
@@ -1029,7 +1383,7 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   // never leak auth tokens back to the client
-  const { twilio, meta, green, whapi: whapiCreds, payments: _payments, ...rest } = f; // payment keys never leave the server
+  const { twilio, meta, green, whapi: whapiCreds, wasender, payments: _payments, ...rest } = f; // payment keys never leave the server
   res.json({
     ...rest,
     twilio: twilio ? { sid: twilio.sid, number: twilio.number, hasToken: !!twilio.token } : null,
@@ -1039,6 +1393,9 @@ app.get("/api/flows/:id", wrap(async (req, res) => {
       : null,
     whapi: whapiCreds
       ? { apiUrl: whapiCreds.apiUrl, hasToken: !!whapiCreds.token }
+      : null,
+    wasender: wasender
+      ? { apiUrl: wasender.apiUrl, hasToken: !!wasender.apiKey, hasWebhookSecret: !!wasender.webhookSecret }
       : null,
   });
 }));
@@ -1061,6 +1418,7 @@ app.post("/api/flows", wrap(async (req, res) => {
     nodes: req.body.nodes,
     edges: req.body.edges,
     voiceInputEnabled: req.body.voiceInputEnabled === true,
+    language: require("./system-messages").normalizeLanguage(req.body.language),
     active: false,
     userId: req.user.id,
   });
@@ -1081,7 +1439,7 @@ app.put("/api/flows/:id", wrap(async (req, res) => {
   }
   const featureError = planFlowError(req.body.nodes, plan);
   if (featureError) return res.status(403).json({ error: featureError, code: "PLAN_FEATURE_REQUIRED" });
-  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, userId: req.user.id });
+  await store.upsert({ id: f.id, name: (req.body.name || f.name).slice(0, 60), nodes: req.body.nodes, edges: req.body.edges, voiceInputEnabled: typeof req.body.voiceInputEnabled === "boolean" ? req.body.voiceInputEnabled : undefined, language: req.body.language === undefined ? undefined : require("./system-messages").normalizeLanguage(req.body.language), userId: req.user.id });
   res.json({ ok: true });
 }));
 
@@ -1108,7 +1466,9 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
     await store.upsert({
       id: f.id,
       provider: "meta",
-      meta: { accessToken: b.accessToken, phoneNumberId: b.phoneNumberId, verifyToken },
+      // Trim like the other providers do: credentials pasted from Meta's API Setup
+      // page often carry surrounding whitespace, which Graph rejects at send time.
+      meta: { accessToken: String(b.accessToken).trim(), phoneNumberId: String(b.phoneNumberId).trim(), verifyToken },
       voiceInputEnabled: b.voiceInputEnabled === true,
       active: true,
     });
@@ -1165,6 +1525,24 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
     return res.json({ ok: true, provider: "whinta", webhook: `/whinta/webhook/${f.id}` });
   }
 
+  if (b.provider === "wasender") {
+    // WasenderAPI (wasenderapi.com) — connect a WhatsApp session in their dashboard, then
+    // paste its session API key here and point its Webhook URL at the returned webhook path.
+    if (!b.apiKey) return res.status(400).json({ error: "apiKey is required" });
+    await store.upsert({
+      id: f.id,
+      provider: "wasender",
+      wasender: {
+        apiKey: b.apiKey,
+        apiUrl: (b.apiUrl || wasenderApi.WASENDER_API_BASE).replace(/\/+$/, ""),
+        webhookSecret: b.webhookSecret || "",
+      },
+      voiceInputEnabled: b.voiceInputEnabled === true,
+      active: true,
+    });
+    return res.json({ ok: true, provider: "wasender", webhook: `/wasender/webhook/${f.id}` });
+  }
+
   // default: Twilio
   const { sid, token, number } = b;
   if (!sid || !token || !number) return res.status(400).json({ error: "sid, token and number are required" });
@@ -1215,6 +1593,30 @@ app.post("/api/flows/:id/simulate", wrap(async (req, res) => {
   const replies = await runBot(f, "simulator", from, req.body.message);
   res.json({ replies: simulatorReplies(replies) });
 }));
+
+// Simulator photos take the same path a WhatsApp photo takes — the Image Reader block
+// and every AI Employee see an ordinary inbound image. The one difference is that the
+// bytes are already here, so there is no provider media download to do.
+app.post("/api/flows/:id/simulate-image",
+  express.raw({ type: "image/*", limit: "8mb" }),
+  wrap(async (req, res) => {
+    const f = await store.get(req.params.id);
+    if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+    // Type first: express.raw only parses image/*, so a PDF arrives with no body at all
+    // and would otherwise be reported as "no bytes" — true, but not the actual mistake.
+    const contentType = vision.normalizeMime(req.get("content-type"));
+    if (!vision.SUPPORTED.has(contentType)) return res.status(400).json({ error: "Send a JPG, PNG or WebP image." });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Send the image bytes as the request body." });
+    const from = String(req.query.from || "simulator");
+    // A caption is what the customer typed with the photo; empty is normal and fine.
+    const caption = String(req.query.caption || "").slice(0, 500);
+    const imageOutcome = {};
+    const replies = await runBot(f, "simulator", from, caption, undefined, {
+      image: { type: "image", buffer: req.body, mimeType: contentType, caption },
+      imageOutcome,
+    });
+    res.json({ replies: simulatorReplies(replies), caption, imageRead: imageOutcome });
+  }));
 
 // Simulator voice notes use the same transcription + intent pipeline and account-wide
 // quotas as real WhatsApp voice messages. The browser streams audio bytes, never API keys.
@@ -1414,7 +1816,8 @@ async function resumeAfterPayment(f, row, outcome) {
   if (!row.session_key || !row.contact) return; // "Test connection" payments have no conversation
   const replies = await runBot(f, row.channel, row.contact, "", undefined, { payOutcome: outcome, payNodeId: row.node_id, payId: row.id });
   if (!replies.length || row.channel === "widget" || row.channel === "simulator") return; // widget polls for its own
-  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null);
+  await deliverReplies((m) => sendToCustomer(f, row.channel, row.contact, m), replies, null, null,
+    { botId: f.id, sessionKey: row.session_key, channel: row.channel });
 }
 
 /* ------------------- Code export ------------------- */
@@ -1482,7 +1885,8 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
       null,
-      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu)
+      (menu, to = from) => twilioApi.sendInteractiveMenu(f.twilio, to, menu),
+      { botId: f.id, sessionKey: `${f.id}|${from}`, channel: "twilio" }
     );
   })().catch((e) => console.error("twilio inbound failed:", e.message));
 }));
@@ -1594,7 +1998,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "whinta" || !f.whinta) return res.sendStatus(200);
   const incoming = whintaApi.extractIncoming(req.body);
-  if (!incoming || (!incoming.text && incoming.type !== "audio")) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   if (incoming.type === "audio") {
     (async () => {
@@ -1616,6 +2020,22 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
     (msg, to = incoming.from) => whintaApi.sendText(f.whinta, to, msg),
     null,
     (menu, to = incoming.from) => whintaApi.sendText(f.whinta, to, `${menu.prompt}\n\n${menu.options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\nReply with the option number.`));
+}));
+
+// Incoming messages: parse WasenderAPI's webhook payload, run the same engine, reply
+// via its POST /api/send-message. Status/ack events are ignored by extractIncoming so
+// the bot never talks to itself; a Webhook Secret (if the user set one) is checked here.
+app.post("/wasender/webhook/:id", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !f.active || f.provider !== "wasender" || !f.wasender) return res.sendStatus(200);
+  if (!wasenderApi.verifySignature(req.get("X-Webhook-Signature"), f.wasender.webhookSecret)) return res.sendStatus(401);
+  const incoming = wasenderApi.extractIncoming(req.body);
+  // A photo with no caption carries no text and is still a message worth answering.
+  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
+  res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  handleInbound(f, "wasender", incoming,
+    (msg, to = incoming.from) => wasenderApi.sendText(f.wasender, to, msg),
+    null, null);
 }));
 
 /* ------------------- Collected data table: owner view + login-gated share link ------------------- */
@@ -1646,7 +2066,7 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
 
 // AI Employee dynamic memory: owner-only settings, records and immutable edit history.
 function aiEmployeeNode(flow,nodeId) {
-  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam"].includes(n.type));
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
 }
 app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
@@ -1656,7 +2076,8 @@ app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
 app.put("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
   if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
-  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{});
+  const saved=await store.setAiEmployeeSettings(f.id,req.params.nodeId,req.body||{},
+    employeeTypes.isProEmployee(aiEmployeeNode(f,req.params.nodeId)?.type));
   res.json(saved);
 }));
 app.get("/api/flows/:id/ai-employee/:nodeId/records", wrap(async (req,res) => {
@@ -1668,6 +2089,147 @@ app.get("/api/flows/:id/ai-employee/:nodeId/records/:recordId/history", wrap(asy
   const f=await store.get(req.params.id);
   if(!f || !owns(f,req) || !aiEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee not found"});
   res.json({history:await store.getAiEmployeeRecordHistory(f.id,req.params.nodeId,req.params.recordId)});
+}));
+
+// --- AI Employee Pro: daily updates and the learned record shape -------------
+// Pro-only by design: an original block has no place to show these and no code that
+// reads them, so the route behaves as if the block does not exist.
+const proEmployeeNode=(flow,nodeId)=>{
+  const node=aiEmployeeNode(flow,nodeId);
+  return employeeTypes.isProEmployee(node?.type)?node:null;
+};
+// --- Product library ---------------------------------------------------------
+// One list per workspace, imported into Store Catalog blocks. The cap is on the
+// library, not on any one block: a plan is a limit on how much you can sell through
+// FlowBot, not on how you arrange it across bots.
+// --- What the bot says on its own behalf -------------------------------------
+// Editable per bot so a Hindi flow does not switch to English at its error messages.
+app.get("/api/flows/:id/system-messages", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const sys = require("./system-messages");
+  const language = sys.normalizeLanguage(f.language);
+  const base = sys.baseFor(language);
+  res.json({
+    defaults: sys.DEFAULTS, base, groups: sys.GROUPS, hints: sys.HINTS,
+    languages: sys.LANGUAGES, language,
+    overrides: sys.sanitize(f.systemMessages, base), maxLength: sys.MAX_LENGTH,
+  });
+}));
+
+app.put("/api/flows/:id/system-messages", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const sys = require("./system-messages");
+  // The language is the bot's base wording; overrides sit on top of it, so changing
+  // one never wipes the other.
+  const language = req.body?.language === undefined ? sys.normalizeLanguage(f.language) : sys.normalizeLanguage(req.body.language);
+  const base = sys.baseFor(language);
+  const overrides = req.body?.overrides === undefined
+    ? sys.sanitize(f.systemMessages, base)
+    : sys.sanitize(req.body.overrides, base);
+  const saved = await store.upsert({ id: f.id, language, systemMessages: overrides });
+  res.json({ language: sys.normalizeLanguage(saved.language), overrides: sys.sanitize(saved.systemMessages, base) });
+}));
+
+app.use("/api/bookings", auth.requireAuth);
+const BOOKING_STATUSES = ["confirmed", "completed", "cancelled", "no_show"];
+
+// The bookings calendar: one month at a time, across every bot the owner has.
+app.get("/api/bookings", wrap(async (req, res) => {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const from = String(req.query.from || "");
+  const to = String(req.query.to || "");
+  if (!iso.test(from) || !iso.test(to)) return res.status(400).json({ error: "from and to must be YYYY-MM-DD dates." });
+  if (to < from) return res.status(400).json({ error: "to must not be before from." });
+  const bookings = await store.listBookingsForOwner(req.user.id, from, to);
+  res.json({ bookings, statuses: BOOKING_STATUSES });
+}));
+
+app.patch("/api/bookings/:bookingId", wrap(async (req, res) => {
+  const status = String(req.body?.status || "");
+  if (!BOOKING_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `status must be one of: ${BOOKING_STATUSES.join(", ")}.` });
+  }
+  const updated = await store.setBookingStatusForOwner(req.user.id, req.params.bookingId, status);
+  if (!updated) return res.status(404).json({ error: "Booking not found." });
+  res.json({ booking: updated });
+}));
+
+app.use("/api/catalog", auth.requireAuth);
+const { productLibraryCap } = require("./plan-limits");
+
+app.get("/api/catalog/products", wrap(async (req, res) => {
+  const [products, plan] = await Promise.all([
+    store.listCatalogProducts(req.user.id),
+    planForUser(req.user.id),
+  ]);
+  res.json({ products, limit: productLibraryCap(plan), planId: plan?.id || "free" });
+}));
+
+app.post("/api/catalog/products", wrap(async (req, res) => {
+  const plan = await planForUser(req.user.id);
+  const cap = productLibraryCap(plan);
+  const used = await store.countCatalogProducts(req.user.id);
+  if (used >= cap) {
+    return res.status(403).json({
+      error: `Your plan holds ${cap} products. Upgrade to add more, or remove one you no longer sell.`,
+      code: "PRODUCT_LIMIT_REACHED", limit: cap, used,
+    });
+  }
+  try {
+    const product = await store.saveCatalogProduct(req.user.id, req.body || {});
+    res.status(201).json({ product, limit: cap, used: used + 1 });
+  } catch (error) {
+    if (error.message === "product_name_required") return res.status(400).json({ error: "Every product needs a name." });
+    throw error;
+  }
+}));
+
+app.put("/api/catalog/products/:productId", wrap(async (req, res) => {
+  try {
+    const product = await store.saveCatalogProduct(req.user.id, req.body || {}, req.params.productId);
+    res.json({ product });
+  } catch (error) {
+    if (error.message === "product_name_required") return res.status(400).json({ error: "Every product needs a name." });
+    if (error.message === "product_not_found") return res.status(404).json({ error: "Product not found." });
+    throw error;
+  }
+}));
+
+app.delete("/api/catalog/products/:productId", wrap(async (req, res) => {
+  const removed = await store.deleteCatalogProduct(req.user.id, req.params.productId);
+  if (!removed) return res.status(404).json({ error: "Product not found." });
+  res.json({ ok: true });
+}));
+
+app.get("/api/flows/:id/ai-employee/:nodeId/updates", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const [updates,fields]=await Promise.all([
+    store.listAiEmployeeDailyUpdates(f.id,req.params.nodeId,{liveOnly:false,limit:30}),
+    store.listAiEmployeeRecordFields(f.id,req.params.nodeId,40),
+  ]);
+  res.json({updates,fields});
+}));
+app.post("/api/flows/:id/ai-employee/:nodeId/updates", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const body=String(req.body?.body||"").trim();
+  if(!body) return res.status(400).json({error:"Write the update first."});
+  if(body.length>600) return res.status(400).json({error:"Keep an update under 600 characters."});
+  // hours 0 pins it until removed; the default expires it a day later.
+  const hours=req.body?.hours==null?24:Number(req.body.hours);
+  if(!Number.isFinite(hours) || hours<0 || hours>720) return res.status(400).json({error:"Hours must be between 0 and 720."});
+  const update=await store.addAiEmployeeDailyUpdate(f.id,req.params.nodeId,body,{source:"dashboard",hours});
+  res.status(201).json({update});
+}));
+app.delete("/api/flows/:id/ai-employee/:nodeId/updates/:updateId", wrap(async (req,res) => {
+  const f=await store.get(req.params.id);
+  if(!f || !owns(f,req) || !proEmployeeNode(f,req.params.nodeId)) return res.status(404).json({error:"AI Employee Pro not found"});
+  const removed=await store.deleteAiEmployeeDailyUpdate(f.id,req.params.nodeId,req.params.updateId);
+  if(!removed) return res.status(404).json({error:"Update not found"});
+  res.json({ok:true});
 }));
 
 app.get("/api/flows/:id/ai-employee/:nodeId/learning", wrap(async (req,res) => {
@@ -1687,7 +2249,10 @@ app.post("/api/flows/:id/ai-employee/:nodeId/learning/:questionId/approve", wrap
   if(!answer || answer.length>6000) return res.status(400).json({error:"Write an approved answer (up to 6,000 characters)."});
   try {
     const knowledge=await store.approveAiEmployeeLearningQuestion(f.id,req.params.nodeId,req.params.questionId,answer);
-    res.json({knowledge});
+    // Approving here is the same promise as answering over WhatsApp: the customers who
+    // were told "I'm checking with the team" get their answer.
+    const delivered=await deliverLearningAnswer(f,{id:req.params.questionId,question:knowledge?.question||""},answer);
+    res.json({knowledge,delivered});
   } catch(error) {
     if(["learning_question_not_found","learning_question_not_open"].includes(error.message))
       return res.status(error.message==="learning_question_not_found"?404:409).json({error:error.message});
@@ -1994,6 +2559,108 @@ if (!process.env.VERCEL) {
   setInterval(() => processBroadcasts().catch((e) => console.error("broadcast tick failed:", e.message)), 15000).unref();
 }
 
+// Appointment reminders for AI Employee bookings. This rides the broadcast cron rather
+// than adding a schedule of its own, so an existing FlowBot install gains reminders
+// without touching whatever scheduler is already hitting /api/cron/broadcasts.
+//
+// Opt-in per block: bookingReminderMinutes in the block's settings is how far ahead to
+// remind. Absent or 0 means the owner has not asked for reminders, and nothing is sent.
+// An escalation the owner never answers used to leave the customer waiting forever,
+// having been told the team would come back to them. After the block's configured
+// window the employee goes back and says plainly that it still has no answer, and the
+// owner gets a second ping naming what the silence cost. Set the window to 0 to let a
+// question wait indefinitely instead.
+let staleEscalationsRunning = false;
+async function closeStaleLearningEscalations() {
+  if (staleEscalationsRunning) return { timedOut: 0 };
+  staleEscalationsRunning = true;
+  let timedOut = 0;
+  try {
+    // Sweep everything older than an hour, then each block's own window decides.
+    const stale = await store.listStaleAiEmployeeLearningWaiters(1, 50);
+    for (const row of stale) {
+      const settings = await store.getAiEmployeeSettings(row.bot_id, row.node_id).catch(() => null);
+      const hours = Number(settings?.learningFollowUpHours ?? 24);
+      if (!Number.isFinite(hours) || hours <= 0) continue;
+      const waitedHours = (Date.now() - new Date(row.oldest_waiting).getTime()) / 3600000;
+      if (waitedHours < hours) continue;
+
+      const flow = await store.get(row.bot_id).catch(() => null);
+      if (!flow || !flow.active) continue;
+      if (!employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(row.node_id))?.type)) continue;
+      // Claim first: these customers get one honest message, never a repeat every minute.
+      // The cutoff keeps someone who asked moments ago out of this sweep — their own
+      // wait has not run out yet.
+      const waiters = await store.claimAiEmployeeLearningWaiters(row.question_id, hours).catch(() => []);
+      if (!waiters.length) continue;
+      const text = learning.customerNoAnswerYet(row.question);
+      for (const waiter of waiters) {
+        const channel = waiter.channel || ownerPushChannel(flow);
+        try {
+          await deliverToWaiter(flow, channel, waiter.contact, text);
+          timedOut += 1;
+        } catch (e) { console.error(`escalation timeout to ${waiter.contact} failed:`, e.message); }
+      }
+      await notifyAiEmployeeOwners(flow, row.node_id,
+        learning.ownerStaleAlert(row.question, row.question_id, Math.round(hours), waiters.length)
+      ).catch((e) => console.error("stale escalation owner alert failed:", e.message));
+    }
+  } catch (e) {
+    console.error("stale escalation sweep failed:", e.message);
+  } finally {
+    staleEscalationsRunning = false;
+  }
+  return { timedOut };
+}
+
+let bookingRemindersRunning = false;
+async function sendDueBookingReminders() {
+  if (bookingRemindersRunning) return { reminded: 0 };
+  bookingRemindersRunning = true;
+  let reminded = 0;
+  try {
+    // One wide sweep, then each block's own lead time decides — a block set to remind
+    // 2 hours ahead must not fire on a booking a different block wants flagged a day out.
+    const due = await store.listDueAiEmployeeBookingReminders(1440, 100);
+    for (const booking of due) {
+      const settings = await store.getAiEmployeeSettings(booking.bot_id, booking.node_id).catch(() => null);
+      const lead = Number(settings?.bookingReminderMinutes || 0);
+      if (!Number.isFinite(lead) || lead <= 0) continue;
+      const minutesAway = (new Date(booking.starts_at_effective).getTime() - Date.now()) / 60000;
+      if (minutesAway > lead) continue;
+
+      const flow = await store.get(booking.bot_id).catch(() => null);
+      if (!flow || !flow.active) continue;
+      // Bookings predating the Pro block, or taken by a plain AI Employee, are left
+      // alone: reminders are something the owner opted into by choosing Pro.
+      if (!employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(booking.node_id))?.type)) continue;
+      const to = String(booking.customer_phone || booking.contact || "").trim();
+      if (!to) continue;
+      // Mark first: a reminder that was sent but not marked would repeat every minute,
+      // which is far worse for the customer than one that is marked but never arrives.
+      if (!(await store.markAiEmployeeBookingReminded(booking.id).catch(() => false))) continue;
+      const channel = ownerPushChannel(flow);
+      const text = learning.bookingReminder(booking, flow.name || "");
+      try {
+        await sendToCustomer(flow, channel, to, text);
+        reminded += 1;
+        store.logChatMessages(flow.id, `${flow.id}|${to}`, channel, [["out", text]]).catch(() => {});
+      } catch (e) { console.error(`booking reminder for ${booking.id} failed:`, e.message); }
+    }
+  } catch (e) {
+    // The bookings table is created lazily by the booking router, so an install that has
+    // never used the scheduler simply has nothing to remind about.
+    if (!/relation .* does not exist/i.test(e.message)) console.error("booking reminders failed:", e.message);
+  } finally {
+    bookingRemindersRunning = false;
+  }
+  return { reminded };
+}
+if (!process.env.VERCEL) {
+  setInterval(() => sendDueBookingReminders().catch((e) => console.error("reminder tick failed:", e.message)), 60000).unref();
+  setInterval(() => closeStaleLearningEscalations().catch((e) => console.error("escalation tick failed:", e.message)), 300000).unref();
+}
+
 // Cron entry point (Vercel Cron / any external scheduler). Drains queued
 // broadcasts and runs session/message cleanup — the serverless stand-in for the
 // background timers above. Vercel automatically sends "Authorization: Bearer
@@ -2006,10 +2673,12 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   }
   // cron-job.org gives up after 30s, so stay under that; leftovers resume on the next minute's hit
   await processBroadcasts(20000);
+  const reminders = await sendDueBookingReminders();
+  const escalations = await closeStaleLearningEscalations();
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   const accountPurge = await store.purgeExpiredAccounts();
-  res.json({ ok: true, ...accountPurge });
+  res.json({ ok: true, ...reminders, ...escalations, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,
@@ -2155,7 +2824,35 @@ app.use((req, res, next) => {
 
 app.get("/robots.txt", (_req, res) => {
   res.type("text/plain").send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /meta/\nDisallow: /green/\nDisallow: /whapi/\nDisallow: /whatsapp/\n\nSitemap: ${seo.CANONICAL}/sitemap.xml\n`
+    `# Public website and SEO content
+User-agent: *
+Allow: /
+
+# Explicitly allow the Global Lead Finder landing pages and research guides
+Allow: /global-lead-finder
+Allow: /global-b2b-lead-finder
+Allow: /b2b-lead-generation-software
+Allow: /company-discovery
+Allow: /sales-prospecting
+Allow: /business-lead-research
+Allow: /lead-research-sop-workflow
+Allow: /business-contact-research
+Allow: /excel-lead-export
+Allow: /industry-lead-generation
+Allow: /international-market-research
+Allow: /b2b-lead-generation-playbook
+Allow: /how-to-find-b2b-leads-without-buying-a-database
+Allow: /b2b-lead-research-sop-template
+
+# Private APIs and provider webhook endpoints are not for search indexing
+Disallow: /api/
+Disallow: /meta/
+Disallow: /green/
+Disallow: /whapi/
+Disallow: /whatsapp/
+
+Sitemap: ${seo.CANONICAL}/sitemap.xml
+`
   );
 });
 

@@ -537,4 +537,141 @@ const grocery = {
   ],
 };
 
-export const TEMPLATES = { restaurant, bank, chess, store, hotel, gym, grocery };
+
+/* ---------- 🎄 Aurelia & Co. — Christmas clothing store ---------- */
+// Built for testing the AI Sales Employee. A bot with exactly one employee block
+// hands it the whole conversation, so there is no menu to click through: every
+// message goes to the salesperson and the rest of the canvas is its manual.
+//
+// The catalogue is the only place prices, stock and the offer exist, so anything the
+// bot quotes can be checked against it. Forty-four products across six blocks is more
+// than fits in one prompt on purpose: the employee is handed a sample and told to ask
+// rather than guess, and anything a customer names is still found on a direct search.
+const christmas = {
+  name: "Aurelia & Co. Christmas Store",
+  emoji: "🎄",
+  desc: "Clothing brand for testing the AI Sales Employee: 44 products across six catalogues, live stock counts, gift FAQ, cart and policies — the employee greets first and runs the conversation.",
+  nodes: () => [
+    N("w", "welcome", 0, 3, { message: "🎄 Welcome to Aurelia & Co.! Our Christmas Edit is live — knits, party wear and gifting, delivered before the 25th." }),
+
+    // — The block under test —
+    N("sales", "ai_sales_employee", 1, 3, {
+      greeting: "🎁 Happy to help you pick. Who is it for, and roughly what are you hoping to spend?",
+      context: [
+        "You sell for Aurelia & Co., a clothing brand. The Christmas Edit is live.",
+        "Only ever quote products, prices, sizes and stock from the catalogue given to you. Never invent a product, price, discount or delivery date.",
+        "Real facts you may use: XMAS20 takes 20% off orders above ₹2,999 and runs to 25 December, one code per order. Orders placed by 22 December arrive before Christmas; after that, delivery is 27–30 December; metro cities get next-day on orders before 2 PM. Gift wrap and a handwritten note are free on every order. Free shipping above ₹1,499, otherwise ₹99. Cash on delivery up to ₹5,000. Exchanges open until 10 January, first one free. Flagship store: 14 Linking Road, Bandra West, Mumbai, open 10 AM – 9 PM.",
+        "The stock numbers in your catalogue are live counts. Quote them exactly when they matter and never round them up.",
+        "The catalogue you are shown may be only part of the range. If someone asks for something you cannot see, ask what they are after rather than saying it does not exist.",
+        "Ask who the gift is for and the budget before recommending. Recommend at most three products and say why each suits that person.",
+        "If someone asks for something the catalogue does not have, say so plainly and offer the nearest thing in it.",
+      ].join(" "),
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save the customer's name, who they are shopping for, their budget, sizes mentioned, the products they liked, and whether they want gift wrap or a note written.",
+      schedulerEnabled: true,
+      imageReading: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+
+    // — The product manual: what the salesperson may quote, and the mini-store the
+    //   flow falls back to if the employee block is ever removed —
+    N("scw1", "store_catalog", 2, 0, { title: "🎄 Women — Knitwear & Coats", currency: "₹", products: [
+      { name: "Noel Cable-Knit Sweater", price: 2499, stock: 18, specifications: "Merino · Cream · XS–XL", description: "Our bestseller three winters running. Warm without the bulk.", image: "https://images.unsplash.com/photo-1576871337622-98d48d1cf531?w=600" },
+      { name: "Aran Wool Cardigan — Oat", price: 3299, stock: 12, specifications: "Wool · Oat · XS–XL", description: "Hand-framed in Ludhiana. Pockets deep enough for a phone and keys.", image: "https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=600" },
+      { name: "Merino Turtleneck — Berry", price: 2199, stock: 22, specifications: "Merino · Berry · XS–XL", description: "Thin enough to wear under a coat all day.", image: "https://images.unsplash.com/photo-1608030609295-a581b8f46672?w=600" },
+      { name: "Chunky Knit Poncho — Grey", price: 2799, stock: 9, specifications: "Wool blend · One size", description: "The thing you throw on over everything from December to February.", image: "https://images.unsplash.com/photo-1521223890158-f9f7c3d5d504?w=600" },
+      { name: "Longline Puffer — Black", price: 4799, stock: 15, specifications: "Recycled fill · XS–XL", description: "Knee-length and rated to 0°C. For the 6 AM train.", image: "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=600" },
+      { name: "Quilted Jacket — Sage", price: 3999, stock: 11, specifications: "Cotton shell · XS–XL", description: "Light enough for an Indian winter, smart enough for the office.", image: "https://images.unsplash.com/photo-1544022613-e87ca75a784a?w=600" },
+      { name: "Belted Wool Coat — Camel", price: 8999, stock: 6, specifications: "Wool · Camel · XS–L", description: "Our most-photographed coat. Cut long, belted at the waist.", image: "https://images.unsplash.com/photo-1539533113208-f6df8cc8b543?w=600" },
+      { name: "Faux-Fur Collar Coat", price: 5999, stock: 4, specifications: "Wool blend · S–XL", description: "Detachable collar. Only a few land each winter.", image: "https://images.unsplash.com/photo-1578587018452-892bacefd3f2?w=600" },
+    ] }),
+    N("scw2", "store_catalog", 2, 1.5, { title: "🎄 Women — Party & Dresses", currency: "₹", products: [
+      { name: "Velvet Wrap Dress — Forest", price: 3799, stock: 9, specifications: "Velvet · Midi · XS–XL", description: "Dinner-party dress that needs no ironing after a long drive.", image: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=600" },
+      { name: "Satin Slip Skirt — Champagne", price: 2199, stock: 14, specifications: "Satin · Bias cut · XS–L", description: "Pairs with the Noel sweater for a half-dressy lunch.", image: "https://images.unsplash.com/photo-1594633313593-bab3825d0caf?w=600" },
+      { name: "Sequin Camisole — Midnight", price: 1799, stock: 16, specifications: "Hand-sewn · XS–XL", description: "Under a blazer for the office party, on its own after.", image: "https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?w=600" },
+      { name: "Tulle Midi Skirt — Blush", price: 2899, stock: 7, specifications: "Tulle · Blush · XS–L", description: "Four layers, no scratch lining. Twirls properly.", image: "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=600" },
+      { name: "Lace Shift Dress — Wine", price: 3599, stock: 8, specifications: "Lace · Lined · XS–XL", description: "Reaches the knee, sleeves to the elbow. Works for a church service too.", image: "https://images.unsplash.com/photo-1496747611176-843222e1e57c?w=600" },
+      { name: "Black Tie Jumpsuit", price: 4499, stock: 5, specifications: "Crepe · Black · XS–L", description: "One piece, no fuss, pockets. Our stylists' own pick.", image: "https://images.unsplash.com/photo-1485462537746-965f33f7f6a7?w=600" },
+      { name: "Satin Blazer — Emerald", price: 4299, stock: 6, specifications: "Satin · Emerald · XS–XL", description: "Throw it over jeans and the evening is handled.", image: "https://images.unsplash.com/photo-1551163943-3f6a855d1153?w=600" },
+      { name: "Metallic Pleated Skirt", price: 2699, stock: 10, specifications: "Pleated · Gold · XS–L", description: "Catches every light in the room, packs flat for travel.", image: "https://images.unsplash.com/photo-1577900232427-18219b9166a0?w=600" },
+    ] }),
+    N("scm1", "store_catalog", 2, 3, { title: "🎄 Men — Knitwear & Shirts", currency: "₹", products: [
+      { name: "Fair Isle Crew Sweater", price: 2699, stock: 20, specifications: "Lambswool · Navy · S–XXL", description: "The Christmas sweater that survives January.", image: "https://images.unsplash.com/photo-1614975059251-992f11792b9f?w=600" },
+      { name: "Merino Roll Neck — Charcoal", price: 2899, stock: 13, specifications: "Merino · Grey · S–XXL", description: "Dressy enough for dinner, soft enough to sleep in.", image: "https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?w=600" },
+      { name: "Lambswool V-Neck — Navy", price: 2399, stock: 19, specifications: "Lambswool · Navy · S–XXL", description: "Over a shirt, under a coat. The safest thing we sell.", image: "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=600" },
+      { name: "Shawl Collar Cardigan", price: 3799, stock: 8, specifications: "Wool blend · S–XXL", description: "Heavy knit with horn buttons. Replaces a jacket indoors.", image: "https://images.unsplash.com/photo-1516762689617-e1cffcef479d?w=600" },
+      { name: "Flannel Overshirt — Pine", price: 2299, stock: 17, specifications: "Cotton · Green · S–XXL", description: "Shirt in the morning, jacket by evening.", image: "https://images.unsplash.com/photo-1588359348347-9bc6cbbb689e?w=600" },
+      { name: "Corduroy Shirt — Rust", price: 2499, stock: 14, specifications: "Corduroy · Rust · S–XXL", description: "8-wale cord, washed soft before it ships.", image: "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?w=600" },
+      { name: "Oxford Shirt — White", price: 1899, stock: 30, specifications: "Cotton · White · S–XXL", description: "Button-down collar, holds a crease through a wedding.", image: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=600" },
+      { name: "Thermal Henley — Grey", price: 1599, stock: 26, specifications: "Waffle cotton · S–XXL", description: "The layer nobody sees and everyone needs.", image: "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=600" },
+    ] }),
+    N("scm2", "store_catalog", 2, 4.5, { title: "🎄 Men — Outerwear & Trousers", currency: "₹", products: [
+      { name: "Quilted Gilet — Olive", price: 3499, stock: 8, specifications: "Recycled fill · S–XXL", description: "For relatives who insist on a walk after lunch.", image: "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=600" },
+      { name: "Waxed Field Jacket", price: 6499, stock: 5, specifications: "Waxed cotton · S–XXL", description: "Rewaxed free for life. Gets better every winter.", image: "https://images.unsplash.com/photo-1551028719-00167b16eac5?w=600" },
+      { name: "Herringbone Overcoat", price: 7499, stock: 3, specifications: "Wool · S–XL", description: "Our last three of the season — it does not restock until October.", image: "https://images.unsplash.com/photo-1610652492500-ded49ceeb378?w=600" },
+      { name: "Shearling Trucker Jacket", price: 9999, stock: 2, specifications: "Suede · S–XL", description: "Two left. The one thing in here that outlives the decade.", image: "https://images.unsplash.com/photo-1520975954732-35dd22299614?w=600" },
+      { name: "Wool Trousers — Charcoal", price: 3299, stock: 12, specifications: "Wool · 30–40 in", description: "Flat front, unfinished hem — we hem free in store.", image: "https://images.unsplash.com/photo-1473966968600-fa801b869a1a?w=600" },
+      { name: "Selvedge Denim — Indigo", price: 3899, stock: 16, specifications: "14 oz selvedge · 30–38 in", description: "Raw. Fades to your own shape by next Christmas.", image: "https://images.unsplash.com/photo-1542272604-787c3835535d?w=600" },
+    ] }),
+    N("gift", "store_catalog", 2, 6, { title: "🎄 Gifting & Accessories", currency: "₹", products: [
+      { name: "Tartan Wool Scarf — Red", price: 1299, stock: 40, specifications: "Lambswool · 180×30 cm", description: "Classic red tartan. The safest gift on this list.", image: "https://images.unsplash.com/photo-1601924994987-69e26d50dc26?w=600" },
+      { name: "Cashmere Beanie — Black", price: 1199, stock: 35, specifications: "Cashmere · One size", description: "Small box, big reaction.", image: "https://images.unsplash.com/photo-1576871337632-b9aef4c17ab9?w=600" },
+      { name: "Lambswool Gloves", price: 1099, stock: 24, specifications: "Lambswool · One size", description: "Touchscreen fingertips. Nobody buys these for themselves.", image: "https://images.unsplash.com/photo-1545194445-dddb8f4487c6?w=600" },
+      { name: "Leather Card Holder", price: 1599, stock: 28, specifications: "Leather · 6 slots", description: "Free initials stamped on it until the 22nd.", image: "https://images.unsplash.com/photo-1627123424574-724758594e93?w=600" },
+      { name: "Monogram Tote — Natural", price: 1499, stock: 19, specifications: "Canvas · 40×35 cm", description: "Heavy canvas with free initials, ready the same day.", image: "https://images.unsplash.com/photo-1544816155-12df9643f363?w=600" },
+      { name: "Wool Socks — Box of 3", price: 899, stock: 50, specifications: "Merino · UK 6–11", description: "The gift that gets worn every day of January.", image: "https://images.unsplash.com/photo-1586350977771-b3b0abd50c82?w=600" },
+      { name: "Pearl Drop Earrings", price: 999, stock: 33, specifications: "Pearl · Gold plated", description: "Under ₹1,000 and still feels like a real present.", image: "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=600" },
+      { name: "Silk Scrunchie Set of 3", price: 799, stock: 44, specifications: "Silk · Gift boxed", description: "The stocking filler that never comes back.", image: "https://images.unsplash.com/photo-1522338242992-e1a54906a8da?w=600" },
+    ] }),
+    N("home", "store_catalog", 2, 7.5, { title: "🎄 Home & Kids", currency: "₹", products: [
+      { name: "Snowfall Pyjama Set", price: 1899, stock: 26, specifications: "Cotton · S–XXL", description: "Christmas-morning pyjamas, sized generously.", image: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=600" },
+      { name: "Quilted Slippers — Berry", price: 1099, stock: 22, specifications: "Memory foam · UK 3–8", description: "What everyone actually wears on Boxing Day.", image: "https://images.unsplash.com/photo-1595341888016-a392ef81b7de?w=600" },
+      { name: "Wool Throw Blanket", price: 3499, stock: 13, specifications: "Lambswool · 130×170 cm", description: "Big enough for two on one sofa.", image: "https://images.unsplash.com/photo-1600166898405-da9535204843?w=600" },
+      { name: "Scented Candle — Spiced Orange", price: 1299, stock: 30, specifications: "Soy wax · 45 hours", description: "Smells like the week before Christmas.", image: "https://images.unsplash.com/photo-1603006905003-be475563bc59?w=600" },
+      { name: "Kids Fair Isle Jumper", price: 1699, stock: 18, specifications: "Lambswool · 2–10 yrs", description: "Matches the adult Fair Isle, for the annual photo.", image: "https://images.unsplash.com/photo-1519278409-1f56fdda7fe5?w=600" },
+      { name: "Kids Reindeer Pyjamas", price: 1299, stock: 21, specifications: "Cotton · 2–10 yrs", description: "Glow-in-the-dark antlers. Tested by our own children.", image: "https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=600" },
+    ] }),
+    N("cart", "cart", 6, 3.5, { title: "🛍️ Your Aurelia bag", currency: "₹", checkoutMessage: "🎁 Order received! We'll send tracking by WhatsApp. Gift wrap is included on every Christmas Edit order." }),
+
+    // — Delivery, gifting and returns —
+    N("ship", "shipping_info", 4, 1, { message: "🚚 Order by 22 December and it arrives before Christmas. After that, 27–30 December. Free shipping above ₹1,499." }),
+    N("xmascoupon", "coupon", 4, 2.5, { message: "🎄 Christmas Edit offer — 20% off orders above ₹2,999, until 25 December:", code: "XMAS20" }),
+    N("faq", "faq", 4, 4, { pairs: [
+      { k: "gift wrap", a: "🎁 Gift wrap and a handwritten note are free on every Christmas Edit order — just tell us what the note should say." },
+      { k: "size", a: "📏 Knits and shirts run true to size; coats run one size large; denim is raw, so take your usual waist. Tell us your usual size and we'll pick for you." },
+      { k: "exchange", a: "🔄 Christmas orders can be exchanged until 10 January, unworn and with tags on. First exchange is free, including pickup." },
+      { k: "return", a: "↩️ Returns within 15 days of delivery, unworn with tags. Refunds land in 3–5 working days on the original payment method." },
+      { k: "delivery", a: "🚚 Order by 22 December for delivery before Christmas. After the 22nd it lands 27–30 December. Metro cities get next-day on orders before 2 PM." },
+      { k: "shipping cost", a: "📦 Free shipping above ₹1,499, otherwise ₹99. Cash on delivery is available up to ₹5,000." },
+      { k: "track", a: "📍 Send your order number and we'll pull up the tracking. Every order gets a WhatsApp update when it ships." },
+      { k: "coupon", a: "🎄 XMAS20 takes 20% off orders above ₹2,999, valid until 25 December. One code per order." },
+      { k: "payment", a: "💳 UPI, all major cards, net banking, EMI above ₹5,000, and cash on delivery up to ₹5,000." },
+      { k: "store", a: "🏬 Flagship store: 14 Linking Road, Bandra West, Mumbai. Open 10 AM – 9 PM daily, and till 11 PM on 23 and 24 December." },
+      { k: "monogram", a: "✒️ Free initials on the Leather Card Holder and Monogram Tote, stamped the same day until 22 December." },
+      { k: "international", a: "🌍 We ship to the UAE, Singapore and the UK in 5–7 days. International orders placed after 18 December arrive after Christmas." },
+      { k: "stock", a: "📦 Stock counts in the catalogue are live. If something shows two or three left, that is genuinely what is in the room." },
+      { k: "gift card", a: "🎟️ Gift cards from ₹1,000 to ₹10,000, delivered on WhatsApp instantly, and they never expire." },
+    ] }),
+
+    // — People —
+    N("human", "human_handoff", 4, 5.5, { message: "🙋 Putting you through to one of our stylists — one moment." }),
+    N("csat", "csat", 5, 3.5, { question: "How was that? Rate us from 1 to 5 ⭐" }),
+    N("bye", "goodbye", 7, 3.5, { message: "🎄 Thank you for shopping with Aurelia & Co. — have a wonderful Christmas!" }),
+  ],
+  // One employee block means the employee owns the conversation and none of this is
+  // walked as a state machine — the wiring is here so every block stays reachable,
+  // and so the bot still works as a mini-store if the employee block is deleted.
+  edges: () => [
+    E("w", 0, "sales"),
+    E("sales", 0, "scw1"), E("scw1", 0, "scw2"), E("scw2", 0, "scm1"), E("scm1", 0, "scm2"),
+    E("scm2", 0, "gift"), E("gift", 0, "home"),
+    E("home", 0, "ship"), E("ship", 0, "xmascoupon"), E("xmascoupon", 0, "faq"),
+    E("faq", 0, "human"), E("human", 0, "csat"),
+    // Checkout is the last thing that happens, so the Cart is the last block.
+    E("csat", 0, "cart"), E("csat", 1, "cart"), E("csat", 2, "cart"), E("csat", 3, "cart"), E("csat", 4, "cart"),
+    E("cart", 0, "bye"),
+  ],
+};
+
+export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery };

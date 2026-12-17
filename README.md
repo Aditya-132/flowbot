@@ -14,7 +14,7 @@ builder-side only) · 🌐 **HTTP Request block** (full CRUD against any API) ·
 🧪 **Block Lab** to invent your own blocks from steps ·
 🏨 rich templates (Hotel Paradise Hyderabad — 77 blocks, restaurant, bank, chess academy, online
 store) · 💬 live chat simulator · 🔐 multi-user accounts with per-user bots · 🚀 one-click
-activation on **Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta** · 📦 export your
+activation on **Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud, Whinta or WasenderAPI** · 📦 export your
 bot's **complete Node.js code as a ZIP**.
 
 Also built in: live inbox with human takeover, broadcasts, 30-day analytics with a funnel overlay and
@@ -121,7 +121,7 @@ npm start              # http://localhost:3001/app
    Copy or download it; it runs anywhere with just `npm install express`.
 3. **Activate & test** — the phone simulator works as soon as the flow is saved; it runs
    through the *same backend engine* that serves the real webhook. To go live, pick
-   Meta Cloud API, Green API, Whapi.cloud, Whinta, or Twilio, paste the provider credentials,
+   Meta Cloud API, Green API, Whapi.cloud, Whinta, WasenderAPI, or Twilio, paste the provider credentials,
    and hit **🚀 Activate**.
 
 ## Go live on real WhatsApp
@@ -198,6 +198,24 @@ Whinta is a WhatsApp CRM with a REST send API and webhooks. FlowBot replies thro
 
 Alternatively, download the generated `server.js` (tab 2) and host that single file
 anywhere — it embeds your whole flow and needs only Express.
+
+### Option F: WasenderAPI (wasenderapi.com)
+
+WasenderAPI connects a WhatsApp session (scan a QR code in its own dashboard) and gives
+you a REST send API plus webhooks for that session. FlowBot replies through its
+`POST /api/send-message` endpoint using that session's API key.
+
+1. In the Wasender dashboard, connect a WhatsApp session and copy its session API key
+   from **Session Management**.
+2. In FlowBot's Activate tab, choose **WasenderAPI**, paste the key, hit Activate
+   (an optional API base URL overrides the default `https://www.wasenderapi.com/api`).
+3. Expose the backend: `ngrok http 3001`.
+4. In that session's settings, set **Webhook URL** to
+   `https://<ngrok-url>/wasender/webhook/<botId>` (must be HTTPS). If you also set a
+   Webhook Secret there, paste the same value into FlowBot's optional Webhook Secret field.
+5. Message the connected number. A Clickable Menu with 2-12 short options goes out as a
+   tappable WhatsApp Poll (WasenderAPI has no native button/list message, but it does
+   support polls); larger or longer menus fall back to a numbered list ("Reply with a number").
 
 ## WhatsApp Mini Store — catalog, cart and order journeys
 
@@ -278,7 +296,7 @@ signup/login, valid 30 days). A bot is only visible to the account that owns it.
 | `GET  /api/flows/:id` | Get a bot (provider credentials never returned) |
 | `PUT  /api/flows/:id` | Update a bot |
 | `DELETE /api/flows/:id` | Delete a bot |
-| `POST /api/flows/:id/activate` | Go live. Twilio: `{sid, token, number}` · Meta: `{provider:"meta", accessToken, phoneNumberId}` (returns `verifyToken`) · Green: `{provider:"green", idInstance, apiTokenInstance, apiUrl?}` · Whapi: `{provider:"whapi", token, apiUrl?}` · Whinta: `{provider:"whinta", token, apiUrl?}` |
+| `POST /api/flows/:id/activate` | Go live. Twilio: `{sid, token, number}` · Meta: `{provider:"meta", accessToken, phoneNumberId}` (returns `verifyToken`) · Green: `{provider:"green", idInstance, apiTokenInstance, apiUrl?}` · Whapi: `{provider:"whapi", token, apiUrl?}` · Whinta: `{provider:"whinta", token, apiUrl?}` · WasenderAPI: `{provider:"wasender", apiKey, apiUrl?, webhookSecret?}` |
 | `POST /api/flows/:id/deactivate` | Pause the live bot (flow and credentials stay saved) |
 | `POST /api/flows/:id/simulate` | Run a message through the engine `{from, message, reset?}` |
 | `GET  /api/flows/:id/code` | Export standalone `server.js` |
@@ -305,6 +323,7 @@ signup/login, valid 30 days). A bot is only visible to the account that owns it.
 | `POST /green/webhook/:id` | **Live Green API webhook** (JSON in → replies sent via Green API REST) |
 | `POST /whapi/webhook/:id` | **Live Whapi.cloud webhook** (JSON in → replies sent via Whapi REST) |
 | `POST /whinta/webhook/:id` | **Live Whinta webhook** (JSON in → replies sent via Whinta REST) |
+| `POST /wasender/webhook/:id` | **Live WasenderAPI webhook** (JSON in → replies sent via WasenderAPI REST) |
 | `POST /payments/webhook/:flowId/:provider` | **Payment gateway webhook** (`razorpay` \| `stripe`; raw body, signature-verified per bot, idempotent) |
 | `GET/PUT /api/flows/:id/payments/settings` | Read (masked) / save the bot's gateway keys (encrypted) |
 | `DELETE /api/flows/:id/payments/settings/:provider` | Remove saved keys for a provider |
@@ -371,9 +390,9 @@ flowbot/
   production use env vars plus webhook signature validation (Twilio request
   signatures / Meta `X-Hub-Signature-256` / provider webhook tokens where available).
 - Code export (tab 2) matches the active provider: Twilio, Meta Cloud API,
-  Green API, or Whapi.cloud, all standalone and needing only `express`. Whinta is not
-  supported by code export yet; a Whinta bot exports the Twilio variant.
-- Twilio replies use TwiML; Meta, Green API, Whapi.cloud, and Whinta receive JSON
+  Green API, or Whapi.cloud, all standalone and needing only `express`. Whinta and
+  WasenderAPI are not supported by code export yet; those bots export the Twilio variant.
+- Twilio replies use TwiML; Meta, Green API, Whapi.cloud, Whinta and WasenderAPI receive JSON
   webhooks and send replies through their REST APIs.
 
 ## Owner Admin Panel
@@ -391,6 +410,8 @@ The **Clickable Menu** block sends native WhatsApp reply buttons on supported pr
 - **Whapi.cloud:** `/messages/interactive` quick-reply buttons (up to 3).
 - **Green API:** `sendInteractiveButtonsReply` (up to 3; Green API currently documents this endpoint as beta).
 - **Whinta:** native reply-button payloads (up to 3 short labels).
+- **WasenderAPI:** no native buttons, but a 2-12 option menu goes out as a tappable WhatsApp
+  Poll; voting fires a `poll.results` webhook that FlowBot reads back as the chosen option.
 - **Twilio:** add a Twilio WhatsApp `twilio/quick-reply` Content Template SID to the Clickable Menu block. The template's button labels/order must match the block options; use `{{1}}` in the template body for the prompt. Without a Content SID, the bot safely falls back to a numbered text menu.
 
 When a provider rejects an interactive menu or its option limits are exceeded, FlowBot falls back to a numbered text menu so the conversation can continue.

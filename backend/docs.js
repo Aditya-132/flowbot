@@ -127,7 +127,7 @@ const DOCS = [
   <div class="card"><h3><a href="/docs/block-functionality">⚙️ How every block works</a></h3><p>Configuration fields, runtime behavior and output connections for every built-in block.</p></div>
   <div class="card"><h3><a href="/docs/variables">🔤 Variables</a></h3><p>Collect answers, reuse them with {curly} placeholders, branch on them with conditions.</p></div>
   <div class="card"><h3><a href="/docs/block-lab">🧪 Block Lab</a></h3><p>Invent your own blocks from simple steps — say, ask, set, call an API, AI chat, choices.</p></div>
-  <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud or Whinta, step by step.</p></div>
+  <div class="card"><h3><a href="/docs/go-live">📡 Going live</a></h3><p>Connect Meta WhatsApp Cloud API, Twilio, Green API, Whapi.cloud, Whinta or WasenderAPI, step by step.</p></div>
   <div class="card"><h3><a href="/docs/payments">💳 Payments</a></h3><p>Collect payments inside the chat with your own Razorpay or Stripe account — money goes straight to you.</p></div>
   <div class="card"><h3><a href="/docs/widget-and-sharing">🌐 Widget & sharing</a></h3><p>Put the bot on your website with one script tag; share pages and cloning.</p></div>
   <div class="card"><h3><a href="/docs/inbox-and-testing">📥 Inbox &amp; testing</a></h3><p>Take over chats, send broadcasts, read the funnel, and test edits with Time Machine and Chaos Test.</p></div>
@@ -172,7 +172,7 @@ const DOCS = [
 <h2>5. Go live</h2>
 <p>Three ways to put your bot in front of people:</p>
 <ul>
-  <li><strong>WhatsApp:</strong> connect Meta Cloud API, Twilio, Green API, Whapi.cloud or Whinta — see <a href="/docs/go-live">Going live</a>.</li>
+  <li><strong>WhatsApp:</strong> connect Meta Cloud API, Twilio, Green API, Whapi.cloud, Whinta or WasenderAPI — see <a href="/docs/go-live">Going live</a>.</li>
   <li><strong>Your website:</strong> enable the chat widget and paste one script tag — see <a href="/docs/widget-and-sharing">Widget &amp; sharing</a>.</li>
   <li><strong>Your own server:</strong> export the bot as a Node.js project — see <a href="/docs/code-export">Code export</a>.</li>
 </ul>
@@ -376,8 +376,8 @@ const DOCS = [
   {
     slug: "go-live",
     navLabel: "Going live",
-    title: "Going Live on WhatsApp: Meta, Twilio, Green API, Whapi, Whinta — FlowBot Docs",
-    desc: "Step-by-step provider setup to put your FlowBot bot on a real WhatsApp number: Meta Cloud API webhooks and verify token, Twilio sandbox, Green API and Whapi.cloud QR pairing, and Whinta.",
+    title: "Going Live on WhatsApp: Meta, Twilio, Green API, Whapi, Whinta, WasenderAPI — FlowBot Docs",
+    desc: "Step-by-step provider setup to put your FlowBot bot on a real WhatsApp number: Meta Cloud API webhooks and verify token, Twilio sandbox, Green API and Whapi.cloud QR pairing, Whinta, and WasenderAPI.",
     h1: "Going live on WhatsApp",
     body: `
 <p class="lead">This guide walks through connecting a real WhatsApp provider to FlowBot. You will create or activate a provider account, copy its credentials into FlowBot, configure the provider to send incoming-message webhooks to FlowBot, and test the connection. Keep your access tokens private: paste them only into FlowBot's authenticated activation panel.</p>
@@ -398,6 +398,7 @@ const DOCS = [
 <tr><td><b>Green API</b></td><td>Instance ID and Instance API token</td><td>Enable incoming message webhook notifications</td></tr>
 <tr><td><b>Whapi.cloud</b></td><td>Channel API token</td><td>Enable incoming message event, commonly shown as <code>messages.post</code></td></tr>
 <tr><td><b>Whinta</b></td><td>Access token</td><td><code>Message.Received</code></td></tr>
+<tr><td><b>WasenderAPI</b></td><td>Session API key</td><td>Webhook URL field on the connected session</td></tr>
 </table></div>
 
 <h2>1. Meta WhatsApp Cloud API (official)</h2>
@@ -535,6 +536,22 @@ const DOCS = [
 <ol class="steps">
   <li>Send <strong>Hi</strong> to the WhatsApp number connected to Whinta from another phone.</li>
   <li>FlowBot should reply with the Welcome Message. If not, check that the token is valid, the WhatsApp channel is connected, and the webhook is subscribed to <code>Message.Received</code>.</li>
+</ol>
+
+<h2>6. WasenderAPI</h2>
+<p>WasenderAPI connects a WhatsApp session (paired by QR code in its own dashboard) and gives you a REST send API plus webhooks for that session. FlowBot uses the session's API key to send replies and a webhook to receive messages. It has no native button or list message, but a Clickable Menu with 2-12 short options goes out as a tappable WhatsApp Poll instead — voting on it is read back the same way a tapped button would be. Larger or longer menus fall back to a plain numbered list.</p>
+<ol class="steps">
+  <li>Register or sign in at <a href="https://wasenderapi.com/" rel="noopener">wasenderapi.com</a> and connect a WhatsApp session (scan the QR code).</li>
+  <li>Open that session's <strong>Session Management</strong> page and copy its API key.</li>
+  <li>In FlowBot → <strong>3 · Activate &amp; test</strong>, choose <strong>WasenderAPI</strong>, paste the session API key, and click <strong>Activate</strong>. Leave the API URL at its default unless Wasender has supplied a different API base URL for your account.</li>
+  <li>Copy the webhook URL FlowBot displays.</li>
+  <li>In the Wasender dashboard, open the same session's settings and paste the FlowBot webhook URL into its <strong>Webhook URL</strong> field (it must be HTTPS). Save.</li>
+  <li>Optional: if you also set a <strong>Webhook Secret</strong> there, paste the same value into FlowBot's Webhook Secret field so incoming webhook calls are verified.</li>
+</ol>
+<h3>Test WasenderAPI</h3>
+<ol class="steps">
+  <li>Send <strong>Hi</strong> to the WhatsApp number connected to that Wasender session from another phone.</li>
+  <li>FlowBot should reply with the Welcome Message. If not, check that the session is still connected in Wasender, the API key is correct, and the Webhook URL (and Webhook Secret, if set) match what FlowBot shows.</li>
 </ol>
 
 <h2>How to find the webhook URL again</h2>
@@ -1045,7 +1062,7 @@ const DOCS = [
 <tr><td><code>README.md</code></td><td>Quick start + provider-specific connection steps.</td></tr>
 </table></div>
 
-<p>Code export covers Meta, Twilio, Green API and Whapi.cloud. Whinta is not supported yet: a Whinta bot exports the Twilio variant.</p>
+<p>Code export covers Meta, Twilio, Green API and Whapi.cloud. Whinta and WasenderAPI are not supported yet: those bots export the Twilio variant.</p>
 
 <h2>Run it</h2>
 <pre><code>npm install

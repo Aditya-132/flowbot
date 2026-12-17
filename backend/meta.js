@@ -22,6 +22,12 @@ function extractIncoming(body) {
   if (msg.type === "audio" && msg.audio?.id) {
     return { from: msg.from, text: "", id: msg.id, name, type: "audio", audioId: msg.audio.id, mimeType: msg.audio.mime_type || "audio/ogg" };
   }
+  // A photo arrives as a media id too; the caption travels with it so the Image Reader
+  // block can use "here is my prescription" alongside the picture.
+  if (msg.type === "image" && msg.image?.id) {
+    return { from: msg.from, text: msg.image.caption || "", id: msg.id, name, type: "image",
+      imageId: msg.image.id, mimeType: msg.image.mime_type || "image/jpeg", caption: msg.image.caption || "" };
+  }
   return { from: msg.from, text, id: msg.id, name, type: msg.type || "text" };
 }
 
@@ -109,6 +115,22 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
 }
 
 
+/**
+ * Download a media item the customer sent. Cloud API hands out an id, not a URL, and
+ * the URL it then gives is itself token-protected — both steps need the access token.
+ */
+async function downloadMedia(creds, mediaId) {
+  const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
+    headers: { Authorization: `Bearer ${creds.accessToken}` },
+  });
+  if (!metadataRes.ok) throw new Error(`WhatsApp media lookup failed (${metadataRes.status}).`);
+  const metadata = await metadataRes.json();
+  if (!metadata.url) throw new Error("WhatsApp did not return a media download URL.");
+  const fileRes = await fetch(metadata.url, { headers: { Authorization: `Bearer ${creds.accessToken}` } });
+  if (!fileRes.ok) throw new Error(`WhatsApp media download failed (${fileRes.status}).`);
+  return { buffer: Buffer.from(await fileRes.arrayBuffer()), contentType: metadata.mime_type || fileRes.headers.get("content-type") || "" };
+}
+
 async function transcribeAudio(creds, mediaId, prompt = "") {
   const metadataRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, {
     headers: { Authorization: `Bearer ${creds.accessToken}` },
@@ -173,4 +195,5 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
-module.exports = { extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+module.exports = {
+  downloadMedia, extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };

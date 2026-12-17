@@ -18,7 +18,12 @@ Configuration:
 - `GLOBAL_AGENT_LLM_API_KEY`: optional LLM key for the planner.
 - `GLOBAL_AGENT_LLM_BASE_URL`: optional OpenAI-compatible base URL; defaults to `https://api.z.ai/api/paas/v4`.
 - `GLOBAL_AGENT_LLM_MODEL`: optional model; defaults to `glm-4.7-flash`.
-- `SERPER_API_KEY`: required for live web discovery and dynamic government-portal candidate research.
+- `SERPER_API_KEY`: required for live web discovery, candidate discovery, public-contact search and decision-maker search.
+- `BRIGHTDATA_API_KEY` and `BRIGHTDATA_UNLOCKER_ZONE`: optional but recommended together. When both are configured, Bright Data Web Unlocker fetches each discovered public page for deeper HTML extraction; Serper remains responsible for discovery and search-result enrichment.
+- `BRIGHTDATA_TIMEOUT_MS`: optional request timeout (default 30 seconds, clamped to 10–45 seconds).
+- `BRIGHTDATA_MODE`: defaults to `on_demand`: try inexpensive direct HTTP first and use Bright Data when direct access is blocked or fails. Set to `always` only when you explicitly want every page fetched through Bright Data.
+- `BRIGHTDATA_MAX_CONCURRENT`: per-worker Bright Data concurrency (default 3, bounded 1–8).
+- `LEAD_PAGE_CACHE_ENTRIES`: per-worker in-memory page cache size (default 100; five-minute TTL).
 
 Without the LLM key, the planner uses deterministic SOP keyword rules and country-specific source selection. Without the search key, the user can still create and inspect plans, but live discovery is disabled and no synthetic leads are generated.
 
@@ -46,7 +51,21 @@ A Vercel Cron endpoint is also configured at `/api/cron/global-leads` as a once-
 
 ### Job controls
 
-The campaign API supports pause, resume and cancel. Pause preserves the current task checkpoint; resume requeues the saved task; cancel stops future tasks but keeps already discovered leads. Failed tasks are retried with backoff up to three attempts before the agent records a warning and continues to the next query.
+The campaign API and UI support **Pause**, **Resume** and **Stop**. Pause prevents the worker from taking more candidates/tasks and preserves the current task checkpoint; Resume continues the paused job; Stop permanently cancels that job while keeping already saved leads. A Stop cannot be resumed; starting again requires a new run.
+
+Failed research tasks get at most **two total attempts** (the initial attempt plus one retry). Attempt counts are persisted before work starts. If a worker process restarts while a task is in progress, the expired lease is recorded as a failed task and skipped; the system does not automatically retry abandoned work after a restart. A FlowBot owner can manually requeue a failed task.
+
+### Subscription quotas
+
+Global Lead Finder quota is enforced on the backend and shared across all campaigns for the account:
+
+| Plan | Allowance | Reset |
+| --- | ---: | --- |
+| Free | 20 unique qualified leads | Lifetime |
+| Starter | 500 unique qualified leads | Daily |
+| Scale | 1,500 unique qualified leads | Daily |
+
+Only successfully saved, unique, qualified leads count. This includes validated business records and buyer-intent records that meet the campaign's qualification score. A PostgreSQL account lock and usage ledger prevent concurrent campaigns/workers from exceeding the allowance. Starter/Scale daily usage resets using the account's saved timezone offset. When the allowance is exhausted, running research is automatically paused; after the daily reset or a plan upgrade, the user can resume.
 
 ## Data quality and safety
 
@@ -60,7 +79,9 @@ The campaign API supports pause, resume and cancel. Pause preserves the current 
 
 ## Current implementation limits
 
-- Each discovery task performs a bounded web-search pass and a single-page same-domain email extraction. It does not crawl entire sites or bypass login, CAPTCHA or paywalls.
+- Each discovery task performs a bounded Serper search pass and a single-page same-domain email extraction. By default, a low-cost direct HTTP fetch is attempted first; Bright Data Web Unlocker is used when the direct fetch is blocked or fails. Set `BRIGHTDATA_MODE=always` to prioritize Bright Data for every page. Bright Data failures fall back to direct HTTP.
+- Bright Data concurrency is bounded per worker process (default three; configurable from one to eight). A five-minute in-memory cache coalesces duplicate in-flight requests and shares fetched pages between evidence and contact extraction.
+- The lead evidence records whether the page came from Bright Data, direct fetch, or direct fallback, plus a bounded error message when applicable. Serper remains in use for initial discovery, contact enrichment snippets and decision-maker searches.
 - The PostgreSQL job queue, task checkpoints, lease recovery, pause/resume/cancel controls and bounded retries are implemented. Continuous progress requires the separate long-running Node worker described above; Vercel Hobby cron is only a once-daily fallback and is not a substitute for that worker.
 - The current queue does not enforce a provider-spend budget or guarantee that the requested target lead count will be reached. Treat the target as a planning goal, not a guaranteed result count.
 - Government portal entries are curated/discovered candidates; direct portal-specific API adapters must be added country by country after verifying official API documentation and access terms.

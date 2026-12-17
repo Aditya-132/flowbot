@@ -1,4 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
+const { productCard } = require("./product-card");
 
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
@@ -14,6 +15,15 @@ const interp = (msg, vars) => String(msg || "").replace(/\{(\w+)\}/g, (m, k) => 
 const CTRL = "\u0000";
 
 const menuTypes = new Set(["menu", "clickable_menu", "quick_reply", "language", "lead_qualify", "interactive_list"]);
+// What an AI Employee asks of a photo before answering. Deliberately plain: the
+// employee's own instructions decide what matters, this only has to see accurately.
+const EMPLOYEE_IMAGE_TASK = "Describe this photo for a colleague who cannot see it, in a few plain sentences. " +
+  "Include the text, numbers, amounts, dates, names or product details that matter for answering them — " +
+  "this is a description to work from, not a transcript of everything visible. " +
+  "No headings or bullet points. If it is unclear or unreadable, say so instead of guessing.";
+
+const systemMessages = require("./system-messages");
+
 const collectConfig = {
   collect: { field: "field", question: "question", ack: "Got it." },
   collect_number: { field: "field", question: "Please share a number:", ack: "Got it." },
@@ -152,7 +162,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   }
 
   const rawSystem = interp(
-    c.context || "You are a helpful WhatsApp assistant for a business. Keep replies short, friendly and factual. If you are not sure, say a human teammate will follow up.",
+    c.context || "You are a helpful WhatsApp business assistant. Be natural, friendly, conversational and factual. If you do not know a business-specific fact, say so plainly without promising an unconfigured human follow-up.",
     vars
   );
   // Sarvam-105B supports a 128K-token context window. Keep the prompt
@@ -505,7 +515,7 @@ function missingVar(node, vars) {
    Steps run in order; ask/ai/choice pause for the user's reply (ai chats
    until the customer types 0, then the remaining steps continue). */
 
-async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun, hooks) {
+async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun, hooks, sys) {
   const steps = (node.config && Array.isArray(node.config.steps) ? node.config.steps : []);
   for (let i = startIdx; i < steps.length; i++) {
     const s = steps[i] || {};
@@ -540,31 +550,130 @@ async function runCustomSteps(node, session, out, startIdx, interpFn, optionProm
   return false; // ran to the end without pausing
 }
 
+// Each validator is handed the flow's own wording; module scope has no flow of its own.
 const ASK_VALIDATORS = {
-  number: (t) => {
+  number: (t, sys) => {
     const m = t.match(/\d+/);
-    return m ? { value: m[0] } : { error: "Please reply with a number (e.g. 2)." };
+    return m ? { value: m[0] } : { error: sys("collect.invalidNumber") };
   },
-  email: (t) =>
-    /^\S+@\S+\.\S+$/.test(t) ? { value: t } : { error: "That doesn't look like a valid email — please try again (e.g. name@example.com)." },
-  phone: (t) =>
-    t.replace(/\D/g, "").length >= 7 ? { value: t } : { error: "That doesn't look like a valid phone number — please send your full number." },
+  email: (t, sys) =>
+    /^\S+@\S+\.\S+$/.test(t) ? { value: t } : { error: sys("collect.invalidEmail") },
+  phone: (t, sys) =>
+    t.replace(/\D/g, "").length >= 7 ? { value: t } : { error: sys("collect.invalidPhoneAsk") },
 };
 
-function optionPrompt(c, vars, fallback = "Choose an option") {
+function buildOptionPrompt(c, vars, fallback, sys) {
   const options = c.options || [];
   const lines = options.map((o, i) => `${i + 1}. ${o}`).join("\n");
-  return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\nReply with a number.`;
+  return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\n${sys("menu.replyWithNumber")}`;
 }
 
-function miniStoreCartText(c, lines) {
+
+// A customer gets at most five photographs in one message; more than that reads as
+// spam and takes a minute to load on a phone. The rest wait in the session until
+// they say yes, so nobody is shown a wall of products they did not ask for.
+const SALES_PHOTO_BATCH = 5;
+
+
+
+/** Anything that means "I am done shopping", in the middle of a sentence or alone. */
+function wantsCheckout(text) {
+  const said = String(text || "").trim().toLowerCase();
+  if (!said || said.length > 80) return false;
+  return /\b(check ?out|view (?:my |the )?cart|see (?:my |the )?cart|open (?:my |the )?cart|show (?:my |the )?cart|my cart|my bag|my basket|place (?:the |my )?order|pay now|proceed to pay|complete (?:my |the )?order)\b/i.test(said)
+    || /^(cart|basket|checkout)$/i.test(said);
+}
+
+/** "Add to Cart 2", or "add the faux-fur collar coat" — both mean the same thing. */
+/**
+ * Which product a message means. A tapped button is a machine event and is always
+ * ours to read; a typed sentence belongs to the employee once it has a tool to add
+ * things with — otherwise "add 3 oxford shirts" is honoured twice, once here and
+ * once by the tool, and the customer is sold four.
+ */
+function pickSalesProduct(session, text, { hasTool = false } = {}) {
+  const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
+  if (!offer.length) return null;
+  const said = String(text || "").trim();
+  const numbered = /^add to cart\s*(\d+)?$/i.exec(said);
+  if (numbered) {
+    const list = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
+    return list[(Number(numbered[1]) || 1) - 1] || null;
+  }
+  if (hasTool) return null;
+  if (!/^(add|take|buy|order|i(?:'| w)?ll take|put)\b/i.test(said)) return null;
+  const sales = require("./ai-sales");
+  // Longest name first: "Wool Scarf" should not win over "Tartan Wool Scarf — Red".
+  return [...offer].sort((a, b) => b.name.length - a.name.length)
+    .find((item) => sales.mentions(said, item.name)) || null;
+}
+
+function pushSalesPhotos(out, session, products, sys) {
+  const batch = products.slice(0, SALES_PHOTO_BATCH);
+  // Card, then the line about that card with its button. A shop assistant hands you
+  // one thing at a time and says why; five photographs after five paragraphs makes
+  // the customer do the matching themselves.
+  const offered = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).length;
+  batch.forEach((product, i) => {
+    out.push(...productCard(product, {
+      currency: product.currency || "₹",
+      buttonLabel: product.price == null ? null : `Add to Cart ${offered + i + 1}`,
+    }));
+    (session.salesShown ??= {})[product.key] = true;
+  });
+  // Numbering runs across the conversation, not per message: a customer scrolling back
+  // to "Add to Cart 2" from three messages ago means the product that was number 2.
+  session.salesCartOffer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [])
+    .concat(batch.map((product) => (product.price == null ? null : {
+      key: product.key, name: product.name, price: product.price, currency: product.currency,
+      specifications: product.specifications, description: product.description, image: product.image,
+    })))
+    .slice(-40);
+  const rest = products.slice(SALES_PHOTO_BATCH);
+  if (rest.length) {
+    session.salesPhotoQueue = rest;
+    out.push(String(sys("sales.showMore") || "").replace("{count}", String(rest.length)));
+  } else {
+    delete session.salesPhotoQueue;
+  }
+  return batch.length;
+}
+
+/**
+ * One sales reply, laid out: what it says first, then a card per product it named,
+ * then whatever it closes with.
+ */
+function pushSalesReply(out, session, flow, reply, customerText, sys) {
+  const sales = require("./ai-sales");
+  // When the employee used its tool, it has already said which products to show.
+  // Reading the reply for names is the fallback for a turn that did not use it.
+  const chosen = Array.isArray(session.salesActionShow) ? session.salesActionShow : null;
+  delete session.salesActionShow;
+  const named = (chosen || sales.productImages(flow.nodes || [], reply, { max: 0 }))
+    // A card already sent this conversation is noise the second time, unless the
+    // customer asked about that product themselves.
+    .filter((product) => !session.salesShown?.[product.key] || sales.mentions(customerText, product.name));
+  // What it has to say goes first, once. Then the products, one card each, with
+  // nothing in between — a shop assistant does not talk over the things on the table.
+  if (reply) out.push(reply);
+  if (named.length) pushSalesPhotos(out, session, named, sys);
+}
+
+/** "yes", "haan", "show more" — a bare agreement, not a new question. */
+function wantsMorePhotos(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/[!.?]+$/, "");
+  if (!t || t.length > 24) return false;
+  return /^(y|yes|yeah|yep|yup|sure|ok|okay|please|yes please|go on|more|show|show more|show them|see more|all|next|haan|han|ha|haa|dikhao|dikha do|aur dikhao|si|sí|oui|ya|sim|hai|是|はい|네)$/.test(t);
+}
+
+function miniStoreCartText(c, lines, sys) {
   const items = Array.isArray(lines) ? lines : [];
-  if (!items.length) return "🛒 Your cart is empty.";
+  if (!items.length) return sys("cart.emptyBasket");
   const rows = items.map((line, i) =>
     `${i + 1}. ${line.name} × ${line.quantity} — ${line.currency || c.currency || "₹"}${(line.price * line.quantity).toFixed(2)}`
   );
   const total = Math.round(items.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
-  return [interp(c.title || "🛒 Your cart", {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
+  return [interp(c.title || sys("cart.title"), {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
 }
 
 function catalogText(c, vars) {
@@ -649,7 +758,14 @@ async function handleMessage(flow, text, session, trace, dryRun, hooks) {
 }
 
 async function processMessage(flow, text, session, trace, dryRun, hooks) {
+  // What FlowBot says on its own behalf, in the owner's wording when they wrote one.
+  const sys = systemMessages.resolver(flow);
+  const optionPrompt = (c, vars, fallback = sys("menu.chooseOption")) => buildOptionPrompt(c, vars, fallback, sys);
   const out = [];
+  const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
+  let businessTimezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim();
+  try { new Intl.DateTimeFormat("en-US", { timeZone: businessTimezone }).format(new Date()); }
+  catch { businessTimezone = "Asia/Kolkata"; }
   const byId = Object.fromEntries(flow.nodes.map((n) => [n.id, n]));
   const next = (id, port) => getNext(flow, byId, id, port);
 
@@ -675,17 +791,24 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
       if (menuTypes.has(cur.type)) {
         session.miniStoreLastMenu = cur.id;
-        const prompt = optionPrompt(c, session.vars, "Choose an option");
+        const prompt = optionPrompt(c, session.vars);
         // Invisible marker lets WhatsApp adapters distinguish this dedicated
         // block from legacy numbered menus without changing the visible copy.
         out.push(cur.type === "clickable_menu"
           ? `\u2063MENU:${JSON.stringify({
-              prompt: interp(c.prompt || "Choose an option", session.vars),
+              prompt: interp(c.prompt || sys("menu.chooseOption"), session.vars),
               options: (c.options || []).map((o) => interp(o, session.vars)),
               twilioContentSid: String(c.twilioContentSid || "").trim(),
             })}`
           : prompt);
         session.state = cur.id;
+        return;
+      }
+
+      if (cur.type === "image_reader") {
+        out.push(interp(c.prompt || "Please send a photo and I'll take a look.", session.vars));
+        session.state = cur.id;
+        session.imageTries = 0;
         return;
       }
 
@@ -716,7 +839,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
         case "faq": {
           // Keep configured trigger keywords internal; never expose them in chat.
-          out.push("What would you like to know?\nType 0 when you're done.");
+          out.push(sys("faq.prompt"));
           session.state = cur.id;
           return;
         }
@@ -802,7 +925,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             })).filter((item) => item.name.trim() && Number.isFinite(item.priceShown) && item.priceShown >= 0 && Number.isFinite(item.priceUsed) && item.priceUsed >= 0),
           })).filter((list) => list.items.length);
           if (!lists.length) {
-            out.push("This order menu has no valid products. Add at least one list with valid product prices in the block settings.");
+            out.push(sys("error.orderMenuInvalid"));
             cur = next(cur.id, 0);
             break;
           }
@@ -883,29 +1006,20 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         case "store_catalog": {
           const products = (Array.isArray(c.products) ? c.products : []).slice(0, 100);
           if (!products.length) {
-            out.push("This Store Catalog has no products configured yet.");
+            out.push(sys("error.storeCatalogEmpty"));
             cur = next(cur.id, 0);
             break;
           }
           session.miniStoreLastCatalog = cur.id;
           for (let i = 0; i < products.length; i++) {
             const p = products[i] || {};
-            const name = interp(p.name || "Product", session.vars);
-            const details = [
-              `🛍️ ${name}`,
-              `Price: ${c.currency || "₹"}${interp(String(p.price ?? 0), session.vars)}`,
-              p.specifications ? `Specs: ${interp(p.specifications, session.vars)}` : "",
-              p.description ? interp(p.description, session.vars) : "",
-            ].filter(Boolean).join("\n");
-            const imageUrl = String(p.image || "").trim();
-            const hasImage = /^https:\/\//i.test(imageUrl);
-            if (hasImage) {
-              out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: interp(imageUrl, session.vars), caption: details })}`);
-            }
-            out.push(`\u2063MENU:${JSON.stringify({
-              prompt: hasImage ? "Add this product to your cart?" : details,
-              options: [`Add to Cart ${i + 1}`],
-            })}`);
+            out.push(...productCard({
+              name: interp(p.name || "Product", session.vars),
+              price: interp(String(p.price ?? 0), session.vars),
+              specifications: p.specifications ? interp(p.specifications, session.vars) : "",
+              description: p.description ? interp(p.description, session.vars) : "",
+              image: interp(String(p.image || "").trim(), session.vars),
+            }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
           }
           session.state = `mini_store|${cur.id}|select`;
           return;
@@ -914,12 +1028,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         case "cart": {
           const lines = Array.isArray(session.miniStoreCart) ? session.miniStoreCart : [];
           if (!lines.length) {
-            out.push("🛒 Your cart is empty. Browse a Store Catalog to add products.");
+            out.push(sys("cart.emptyBrowse"));
             cur = next(cur.id, 0);
             break;
           }
-          out.push(miniStoreCartText(c, lines));
-          out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+          out.push(miniStoreCartText(c, lines, sys));
+          out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
           session.state = `mini_cart|${cur.id}|action`;
           return;
         }
@@ -955,7 +1069,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           const countryCode = String(c.countryCode || "").replace(/[^+\d]/g, "");
           const phone = String(c.phone || "").replace(/\D/g, "");
           if (!String(c.resolverName || "").trim() || !countryCode || !phone) {
-            out.push("Human handover is not configured: add resolver name, country code and WhatsApp number.");
+            out.push(sys("error.handoverNotConfigured"));
             return;
           }
           session.agentMode = true;
@@ -1003,7 +1117,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           const left = Number(leftText);
           const right = Number(rightText);
           if (!leftText || !rightText || !Number.isFinite(left) || !Number.isFinite(right)) {
-            out.push("Math operation needs two valid numbers. Check the values or variables in this block.");
+            out.push(sys("error.mathNeedsNumbers"));
             cur = next(cur.id, 0);
             break;
           }
@@ -1130,7 +1244,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         }
 
         case "custom": {
-          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun, hooks);
+          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun, hooks, sys);
           if (waiting) return;
           cur = next(cur.id, 0);
           break;
@@ -1514,14 +1628,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     if (decision.action === "reply") { out.push(String(decision.reply || "Could you tell me more?").slice(0,1200)); return out; }
     if (decision.action !== "navigate") {
-      out.push("Could you tell me a little more about what you'd like me to do?");
+      out.push(sys("ai.tellMeMore"));
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
     const forbiddenTypes = new Set(["welcome", "shopify_trigger", "ai_takeover", "goodbye"]);
     if (!target || target.id === takeoverId || forbiddenTypes.has(target.type)) {
       session.state = `takeover|${takeoverId}`;
-      out.push("I couldn't match that request to a configured step. Could you tell me a little more?");
+      out.push(sys("ai.noMatchingStep"));
       return out;
     }
 
@@ -1580,7 +1694,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
       : flow.nodes.find((n) => n.type === "welcome");
     if (!start) {
-      if (!event) out.push("This bot has no Welcome block configured yet.");
+      if (!event) out.push(sys("error.noWelcomeBlock"));
       return out;
     }
     await runFrom(start);
@@ -1625,7 +1739,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out.length ? out : ["Shopping assistant closed."];
       }
       if (!catalogProducts.length) {
-        out.push("I couldn't find any Store Catalog products in this flow yet. Add products to a Store Catalog block first.");
+        out.push(sys("error.noCatalogProducts"));
         return out;
       }
       if (dryRun) {
@@ -1658,7 +1772,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const json = raw.match(/\{[\s\S]*\}/);
         decision = JSON.parse(json ? json[0] : raw);
       } catch {
-        out.push("I can help you find the right product. What type of product or budget do you have in mind?");
+        out.push(sys("shop.askTypeOrBudget"));
         return out;
       }
       const indexes = Array.isArray(decision.productIndexes) ? decision.productIndexes : [];
@@ -1699,7 +1813,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const index = match ? Number(match[1] || match[2]) - 1 : -1;
       const product = (session.aiShopMatches || [])[index];
       if (!product) {
-        out.push("Please choose one of the recommended products by its number.");
+        out.push(sys("menu.pickRecommended"));
         return out;
       }
       session.aiShopPending = product;
@@ -1710,13 +1824,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const product = session.aiShopPending;
       if (!product) {
         session.state = `ai_shop|${nodeId}|chat`;
-        out.push("Tell me what product you're looking for.");
+        out.push(sys("shop.askWhatProduct"));
         return out;
       }
       const key = `${product.nodeId}:${product.index}`;
@@ -1738,13 +1852,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "after_add") {
       if (/^(find more products|find more|more|1)$/i.test(t)) {
         session.state = `ai_shop|${nodeId}|chat`;
-        out.push("Sure! What else are you looking for?");
+        out.push(sys("shop.anythingElse"));
         return out;
       }
       if (/^(view cart|cart|2)$/i.test(t)) {
         const cartNode = flow.nodes.find((item) => item.type === "cart");
         if (!cartNode) {
-          out.push("Your item is saved in the cart. Add a Cart block to your flow to review and checkout.");
+          out.push(sys("cart.noCartBlockItem"));
           session.state = `ai_shop|${nodeId}|chat`;
           return out;
         }
@@ -1758,13 +1872,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const cartNode = flow.nodes.find((item) => item.type === "cart");
         session.state = null;
         if (!cartNode) {
-          out.push("Your items are saved, but this flow has no Cart block. Add a Cart block to finish shopping.");
+          out.push(sys("cart.noCartBlockItems"));
           return out;
         }
         await runFrom(cartNode);
         return out;
       }
-      out.push("Please choose Find more products, View cart or Finish shopping.");
+      out.push(sys("store.chooseFindCartFinish"));
       return out;
     }
   }
@@ -1793,7 +1907,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const pending = session.miniStorePending || {};
@@ -1805,7 +1919,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
       const price = Number(product.price);
       if (!Number.isFinite(price) || price < 0) {
-        out.push("This product has an invalid price. Please contact the store.");
+        out.push(sys("error.invalidPrice"));
         return out;
       }
       const quantity = Number(t);
@@ -1829,7 +1943,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "after_add") {
       if (/^(add more from this section|add more|same section|1)$/i.test(t)) {
         session.state = `mini_store|${nodeId}|select`;
-        out.push("Choose another product using its Add to Cart option above.");
+        out.push(sys("store.chooseAnotherProduct"));
         return out;
       }
       if (/^(continue|2)$/i.test(t)) {
@@ -1837,7 +1951,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await continueOrEnd(node, 0);
         return out;
       }
-      out.push("Please choose Add more from this section or Continue.");
+      out.push(sys("store.chooseAddMoreOrContinue"));
       return out;
     }
   }
@@ -1851,12 +1965,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const c = node.config || {};
     const cart = (session.miniStoreCart ??= []);
-    const showCart = () => miniStoreCartText(c, cart);
+    const showCart = () => miniStoreCartText(c, cart, sys);
     if (stage === "action") {
       const answer = t.toLowerCase();
       if (/^(checkout|1)$/i.test(answer)) {
         if (!cart.length) {
-          out.push("Your cart is empty.");
+          out.push(sys("cart.empty"));
           session.state = null;
           return out;
         }
@@ -1874,7 +1988,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       if (/^(remove item|remove|2)$/i.test(answer)) {
-        if (!cart.length) { out.push("Your cart is empty."); session.state = null; return out; }
+        if (!cart.length) { out.push(sys("cart.empty")); session.state = null; return out; }
         out.push(`Reply with the item number to update its quantity (use 0 to remove it):\n${cart.map((line, i) => `${i + 1}. ${line.name} × ${line.quantity}`).join("\n")}`);
         session.state = `mini_cart|${nodeId}|update`;
         return out;
@@ -1889,7 +2003,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.state = null;
           await runFrom(last);
         } else {
-          out.push("Choose a product category from your flow to continue shopping.");
+          out.push(sys("store.chooseCategory"));
           session.state = null;
         }
         return out;
@@ -1900,7 +2014,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "update") {
       const match = /^(\d+)\s*(?:[.)]\s*)?(\d+)?$/.exec(t);
       if (!match) {
-        out.push("Reply with the item number, followed by the new quantity. Example: 2 3. Use 0 as quantity to remove.");
+        out.push(sys("cart.updateHowTo"));
         return out;
       }
       const index = Number(match[1]) - 1;
@@ -1917,14 +2031,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const quantity = Number(match[2]);
       if (quantity === 0) cart.splice(index, 1);
       else if (quantity <= 999) cart[index].quantity = quantity;
-      else { out.push("Quantity must be between 0 and 999."); return out; }
+      else { out.push(sys("cart.quantityBetween")); return out; }
       out.push(showCart());
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
       session.state = `mini_cart|${nodeId}|action`;
       return out;
     }
     if (stage === "quantity") {
-      if (!/^\d+$/.test(t) || Number(t) > 999) { out.push("Enter a quantity from 0 to 999."); return out; }
+      if (!/^\d+$/.test(t) || Number(t) > 999) { out.push(sys("cart.quantityRange")); return out; }
       const index = session.miniStoreUpdateIndex;
       if (!Number.isInteger(index) || !cart[index]) {
         session.state = `mini_cart|${nodeId}|action`;
@@ -1935,7 +2049,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       else cart[index].quantity = Number(t);
       delete session.miniStoreUpdateIndex;
       out.push(showCart());
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
       session.state = `mini_cart|${nodeId}|action`;
       return out;
     }
@@ -2022,7 +2136,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const quantity = Number(t);
@@ -2068,7 +2182,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await finishOrder();
         return out;
       }
-      out.push("Reply 1 to add items or 2 to generate your bill.");
+      out.push(sys("cart.chooseAction"));
       return out;
     }
   }
@@ -2090,7 +2204,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const validator = ASK_VALIDATORS[s.validate];
-      const result = validator ? validator(t) : { value: t };
+      const result = validator ? validator(t, sys) : { value: t };
       if (result.error) {
         out.push(result.error);
         return out;
@@ -2098,7 +2212,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       session.state = null;
       session.vars[s.field || "value"] = result.value;
       if (s.ack) out.push(interp(s.ack, session.vars));
-      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
+      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks, sys);
       if (!waiting) await continueOrEnd(node, 0);
       return out;
     }
@@ -2107,7 +2221,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
         delete (session.aiHist || {})[`${nodeId}:${idx}`];
         session.state = null;
-        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
+        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks, sys);
         if (!waiting) await continueOrEnd(node, 0);
         return out;
       }
@@ -2145,7 +2259,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (s.field) session.vars[s.field] = options[idx2];
       await continueOrEnd(node, idx2);
     } else {
-      out.push(`Sorry, I didn't catch that.\n\n${optionPrompt({ prompt: s.prompt, options }, session.vars)}`);
+      out.push(`${sys("menu.notUnderstood")}\n\n${optionPrompt({ prompt: s.prompt, options }, session.vars)}`);
     }
     return out;
   }
@@ -2231,8 +2345,46 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (cur.type === "language") session.vars.language = options[idx];
       await continueOrEnd(cur, idx);
     } else {
-      out.push(`Sorry, I didn't catch that.\n\n${optionPrompt(c, session.vars)}`);
+      out.push(`${sys("menu.notUnderstood")}\n\n${optionPrompt(c, session.vars)}`);
     }
+    return out;
+  }
+
+  if (cur.type === "image_reader") {
+    const field = String(c.field || "image_text").trim() || "image_text";
+    if (hooks?.incomingImage && hooks?.readImage) {
+      try {
+        const readText = await hooks.readImage(interp(c.instructions || "", session.vars));
+        session.vars[field] = readText;
+        session.imageTries = 0;
+        // showOutput is the switch for whether the customer hears the read-out at all.
+        // On by default: a block that reads a picture and says nothing looks broken.
+        // Off is for flows that only want the variable and branch on it themselves.
+        if (c.showOutput !== false) {
+          out.push(interp(String(c.ack || "").trim() || `Got it — here's what I can see:\n\n{${field}}`, session.vars));
+        }
+        await continueOrEnd(cur, 0);
+      } catch (error) {
+        // The customer hears one plain sentence; the reason goes to the owner's logs.
+        console.error("image read failed:", error?.code || "", error?.message || error);
+        session.vars[`${field}_error`] = String(error?.code || "FAILED");
+        out.push(interp(c.failureMessage || "I couldn't read that image, sorry.", session.vars));
+        session.imageTries = 0;
+        await continueOrEnd(cur, 1);
+      }
+      return out;
+    }
+    // Text instead of a photo: ask again, but only so many times — a customer who does
+    // not have the photo should not be stuck in a loop with no way out.
+    const limit = Math.max(1, Math.min(5, Number(c.maxAttempts) || 2));
+    session.imageTries = Number(session.imageTries || 0) + 1;
+    if (session.imageTries >= limit) {
+      session.imageTries = 0;
+      out.push(interp(c.skipMessage || "No problem — let's carry on without the photo.", session.vars));
+      await continueOrEnd(cur, 1);
+      return out;
+    }
+    out.push(interp(c.retryMessage || "I need a photo for this — please send the picture itself.", session.vars));
     return out;
   }
 
@@ -2242,7 +2394,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const hit = (c.pairs || []).find((p) => t.toLowerCase().includes(String(p.k || "").toLowerCase()));
-    out.push(hit ? interp(hit.a, session.vars) : "I don't have an answer for that yet. Try another keyword, or type 0 to continue.");
+    out.push(hit ? interp(hit.a, session.vars) : sys("faq.noAnswer"));
     return out;
   }
 
@@ -2252,17 +2404,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     if (cur.type === "collect_email" && !/^\S+@\S+\.\S+$/.test(t)) {
-      out.push("That doesn't look like a valid email — please try again (e.g. name@example.com).");
+      out.push(sys("collect.invalidEmail"));
       return out;
     }
     if (cur.type === "collect_phone" && t.replace(/\D/g, "").length < 7) {
-      out.push("That doesn't look like a valid phone number — please send your full number with area code.");
+      out.push(sys("collect.invalidPhone"));
       return out;
     }
     if (cur.type === "collect_number") {
       const numMatch = t.match(/\d+/);
       if (!numMatch) {
-        out.push("Please reply with a number (e.g. 2).");
+        out.push(sys("menu.needNumber"));
         return out;
       }
       session.vars[fieldName(cur)] = numMatch[0];
@@ -2291,7 +2443,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (cur.type === "csat") {
     const rating = parseInt(t, 10);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      out.push("Please reply with a rating from 1 to 5.");
+      out.push(sys("rating.needOneToFive"));
       return out;
     }
     session.vars[c.field || "rating"] = String(rating);
@@ -2303,13 +2455,46 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
-  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+  if (cur.type === "ai_sales_employee") {
+    // Tapping a product's button buys nothing from the model: the catalogue line was
+    // chosen when the photo went out, so it goes into the cart as it stands.
+    const product = pickSalesProduct(session, t, { hasTool: typeof hooks?.getAiEmployeeMemory === "function" });
+    if (product) {
+      const cart = (session.miniStoreCart ??= []);
+      const line = cart.find((item) => item.key === product.key);
+      if (line) line.quantity += 1;
+      else cart.push({ ...product, quantity: 1 });
+      // The cart is the engine's to keep; what to say about it is the employee's.
+      // Handing the add back to the model keeps one voice in the conversation.
+      session.salesAdded = `[${product.name} has just been added to their cart. Confirm it briefly, `
+        + `then help them decide what is next. Their cart is written out below — read it from `
+        + `there, never from memory, and never say a cart or screen has opened.]`;
+    }
+    // The canvas is the employee's reference, not a set of rooms it can push the
+    // customer into: a Cart block taking over mid-conversation is the bot changing
+    // personality halfway through a sale. The cart stays the engine's record and the
+    // employee reads it out, so the customer only ever talks to one party.
+    if (wantsCheckout(t)) {
+      delete session.salesPhotoQueue;
+      session.salesCheckout = true;
+    }
+    if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
+      // Answering "yes, show me" costs nothing: the photographs are already chosen.
+      if (wantsMorePhotos(t)) {
+        pushSalesPhotos(out, session, session.salesPhotoQueue, sys);
+        return out;
+      }
+      delete session.salesPhotoQueue;   // they moved on; so does the queue
+    }
+  }
+
+  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       // In autonomous AI Employee mode the flow is a knowledge/action manual,
       // not a customer-facing navigation graph. Never exit into a menu or
       // deterministic flow block just because the customer types "0/menu/back".
       if (session.aiEmployeeAutonomousNodeId === cur.id) {
-        out.push("I'm here to help. What would you like me to take care of?");
+        out.push(sys("ai.hereToHelp"));
         session.state = cur.id;
         return out;
       }
@@ -2320,15 +2505,52 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
     // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
-    const employeeProvider = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? "sarvam_glm" : "groq";
+    const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
-    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
+    // A photo the customer sent becomes words before anything else happens, so it can
+    // drive document search and the reply in the same turn — a prescription photo with
+    // no caption should still find the prescription page. The reply model never sees
+    // image bytes; only this description travels on.
+    let employeeText = t;
+    if (session.salesAdded) {
+      employeeText = `${t ? t + "\n\n" : ""}${session.salesAdded}`;
+      delete session.salesAdded;
+    }
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.incomingImage) {
+      const caption = t ? t + "\n\n" : "";
+      // imageReading is opt-out, not opt-in: a customer who photographs the thing they
+      // are asking about expects it to be looked at. The owner can switch it off per block.
+      if (c.imageReading !== false && hooks?.readImage) {
+        try {
+          // A sales employee asks the photo a different question: not "what is in this
+        // picture" but "what would I have to match in the catalogue".
+        const imageTask = c.imageInstructions ||
+          (cur.type === "ai_sales_employee" ? require("./ai-sales").SALES_IMAGE_TASK : EMPLOYEE_IMAGE_TASK);
+        const seen = await hooks.readImage(imageTask);
+          employeeText = `${caption}[The customer sent a photo. What it shows: ${seen}]`;
+        } catch (error) {
+          console.error("employee image read failed:", error?.code || "", error?.message || error);
+          employeeText = `${caption}[The customer sent a photo, but it could not be read. Say so and ask them to resend it clearly or type the details instead. Do not guess what it showed.]`;
+        }
+      } else {
+        // Switched off. The turn must still say a photo arrived: a caption-less photo
+        // would otherwise reach the model as an empty message and get a blank stare.
+        employeeText = `${caption}[The customer sent a photo. You cannot see photos — say so and ask them to type the details instead.]`;
+      }
+    }
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
       const schedulerEnabled = c.schedulerEnabled === true;
       const knowledgeQuery = schedulerEnabled
-        ? `${t}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
-        : t;
+        ? `${employeeText}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
+        : employeeText;
+      // The retrieval query may carry internal scheduler instructions; the customer's own
+      // words go along separately, because that is what a human ends up reading when the
+      // question is escalated.
       const knowledge = hooks?.getAiEmployeeKnowledge
-        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery).catch(() => [])
+        // The retrieval query carries the photo description; the escalated question is
+        // the customer's own words. An owner answering a queued question should see what
+        // was asked, not a paragraph the vision model wrote.
+        ? await hooks.getAiEmployeeKnowledge(cur.id, knowledgeQuery, t).catch(() => [])
         : [];
       employeeConfig = {
         ...c,
@@ -2336,35 +2558,38 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         // while avoiding thousands of repeated static policy tokens on every turn.
         context: `${c.context || "You are a helpful customer-support employee. Be concise and factual."}
 
-Today: ${new Date().toISOString().slice(0, 10)}.
+Today in business timezone (${businessTimezone}): ${new Intl.DateTimeFormat("en-CA", { timeZone: businessTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())}.
 
 AI EMPLOYEE RULES:
-- Act like a capable, warm business employee. Answer directly and concisely; ask one focused follow-up when needed.
-- Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If missing/conflicting, ask the team to confirm.
+- Act like a capable, warm business employee. Answer directly and naturally; ask a follow-up only when it genuinely helps.
+- OPEN-ENDED CONVERSATION: Keep the conversation relaxed and natural rather than following a rigid FAQ script. Handle ordinary questions, follow-ups, small talk, explanations, comparisons and topic changes. Understand typos, shorthand and casual language. Use the recent conversation to understand short messages such as “that one”, “tell me more” or “okay, book it”. Do not force customers into categories, menus, booking steps or sales prompts when they did not ask for them. Do not end every reply with a repetitive offer or question. Be personable and adapt to the customer’s tone, while remaining truthful; never claim to be a human or pretend an external action happened.
+- Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Treat extracted PDF facts as an index, not proof: verify important answers against the accompanying original source excerpts and their page labels. Preserve exact prices, units, product identifiers, dates, conditions, exclusions, exceptions and table relationships. Never silently drop a qualifying condition or combine facts from unrelated products. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If sources conflict, prefer current structured Flow values and explain the conflict only when it matters. If a required fact is absent, say it is not available in the provided information and ask only one focused question when it helps. Do not promise staff/team confirmation or a human follow-up unless the business instructions explicitly require it or the customer asks for a human.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
 - Use recent chat, saved memory, session variables and customer records together. Reuse details already supplied; never ask again for known treatment, product, choice, date/time, name or contact details.
-- BOOKING DEFAULT: When the customer makes a clear booking request but gives no specific date, time, slot, or other condition, reply exactly with a brief confirmation such as 'Booking confirmed.' Treat this as the default conversational confirmation requested by the business; do not invent a date, time, slot, or external-system availability. If the customer specifies any date, time, slot, or condition, follow that request and ask only for genuinely missing details. If the customer asks to change/cancel an existing booking, handle that separately and never claim an external system was updated unless a connected action confirms it. Keep the distinction between a default conversational confirmation and an actual persisted appointment.
+- BOOKING RULE: First inspect the uploaded PDF, verified business knowledge and owner configuration for an EXPLICIT booking restriction or required process, such as "check availability", "use the scheduler/calendar", "wait for staff approval", or "human must confirm". If there is NO such instruction or restriction, and the customer clearly requests an appointment/meeting with a date/time, respond naturally and directly confirming the requested appointment. Do not invoke the scheduler, invent extra approval steps, ask for duplicate confirmation, or say "your request is noted". A scheduler being enabled by itself is NOT a restriction and does not mean it must be used. ONLY when the PDF/owner instructions explicitly require a scheduler/availability check, use the enabled scheduler; if that check is unavailable or the slot is not available, follow the explicitly configured human-confirmation process. ONLY when instructions explicitly require human approval, tell the customer it needs human confirmation and use an actually configured handoff if one exists; never pretend a human was notified. Ask only for genuinely missing details required by the stated process. Never claim a scheduler/calendar was updated or a slot was technically reserved unless the booking action succeeded. For rescheduling or cancellation, follow any explicit PDF/owner restrictions; absent such restrictions, handle the request directly and naturally.
 - General educational questions may use pretrained knowledge when business sources do not answer. Clearly distinguish general information from this business's facts; never claim live research.
 - For medical/aesthetic topics, provide general education only; never diagnose, prescribe, guarantee results or decide suitability. Refer contraindications, medicines, pregnancy, allergies, side effects and personal suitability to qualified staff.
 - Never promote competitors, outside brands or external products. Recommend only this business's configured products/services.
 - For large lists or long answers, give a useful overview and ask which category/section to explore. Continue only when asked; resume where you stopped without repeating items. For short questions, answer fully without artificial pagination.
 - For specific treatments/products, use relevant retrieved details. Prefer current structured Flow values over conflicting PDF values. If retrieval is partial, do not claim the list is complete.
-- Format clearly for WhatsApp. Never expose internal memory, JSON or tool details.
+- Format clearly for WhatsApp. Use natural language and the amount of detail the customer needs. Never expose internal memory, JSON or tool details.
 
 BUSINESS KNOWLEDGE (use only when relevant):
-${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge for educational questions; ask staff to confirm business-specific facts."}`,
+${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge only for ordinary non-business-specific questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
       };
     }
     let employeeMemory = null;
-    if (["ai_employee","ai_employee_sarvam"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+    if (["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
       employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
-      const rules = "Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object}. " +
-        "BOOKING TOOL: Only when the owner enabled the built-in scheduler AND the retrieved BUSINESS KNOWLEDGE PDF explicitly authorizes this exact request, set bookingAction. Allowed actions: availability, create, cancel, reschedule. For availability/create include date YYYY-MM-DD, time HH:mm only if the PDF requires a time, timezone IANA, and optional customerName/customerPhone/notes. If PDF requires date only, omit time. For cancel include the existing booking date/time when known. For reschedule include currentDate/currentTime to identify the existing booking and date/time for the new slot; never guess. Ask the customer for missing required fields before emitting an action. Use availability first when asked whether a slot is free; create only after the customer clearly agrees to book. Never set bookingAction for general enquiries or when PDF permission is absent. " +
+      const selling = cur.type === "ai_sales_employee";
+      const rules = `Return exactly one valid JSON object: {reply: string, memoryDelta: [{key, value, status, kind}], dataAction: null or object, bookingAction: null or object${selling ? ", salesAction: null or object" : ""}}. ` +
+        (selling ? require("./ai-sales").SALES_ACTION_RULES + " " : "") +
+        "BOOKING TOOL: Use bookingAction ONLY if the PDF/verified business instructions/owner configuration explicitly require scheduler availability checking or a scheduler-backed create/cancel/reschedule operation. An enabled scheduler alone is not a requirement. If no explicit restriction/process requires the scheduler, leave bookingAction null and directly confirm a clear appointment/meeting request in the reply. If the instructions explicitly require a scheduler, allowed actions are availability, create, cancel, reschedule; follow that process and ask only for required fields. Check availability first, then create when the customer has clearly requested booking and the slot is available. If instructions explicitly require human approval instead, do not claim approval; use a configured handoff if available. Never pretend a handoff was sent. Never set bookingAction for general enquiries. " +
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
-        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. For a clear booking request with no specific date/time/slot/condition, use the business's default conversational confirmation ('Booking confirmed') even without scheduler instructions. When the customer specifies details or conditions, follow them and collect only missing information. Never claim an external calendar/system was updated or an appointment slot was actually reserved unless a connected booking action confirms it. " +
+        "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. Save a booking as confirmed after successful scheduler creation when the PDF/owner instructions require scheduler use; when no scheduler or human approval is required and the business policy allows direct confirmation, the assistant's direct confirmation may be saved as confirmed. Do not add staff confirmation, human follow-up or other steps unless the uploaded PDF or owner configuration explicitly requires them. Never claim an external calendar/system was updated or an appointment slot was technically reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
         (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
         "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
@@ -2376,32 +2601,51 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
     }
 
-    if (["ai_employee", "ai_employee_sarvam"].includes(cur.type) && c.schedulerEnabled === true) {
-      const rememberedTimezone = (employeeMemory?.conversationMemory?.current || [])
-        .filter((item) => /^(user_)?time_?zone$|^timezone$/i.test(String(item?.event_key || "")))
-        .slice(-1)[0]?.value;
-      const savedTimezone = String(session.vars?.timezone || session.vars?.timeZone || session.vars?.user_timezone || session.vars?.userTimezone || rememberedTimezone || "").trim();
-      let timezone = "";
-      if (savedTimezone) {
-        try { new Intl.DateTimeFormat("en-US", { timeZone: savedTimezone }).format(new Date()); timezone = savedTimezone; }
-        catch { /* ask the customer to clarify an invalid timezone */ }
-      }
+    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && c.schedulerEnabled === true) {
       const instant = new Date();
-      const localNow = timezone
-        ? new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "full", timeStyle: "long" }).format(instant)
-        : "Customer timezone not known yet";
+      const localNow = new Intl.DateTimeFormat("en-GB", {
+        timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
+      }).format(instant);
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
         "\\n\\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\\n" +
         "Current real instant (UTC): " + instant.toISOString() + ".\\n" +
-        "Customer IANA timezone: " + (timezone || "UNKNOWN — ask the customer for their city or IANA timezone before giving timezone-dependent dates/times") + ".\\n" +
-        "Customer local date and time: " + localNow + ".\\n" +
-        "Use this built-in clock for date arithmetic and timezone conversion. Never guess the customer timezone.\\n" +
-        "STRICT PDF GATE: use booking actions only when retrieved Business Knowledge PDF passages explicitly authorize this exact request. Otherwise handle it normally without scheduler functionality.\\n" +
+        "Business IANA timezone: " + businessTimezone + ".\\n" +
+        "Business local date and time: " + localNow + ".\\n" +
+        "Interpret every appointment date/time, availability check, booking, cancellation and reschedule in the BUSINESS timezone above. Never use the customer's device, profile, remembered or inferred timezone for business scheduling.\\n" +
+        "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\\n" +
+        "Use this built-in clock for date arithmetic and timezone conversion.\\n" +
+        "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\\n" +
         "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
       };
     }
 
+    // Sales only: how to sell, and what there is to sell. Placed before the Pro context
+    // so today's updates and this customer's history still land closest to the reply.
+    if (cur.type === "ai_sales_employee") {
+      const salesModule = require("./ai-sales");
+      const sales = salesModule.buildSalesContext(flow.nodes || [], { query: t });
+      // What is in the cart is a fact the engine owns. Handing it over every turn is
+      // what stops the employee describing a cart that does not exist.
+      const cartNow = salesModule.formatCart(session.miniStoreCart, {
+        checkingOut: session.salesCheckout === true,
+        checkoutMessage: (flow.nodes || []).find((item) => item.type === "cart")?.config?.checkoutMessage || "",
+      });
+      const added = [sales, cartNow].filter(Boolean).join("\n\n");
+      if (added) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + added };
+      delete session.salesCheckout;
+    }
+
+    // Pro and Sales: the owner's updates for today, who this customer is, and the
+    // record shape it keeps. Appended last so it outranks the older context above.
+    if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.getAiEmployeeProContext) {
+      const extra = await hooks.getAiEmployeeProContext(cur.id).catch(() => "");
+      if (extra) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + extra };
+    }
+
     // Supplemental context from existing flow variables and owner-approved records.
+    // Pro is excluded because it builds its own, unfiltered version above: this one
+    // keeps only field names matching a fixed list, which is right for a block whose
+    // fields were always these, and wrong for one whose storage shape is dynamic.
     if (["ai_employee", "ai_employee_sarvam"].includes(cur.type)) {
       const relevantKey = /(treatment|service|procedure|product|variant|quantity|budget|price|date|time|appointment|booking|slot|name|phone|email|address|location|order|requirement|preference|choice)/i;
       const compact = (value, max = 220) => String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, max);
@@ -2421,9 +2665,9 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       }
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
-      employeeConfig, hist, t, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      ["ai_employee", "ai_employee_sarvam"].includes(cur.type)
-        ? { historyMessages: 2, historyChars: 500, userChars: 1500, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 8000, enforceOutputLimit: true }
+      employeeConfig, hist, employeeText, session.vars, hooks?.consumeAiQuota, employeeProvider,
+      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)
+        ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true }
         : {}
     );
     if (r.ok) {
@@ -2433,12 +2677,31 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
             customerReply = envelope.reply.slice(0,3500);
+            let bookingActionSucceeded = false;
             if (!dryRun && envelope.bookingAction && hooks?.executeAiEmployeeBookingAction) {
               try {
                 const bookingResult = await hooks.executeAiEmployeeBookingAction(cur.id, envelope.bookingAction);
                 if (bookingResult?.status === "available") {
-                  customerReply = bookingResult.message || "That slot is available. Would you like me to confirm the booking?";
+                  // A clear booking request plus an available slot is enough consent:
+                  // create it now instead of making the customer repeat "yes, book it".
+                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t, cur.type === "ai_employee_pro")) {
+                    const created = await hooks.executeAiEmployeeBookingAction(cur.id, {
+                      ...envelope.bookingAction,
+                      action: "create",
+                    });
+                    if (created?.status === "created") {
+                      bookingActionSucceeded = true;
+                      customerReply = created.message || "Your appointment is confirmed.";
+                    } else if (created?.status === "slot_full") {
+                      customerReply = "That time was just taken. Please choose another date or time.";
+                    } else {
+                      customerReply = "I checked the time, but couldn't complete the booking. Staff verification is needed.";
+                    }
+                  } else {
+                    customerReply = bookingResult.message || "That slot is available.";
+                  }
                 } else if (bookingResult?.status === "created") {
+                  bookingActionSucceeded = true;
                   customerReply = bookingResult.message || "Your booking is confirmed.";
                 } else if (bookingResult?.status === "cancelled") {
                   customerReply = bookingResult.message || "Your booking has been cancelled.";
@@ -2447,42 +2710,75 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
                 } else if (bookingResult?.status === "slot_full") {
                   customerReply = "That slot is already full. Please choose another date or time.";
                 } else if (bookingResult?.status === "not_found") {
-                  customerReply = "I couldn't find a matching active booking. Please share the booking date or contact the team.";
+                  customerReply = "I couldn't find a matching active booking. Please check the booking date and details, then try again.";
                 } else {
-                  customerReply = "I couldn't safely update the booking. Please try again or let me connect you with the team.";
+                  customerReply = "I couldn't safely update the booking. Please try again.";
                 }
               } catch (error) {
                 customerReply = "I couldn't confirm that booking update just now. Please try again shortly.";
                 logAiDiagnostic("AI_EMPLOYEE_BOOKING_ACTION_FAILED", { errorCode: String(error?.code || "BOOKING_ACTION_FAILED").slice(0,40) });
               }
             }
+            // Direct conversational confirmation is allowed when business instructions do not
+            // require a scheduler or human approval. Scheduler-backed actions above still
+            // replace the reply with a failure message if a required action fails.
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
+            }
+            if (cur.type === "ai_sales_employee" && envelope.salesAction) {
+              const sales = require("./ai-sales");
+              const done = sales.applySalesAction(flow.nodes || [], session.miniStoreCart, envelope.salesAction);
+              session.miniStoreCart = done.cart;
+              // Cards for exactly what it chose to show, in the order it chose.
+              if (done.show.length) session.salesActionShow = done.show;
+              if (done.checkout) {
+                const order = sales.orderRecord(done.cart);
+                if (!dryRun && order && hooks?.saveAiEmployeeMemory) {
+                  // The order is the one thing that must outlive the chat, so the engine
+                  // writes it rather than hoping the model remembers to.
+                  try { await hooks.saveAiEmployeeMemory(cur.id, { action: "create", data: order }); }
+                  catch (error) { logAiDiagnostic("AI_SALES_ORDER_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0, 40) }); }
+                }
+                session.salesLastOrder = order;
+                session.miniStoreCart = [];
+                delete session.salesCartOffer;
+              }
             }
             const captureEnabled = employeeMemory.settings?.enabled && String(employeeMemory.settings?.captureInstructions || "").trim();
             if (!dryRun && captureEnabled && envelope.dataAction && hooks?.saveAiEmployeeMemory) {
               try {
                 const saved = await hooks.saveAiEmployeeMemory(cur.id, envelope.dataAction);
                 if (saved?.conflict) customerReply = "That time is already booked. Could you choose another date or time? I will not change the existing booking.";
-                else if (!saved) customerReply = "I could not save that change yet. Let me get a team member to help.";
+                else if (!saved) customerReply = "I could not save that change just now. Please try again.";
               } catch (error) {
-                customerReply = "I could not save that change yet. Let me get a team member to help.";
+                customerReply = "I could not save that change just now. Please try again.";
                 logAiDiagnostic("AI_EMPLOYEE_OWNER_DATA_SAVE_FAILED", { errorCode: error.message === "record_not_found" ? "RECORD_NOT_FOUND" : "DB_WRITE_FAILED" });
               }
             }
           }
         } catch {
           if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
-            customerReply = "I couldn't safely process that update. Could you confirm the details once more, or let me connect you with the team?";
+            customerReply = "I could not safely process that update. Could you confirm the details once more?";
             logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
           }
         }
       }
-      hist.push({ role: "user", content: t }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam"].includes(cur.type) ? 4 : 12;
+      // History keeps the described photo, not an empty turn, so the next message can
+      // refer back to "the one I sent" and still make sense.
+      if (cur.type === "ai_sales_employee") {
+        const cleaned = require("./vision").forWhatsApp(
+          require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply), 3500);
+        if (cleaned) customerReply = cleaned;
+      }
+      hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
+      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
-      out.push(customerReply);
+      // The salesperson names products; the catalogue supplies the photographs. The
+      // model is never trusted with a URL, so what goes out is always a real product
+      // card from the block the owner filled in.
+      if (cur.type === "ai_sales_employee") pushSalesReply(out, session, flow, customerReply, t, sys);
+      else out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
     } else {
@@ -2496,4 +2792,21 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
   return handleMessage(flow, text, session, trace, dryRun, hooks);
 }
 
-module.exports = { handleMessage, interp, menuTypes };
+// Pro blocks only: each filler word carries its own trailing space, so "book my
+// appointment" and "book me a meeting" match as readily as "book appointment". The
+// original pattern swallowed the filler word but not the space after it and missed
+// those phrasings — left exactly as it was for the blocks that shipped with it, so
+// a live AI Employee keeps booking on the same sentences it always did.
+function isNewBookingRequest(text, pro = false) {
+  if (pro) return /\bbook\s+(?:(?:me|my|an?)\s+){0,2}(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+  return /\bbook\s+(?:me|my|an?\s+)?(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
+}
+
+function claimsBookingConfirmation(reply) {
+  const value = String(reply || "");
+  // Do not treat an explicit denial as a confirmation claim.
+  if (/\b(?:not|never|haven't|hasn't|have not|has not|isn't|aren't|can't|cannot|don't|doesn't|didn't)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b/i.test(value)) return false;
+  return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
+}
+
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation };

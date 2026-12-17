@@ -36,6 +36,17 @@ function extractIncoming(body) {
   const from = body.senderData?.chatId || body.senderData?.sender || "";
   if (!from) return null;
   if (isAudio) return { from, text: "", id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "audio", audioUrl, mimeType: audio.mimeType || audio.mime_type || "audio/ogg" };
+  const picture = messageData.imageMessageData || messageData.fileMessageData || {};
+  const pictureUrl = picture.downloadUrl || picture.url || "";
+  const pictureMime = String(picture.mimeType || picture.mime_type || "");
+  // fileMessageData carries every attachment, so a PDF must not be mistaken for a photo.
+  const isImage = !!pictureUrl && (/^image\//i.test(pictureMime) ||
+    !!messageData.imageMessageData || /imageMessage/i.test(String(messageData.typeMessage || "")));
+  if (isImage) {
+    const caption = String(picture.caption || "");
+    return { from, text: caption, id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName,
+      type: "image", imageUrl: pictureUrl, mimeType: pictureMime || "image/jpeg", caption };
+  }
   return { from, text, id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "text" };
 }
 

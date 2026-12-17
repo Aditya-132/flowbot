@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, setToken } from "./api.js";
 
 /* ============================================================
@@ -20,6 +20,40 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
+  const [googlePhone, setGooglePhone] = useState("");
+  const [googleCountryCode, setGoogleCountryCode] = useState("+91");
+  const [phoneSaving, setPhoneSaving] = useState(false);
+  const [phoneError, setPhoneError] = useState("");
+  const googleButtonRef=useRef(null);
+  const googleClientId=import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+  useEffect(() => {
+    if(!googleClientId || !googleButtonRef.current) return undefined;
+    let active=true;
+    const renderGoogleButton=()=>{
+      if(!active || !window.google?.accounts?.id || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({client_id:googleClientId,callback:async ({credential})=>{
+        if(!credential || !active) return; setError(null); setBusy(true);
+        try {
+          const result=await api.googleLogin({credential});
+          setToken(result.token);
+          if (!result.user.phone) {
+            setGoogleCountryCode(result.user.countryCode || "+91");
+            setPendingGoogleUser(result.user);
+          } else {
+            onAuth({...result.user,accountRestored:result.accountRestored===true});
+          }
+        }
+        catch(err) { setError(err.message || "Google sign-in failed. Please try again."); } finally { if(active) setBusy(false); }
+      }});
+      googleButtonRef.current.innerHTML="";
+      window.google.accounts.id.renderButton(googleButtonRef.current,{type:"standard",theme:"outline",size:"large",text:"continue_with",shape:"rect",logo_alignment:"left",width:Math.min(360,Math.max(240,googleButtonRef.current.clientWidth||320))});
+    };
+    if(window.google?.accounts?.id) renderGoogleButton();
+    else { let script=document.getElementById("google-identity-services"); if(!script){script=document.createElement("script");script.id="google-identity-services";script.src="https://accounts.google.com/gsi/client";script.async=true;script.defer=true;document.head.appendChild(script);} script.addEventListener("load",renderGoogleButton); return ()=>{active=false;script.removeEventListener("load",renderGoogleButton);}; }
+    return ()=>{active=false;};
+  }, []);
+
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,6 +74,26 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const submitGooglePhone = async (e) => {
+    e.preventDefault();
+    setPhoneError("");
+    const digits = googlePhone.replace(/\D/g, "");
+    if (digits.length < 5 || digits.length > 15) {
+      setPhoneError("Please enter a valid phone number.");
+      return;
+    }
+    setPhoneSaving(true);
+    try {
+      const result = await api.updatePhone({ countryCode: googleCountryCode, phone: digits });
+      setPendingGoogleUser(null);
+      onAuth({ ...pendingGoogleUser, ...result.user, accountRestored: false });
+    } catch (err) {
+      setPhoneError(err.message || "Could not save your phone number. Please try again.");
+    } finally {
+      setPhoneSaving(false);
     }
   };
 
@@ -77,6 +131,10 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
           </button>
         </div>
 
+        {googleClientId && (<>
+          <div ref={googleButtonRef} style={{display:"flex",justifyContent:"center",minHeight:42,margin:"14px 0 4px"}} />
+          <div style={{display:"flex",alignItems:"center",gap:10,color:"#94a3b8",fontSize:11,marginBottom:4}}><span style={{flex:1,height:1,background:"#e2e8f0"}} />OR CONTINUE WITH EMAIL<span style={{flex:1,height:1,background:"#e2e8f0"}} /></div>
+        </>)}
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {mode === "signup" && (
             <label style={S.label}>
@@ -181,6 +239,51 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
           )}
         </div>
       </div>
+      {pendingGoogleUser && (
+        <div
+          style={{position:"fixed",inset:0,zIndex:100000,background:"rgba(8,18,32,.68)",backdropFilter:"blur(7px)",WebkitBackdropFilter:"blur(7px)",display:"flex",alignItems:"center",justifyContent:"center",padding:18,animation:"phoneModalFade .2s ease-out"}}
+        >
+          <style>{`
+            @keyframes phoneModalFade { from { opacity: 0; } to { opacity: 1; } }
+            @keyframes phoneCardIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+            .fb-phone-input:focus,.fb-phone-country:focus { outline:none!important;border-color:#16a085!important;box-shadow:0 0 0 4px rgba(22,160,133,.12)!important; }
+            .fb-phone-submit:hover:not(:disabled) { filter:brightness(1.04);transform:translateY(-1px); }
+            .fb-phone-submit:disabled { cursor:wait;opacity:.7; }
+          `}</style>
+          <div role="dialog" aria-modal="true" aria-labelledby="google-phone-title" style={{width:"min(440px,100%)",background:"#fff",borderRadius:24,overflow:"hidden",boxShadow:"0 28px 90px rgba(0,0,0,.3)",color:"#102a27",animation:"phoneCardIn .24s ease-out"}}>
+            <div style={{height:6,background:"linear-gradient(90deg,#25D366,#128C7E,#0f766e)"}} />
+            <div style={{padding:"30px 30px 26px"}}>
+              <div style={{width:58,height:58,borderRadius:18,display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(145deg,#e8fff2,#d5f8eb)",border:"1px solid #c8f1df",fontSize:28,marginBottom:20}}>
+                <span aria-hidden="true">☎️</span>
+              </div>
+              <div style={{fontSize:11,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",color:"#128C7E",marginBottom:8}}>One quick step</div>
+              <h2 id="google-phone-title" style={{fontSize:25,lineHeight:1.2,fontWeight:850,letterSpacing:-.7,margin:"0 0 10px",color:"#102a27"}}>Add your phone number</h2>
+              <p style={{fontSize:14,lineHeight:1.65,color:"#647b77",margin:"0 0 24px"}}>Your account is almost ready. Add a number so you can connect your WhatsApp account to FlowBot.</p>
+              <form onSubmit={submitGooglePhone} style={{display:"flex",flexDirection:"column",gap:10}}>
+                <label htmlFor="google-phone-number" style={{fontSize:12,fontWeight:800,color:"#284b45",letterSpacing:.2}}>Phone number</label>
+                <div style={{display:"flex",gap:9,alignItems:"stretch"}}>
+                  <select className="fb-phone-country" aria-label="Country calling code" value={googleCountryCode} onChange={(e)=>setGoogleCountryCode(e.target.value)} style={{boxSizing:"border-box",width:132,minWidth:112,border:"1px solid #dce8e4",borderRadius:12,padding:"0 10px",background:"#f9fcfb",color:"#183b35",fontSize:13,fontWeight:700,fontFamily:"inherit"}}>
+                    {COUNTRY_CODES.map((country)=><option key={country.name+"-"+country.code} value={country.code}>{country.name} ({country.code})</option>)}
+                  </select>
+                  <input id="google-phone-number" className="fb-phone-input" autoFocus type="tel" inputMode="numeric" autoComplete="tel-national" required value={googlePhone} onChange={(e)=>setGooglePhone(e.target.value.replace(/[^0-9]/g,""))} placeholder="Enter phone number" style={{boxSizing:"border-box",minWidth:0,flex:1,padding:"14px 13px",border:"1px solid #dce8e4",borderRadius:12,background:"#fff",color:"#102a27",fontSize:15,fontFamily:"inherit",transition:"border-color .15s,box-shadow .15s"}} />
+                </div>
+                <div style={{display:"flex",alignItems:"flex-start",gap:9,padding:"12px 13px",marginTop:5,borderRadius:12,background:"#f0fbf6",border:"1px solid #d7f2e4"}}>
+                  <span aria-hidden="true" style={{fontSize:17,lineHeight:1.2}}>💬</span>
+                  <p style={{fontSize:12,lineHeight:1.55,color:"#3d665b",margin:0}}>Please enter a correct number, as it will be used to connect WhatsApp.</p>
+                </div>
+                {phoneError && <div role="alert" style={{...S.error,marginTop:3}}>{phoneError}</div>}
+                <button className="fb-phone-submit" type="submit" disabled={phoneSaving} style={{marginTop:9,width:"100%",padding:"14px 18px",fontSize:14,fontWeight:800,letterSpacing:.15,borderRadius:12,border:"none",background:"linear-gradient(110deg,#20c875,#0f9b83)",color:"#fff",cursor:"pointer",fontFamily:"inherit",boxShadow:"0 8px 20px rgba(18,140,126,.22)",transition:"transform .15s,filter .15s"}}>
+                  {phoneSaving ? "Saving your number…" : "Continue to FlowBot"}
+                  {!phoneSaving && <span aria-hidden="true" style={{marginLeft:8}}>→</span>}
+                </button>
+              </form>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginTop:18,color:"#91a6a0",fontSize:11,fontWeight:600}}>
+                <span aria-hidden="true">🔒</span> Your number is saved securely to your account
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
