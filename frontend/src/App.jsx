@@ -88,7 +88,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
-  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","bookings","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
@@ -103,6 +103,10 @@ function Builder({ user, onAuthed, onLogout }) {
   const [catalogImportBusy, setCatalogImportBusy] = useState(false);
   const [catalogLimit, setCatalogLimit] = useState(null);
   const [catalogTick, setCatalogTick] = useState(0);
+  // Bookings are a workspace view: one month at a time, across every bot.
+  const [bookingMonth, setBookingMonth] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; });
+  const [bookings, setBookings] = useState([]);
+  const [bookingTick, setBookingTick] = useState(0);
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -149,6 +153,18 @@ function Builder({ user, onAuthed, onLogout }) {
     return () => { active = false; };
   }, [workspacePage, catalogTick]);
   const refreshCatalog = () => setCatalogTick(value => value + 1);
+  useEffect(() => {
+    if (workspacePage !== "bookings") return;
+    let active = true;
+    const pad = (n) => String(n).padStart(2, "0");
+    const { year, month } = bookingMonth;
+    const from = `${year}-${pad(month + 1)}-01`;
+    const to = `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`;
+    api.bookings(from, to)
+      .then(result => { if (active) setBookings(result.bookings || []); })
+      .catch(() => { if (active) setBookings([]); });
+    return () => { active = false; };
+  }, [workspacePage, bookingMonth, bookingTick]);
   const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
@@ -1073,6 +1089,10 @@ function Builder({ user, onAuthed, onLogout }) {
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      bookings={bookings}
+      bookingMonth={bookingMonth}
+      onChangeBookingMonth={setBookingMonth}
+      onSetBookingStatus={async (id, status) => { await api.setBookingStatus(id, status); setBookingTick(v => v + 1); }}
       catalogProducts={catalogProducts}
       catalogLimit={catalogLimit}
       onSaveProduct={async (product) => {

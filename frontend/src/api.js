@@ -97,6 +97,8 @@ export const api = {
   saveAiEmployeeSettings: (flowId,nodeId,body) => send(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/settings`, "PUT", body).then(j),
   aiEmployeeRecords: (flowId,nodeId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records`).then(j),
   aiEmployeeRecordHistory: (flowId,nodeId,recordId) => get(`/api/flows/${encodeURIComponent(flowId)}/ai-employee/${encodeURIComponent(nodeId)}/records/${encodeURIComponent(recordId)}/history`).then(j),
+  bookings: (from, to) => get(`/api/bookings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then(j),
+  setBookingStatus: (id, status) => send(`/api/bookings/${encodeURIComponent(id)}`, "PATCH", { status }).then(j),
   catalogProducts: () => get("/api/catalog/products").then(j),
   addCatalogProduct: (product) => send("/api/catalog/products", "POST", product).then(j),
   updateCatalogProduct: (id, product) => send(`/api/catalog/products/${encodeURIComponent(id)}`, "PUT", product).then(j),

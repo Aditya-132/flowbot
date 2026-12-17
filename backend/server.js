@@ -2099,6 +2099,30 @@ const proEmployeeNode=(flow,nodeId)=>{
 // One list per workspace, imported into Store Catalog blocks. The cap is on the
 // library, not on any one block: a plan is a limit on how much you can sell through
 // FlowBot, not on how you arrange it across bots.
+app.use("/api/bookings", auth.requireAuth);
+const BOOKING_STATUSES = ["confirmed", "completed", "cancelled", "no_show"];
+
+// The bookings calendar: one month at a time, across every bot the owner has.
+app.get("/api/bookings", wrap(async (req, res) => {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const from = String(req.query.from || "");
+  const to = String(req.query.to || "");
+  if (!iso.test(from) || !iso.test(to)) return res.status(400).json({ error: "from and to must be YYYY-MM-DD dates." });
+  if (to < from) return res.status(400).json({ error: "to must not be before from." });
+  const bookings = await store.listBookingsForOwner(req.user.id, from, to);
+  res.json({ bookings, statuses: BOOKING_STATUSES });
+}));
+
+app.patch("/api/bookings/:bookingId", wrap(async (req, res) => {
+  const status = String(req.body?.status || "");
+  if (!BOOKING_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `status must be one of: ${BOOKING_STATUSES.join(", ")}.` });
+  }
+  const updated = await store.setBookingStatusForOwner(req.user.id, req.params.bookingId, status);
+  if (!updated) return res.status(404).json({ error: "Booking not found." });
+  res.json({ booking: updated });
+}));
+
 app.use("/api/catalog", auth.requireAuth);
 const { productLibraryCap } = require("./plan-limits");
 

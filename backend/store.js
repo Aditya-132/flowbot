@@ -638,6 +638,16 @@ async function init() {
 
   // Appointment reminders are sent once per booking; the timestamp is the sent marker.
   await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
+  // A booking outlives its appointment: the owner needs to record what happened, not
+  // just whether it was cancelled beforehand. "completed" and "no_show" are the two
+  // outcomes a front desk actually marks.
+  await pool.query(`ALTER TABLE IF EXISTS ai_employee_bookings DROP CONSTRAINT IF EXISTS ai_employee_bookings_status_check`);
+  await pool.query(`DO $$ BEGIN
+    IF to_regclass('public.ai_employee_bookings') IS NOT NULL THEN
+      ALTER TABLE ai_employee_bookings ADD CONSTRAINT ai_employee_bookings_status_check
+        CHECK (status IN ('confirmed','completed','cancelled','no_show'));
+    END IF;
+  END $$;`);
 
   // The owner's product library: one list per workspace, imported into whichever
   // Store Catalog blocks need it. Kept at the user level rather than per bot, because
@@ -873,6 +883,30 @@ module.exports = {
       RETURNING contact,channel`,[String(questionId),cutoff]);
     return rows;
   },
+  // --- Bookings, across every bot in the workspace --------------------------
+  // The calendar is a workspace view: an owner thinks in days, not in which bot took
+  // the booking, so the bot's name travels with each row instead of scoping the query.
+  listBookingsForOwner: async (userId, from, to) => {
+    const { rows } = await pool.query(
+      `SELECT b.id, b.bot_id, f.name AS bot_name, b.node_id, b.contact, b.customer_name, b.customer_phone,
+              b.booking_date, b.booking_time, b.status, b.notes, b.timezone, b.created_at
+         FROM ai_employee_bookings b JOIN flows f ON f.id = b.bot_id
+        WHERE f.user_id = $1 AND b.booking_date >= $2::date AND b.booking_date <= $3::date
+        ORDER BY b.booking_date ASC, b.booking_time ASC NULLS FIRST
+        LIMIT 1000`,
+      [String(userId), String(from), String(to)]);
+    return rows;
+  },
+  setBookingStatusForOwner: async (userId, bookingId, status) => {
+    const { rows } = await pool.query(
+      `UPDATE ai_employee_bookings b SET status = $3, updated_at = now()
+         FROM flows f
+        WHERE f.id = b.bot_id AND f.user_id = $1 AND b.id = $2
+        RETURNING b.id, b.status`,
+      [String(userId), String(bookingId), String(status)]);
+    return rows[0] || null;
+  },
+
   // --- Product library ------------------------------------------------------
   listCatalogProducts: async (userId, limit = 1000) => {
     const { rows } = await pool.query(

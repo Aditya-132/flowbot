@@ -16,6 +16,7 @@ const NAV = [
     ["inbox", "▤", "Inbox"],
     ["learning", "✦", "Learning Center"],
     ["catalog", "▦", "Catalog"],
+    ["bookings", "◷", "Bookings"],
   ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
@@ -40,6 +41,7 @@ const pageMeta = {
   inbox: ["Inbox", "Manage customer conversations and human handover."],
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
   catalog: ["Catalog", "Your product list — add once here, import into any bot's Store Catalog block."],
+  bookings: ["Bookings", "Every appointment your bots took, by day."],
   "lead-finder": ["Columbus Leads", "Discover and research B2B prospects across countries, with public-source evidence for every lead."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
@@ -73,6 +75,7 @@ export default function WorkspaceShell({
   onApproveLearning, onUpdateLearningKnowledge, onRetireLearningKnowledge, onSaveLearningSettings,
   onAddDailyUpdate, onDeleteDailyUpdate,
   catalogProducts = [], catalogLimit = null, onSaveProduct, onDeleteProduct, onUploadProductImage,
+  bookings = [], bookingMonth = null, onChangeBookingMonth, onSetBookingStatus,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -87,6 +90,8 @@ export default function WorkspaceShell({
   const [productDraft, setProductDraft] = React.useState(null);
   const [productBusy, setProductBusy] = React.useState(false);
   const [productError, setProductError] = React.useState("");
+  const [pickedDay, setPickedDay] = React.useState(null);   // YYYY-MM-DD
+  const [bookingBusy, setBookingBusy] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -439,6 +444,118 @@ export default function WorkspaceShell({
         </div>)}
       </div>;
     }
+    if (page === "bookings") {
+      const pad = (n) => String(n).padStart(2, "0");
+      const { year, month } = bookingMonth || { year: new Date().getFullYear(), month: new Date().getMonth() };
+      const monthName = new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      const todayISO = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}-${pad(new Date().getDate())}`;
+      const dayOf = (b) => String(b.booking_date).slice(0, 10);
+
+      // One pass: how many bookings each day holds, and how many of those still stand.
+      const byDay = {};
+      for (const b of bookings) {
+        const d = dayOf(b);
+        (byDay[d] ||= { total: 0, open: 0 }).total += 1;
+        if (b.status === "confirmed") byDay[d].open += 1;
+      }
+      const selected = pickedDay && byDay[pickedDay] ? pickedDay : (pickedDay || null);
+      const dayList = selected ? bookings.filter((b) => dayOf(b) === selected) : [];
+
+      // Monday-first grid, with the blanks before the 1st so weekdays line up.
+      const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+
+      const STATUS = {
+        confirmed: { label: "Confirmed", cls: "ok" },
+        completed: { label: "Completed", cls: "done" },
+        cancelled: { label: "Cancelled", cls: "off" },
+        no_show: { label: "No-show", cls: "warn" },
+      };
+      const shiftMonth = (delta) => {
+        const d = new Date(year, month + delta, 1);
+        setPickedDay(null);
+        onChangeBookingMonth?.({ year: d.getFullYear(), month: d.getMonth() });
+      };
+
+      return <div className="fbw-page fbl fbb">
+        <div className="fbl-stats">
+          <div className="fbl-stat"><b>{bookings.length}</b><span>this month</span></div>
+          <div className="fbl-stat"><b>{bookings.filter((b) => b.status === "confirmed").length}</b><span>still standing</span></div>
+          <div className="fbl-stat"><b>{bookings.filter((b) => dayOf(b) === todayISO).length}</b><span>today</span></div>
+          <div className="fbl-stat"><b>{bookings.filter((b) => b.status === "no_show").length}</b><span>no-shows</span></div>
+        </div>
+
+        <div className="fbb-split">
+          <div className="fbl-card">
+            <div className="fbb-head">
+              <button className="fbb-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month">‹</button>
+              <b>{monthName}</b>
+              <button className="fbb-nav" onClick={() => shiftMonth(1)} aria-label="Next month">›</button>
+            </div>
+            <div className="fbb-grid fbb-dow">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d}>{d}</span>)}
+            </div>
+            <div className="fbb-grid">
+              {cells.map((day, i) => {
+                if (!day) return <span key={"b" + i} className="fbb-day empty"/>;
+                const iso = `${year}-${pad(month + 1)}-${pad(day)}`;
+                const counts = byDay[iso];
+                const classes = ["fbb-day"];
+                if (counts) classes.push("has");
+                if (counts && !counts.open) classes.push("closed");
+                if (iso === todayISO) classes.push("today");
+                if (iso === selected) classes.push("picked");
+                return (
+                  <button key={iso} className={classes.join(" ")} onClick={() => setPickedDay(iso === selected ? null : iso)}
+                    aria-label={`${day} ${monthName}${counts ? `, ${counts.total} bookings` : ", no bookings"}`}>
+                    <i>{day}</i>
+                    {counts && <em>{counts.total}</em>}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="fbl-hint" style={{ marginTop: 12 }}>
+              A number means bookings that day. Grey means every one of them is cancelled or already done.
+            </p>
+          </div>
+
+          <div className="fbl-card">
+            <div className="fbl-card-head">
+              <b>{selected ? new Date(selected + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Pick a day"}</b>
+              {!!dayList.length && <span className="fbl-count">{dayList.length}</span>}
+            </div>
+            {!selected && <p className="fbl-blank">Choose a date on the left to see who is booked.</p>}
+            {selected && !dayList.length && <p className="fbl-blank">Nothing booked that day.</p>}
+            {dayList.map((b) => {
+              const meta = STATUS[b.status] || { label: b.status, cls: "off" };
+              return <article key={b.id} className={"fbb-row " + meta.cls}>
+                <div className="fbb-when">{b.booking_time || "—"}</div>
+                <div className="fbb-who">
+                  <b>{b.customer_name || b.customer_phone || "Someone"}</b>
+                  <small>
+                    {[b.customer_phone, b.bot_name].filter(Boolean).join(" · ")}
+                  </small>
+                  {b.notes && <small className="fbb-note">{b.notes}</small>}
+                </div>
+                <div className="fbb-actions">
+                  <span className={"fbl-pill " + meta.cls}>{meta.label}</span>
+                  <select value={b.status} disabled={bookingBusy === b.id}
+                    onChange={async (e) => {
+                      const next = e.target.value;
+                      setBookingBusy(b.id);
+                      try { await onSetBookingStatus?.(b.id, next); }
+                      finally { setBookingBusy(""); }
+                    }}>
+                    {Object.entries(STATUS).map(([value, s]) => <option key={value} value={value}>{s.label}</option>)}
+                  </select>
+                </div>
+              </article>;
+            })}
+          </div>
+        </div>
+      </div>;
+    }
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
       <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
@@ -561,6 +678,43 @@ export default function WorkspaceShell({
       .fbl-chips i{font-style:normal;opacity:.55;margin-left:5px}
       .fbl-upsell{font-size:11px;color:#7b887f;line-height:1.6;background:#fff;border:1px dashed #dde6df;border-radius:12px;padding:13px 16px;margin:0}
       .fbl-error{color:#b42318;font-size:11.5px;margin-top:12px}
+      /* Bookings calendar. The only colour that means anything here is status. */
+      .fbb-split{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:12px;align-items:start}
+      .fbb-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+      .fbb-head b{font-size:13px;color:#24382b}
+      .fbb-nav{width:28px;height:28px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#476;cursor:pointer;font-size:15px;line-height:1}
+      .fbb-nav:hover{border-color:#b8d4c0;background:#f9fbf9}
+      .fbb-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+      .fbb-dow{margin-bottom:5px}
+      .fbb-dow span{font-size:9.5px;font-weight:800;letter-spacing:.06em;color:#9aa69e;text-align:center}
+      .fbb-day{position:relative;aspect-ratio:1;border:1px solid #eef2ef;border-radius:10px;background:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+      .fbb-day i{font-style:normal;font-size:12px;color:#5c6b63;font-variant-numeric:tabular-nums}
+      .fbb-day.empty{border:0;background:transparent;cursor:default}
+      .fbb-day:hover:not(.empty){border-color:#b8d4c0}
+      .fbb-day.has{background:#eef6f0;border-color:#dceade}
+      .fbb-day.has i{color:#17231d;font-weight:700}
+      .fbb-day.has em{position:absolute;right:4px;top:3px;font-style:normal;font-size:8.5px;font-weight:800;color:#176b46;background:#fff;border-radius:999px;padding:1px 4px;border:1px solid #cfe6d8}
+      .fbb-day.closed{background:#f4f6f5;border-color:#e8ecea}
+      .fbb-day.closed i,.fbb-day.closed em{color:#9aa69e}
+      .fbb-day.today{box-shadow:inset 0 0 0 1.5px #176b46}
+      .fbb-day.picked{background:#176b46;border-color:#176b46}
+      .fbb-day.picked i{color:#fff}
+      .fbb-day.picked em{color:#176b46}
+      .fbb-row{display:flex;gap:12px;align-items:flex-start;border-top:1px solid #eff2ef;padding:13px 0}
+      .fbb-row:first-of-type{border-top:0}
+      .fbb-when{width:52px;flex-shrink:0;font-size:12px;font-weight:800;color:#24382b;font-variant-numeric:tabular-nums;padding-top:2px}
+      .fbb-row.off .fbb-when,.fbb-row.done .fbb-when{color:#9aa69e}
+      .fbb-who{flex:1;min-width:0}
+      .fbb-who b{display:block;font-size:12.5px}
+      .fbb-who small{display:block;font-size:10.5px;color:#8b968e;margin-top:3px}
+      .fbb-note{color:#7b887f !important;font-style:italic}
+      .fbb-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+      .fbb-actions select{padding:6px 8px;border:1px solid #dce5df;border-radius:8px;font:11.5px/1.3 inherit;background:#fff;color:#17231d;cursor:pointer}
+      .fbl-pill.ok{color:#166534;background:#dcfce7}
+      .fbl-pill.done{color:#3f6212;background:#ecfccb}
+      .fbl-pill.off{color:#64748b;background:#f1f5f9}
+      .fbl-pill.warn{color:#92400e;background:#fdf1dd}
+      @media(max-width:900px){.fbb-split{grid-template-columns:minmax(0,1fr)}}
       @media(max-width:850px){.fbw-shell{grid-template-columns:66px minmax(0,1fr)}.fbw-sidebar{padding:17px 8px;align-items:center}.fbw-brand{padding:0}.fbw-brand>div,.fbw-nav-label,.fbw-nav-item:not(.active){font-size:0}.fbw-nav-group{width:100%}.fbw-nav-item{justify-content:center;padding:0}.fbw-nav-item span:first-child{font-size:17px}.fbw-nav-item span:last-child{display:none}.fbw-sidebar-foot{padding:12px 0 0}.fbw-user{display:none}.fbw-pagehead{padding:22px 20px 0}.fbw-page{padding:20px}.fbw-top{padding:0 18px}.fbw-grid{grid-template-columns:1fr}.fbw-grid-2{grid-template-columns:1fr}.fbw-orbit{display:none}.fbw-welcome{padding:25px}.fbw-welcome h2{font-size:23px}}
     `}</style>
     <aside className="fbw-sidebar">

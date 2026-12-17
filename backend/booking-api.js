@@ -20,7 +20,7 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
         slot_key TEXT NOT NULL,
         starts_at TIMESTAMPTZ,
         timezone TEXT NOT NULL DEFAULT 'UTC',
-        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','completed','cancelled','no_show')),
         notes TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -168,8 +168,8 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       if (bookingTime && !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(bookingTime))
         return res.status(400).json({ error: "time must use HH:mm format." });
       const status = req.body?.status;
-      if (status !== undefined && !["confirmed","cancelled"].includes(status))
-        return res.status(400).json({ error: "status must be confirmed or cancelled." });
+      if (status !== undefined && !["confirmed","completed","cancelled","no_show"].includes(status))
+        return res.status(400).json({ error: "status must be confirmed, completed, cancelled or no_show." });
       await client.query("BEGIN");
       // Serialize edits for this booking and rely on the partial unique index as
       // the final guard against two simultaneous confirmations for the same slot.
