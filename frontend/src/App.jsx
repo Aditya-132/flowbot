@@ -6,6 +6,7 @@ import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
+import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
@@ -155,6 +156,25 @@ function Builder({ user, onAuthed, onLogout }) {
     return () => { active = false; };
   }, [workspacePage, catalogTick]);
   const refreshCatalog = () => setCatalogTick(value => value + 1);
+
+  // The language the bot answers in on its own behalf. Offered in both top bars, so
+  // the handler lives here rather than beside either of them.
+  async function changeBotLanguage(code) {
+    setBotLanguage(code);
+    setLangBusy(true);
+    try {
+      // Saved bots switch right away; an unsaved one carries the choice to its first save.
+      if (botId) {
+        await api.saveBotLanguage(botId, code);
+        setWording(null);
+        setWordingTick(tick => tick + 1);   // the wording page reloads against the new language
+        flash(`Bot now answers in ${languageName(code)}.`);
+      } else setDirty(true);
+    } catch (e) {
+      flash("Could not change language: " + e.message, true);
+    } finally { setLangBusy(false); }
+  }
+
   useEffect(() => {
     if (workspacePage !== "wording" || !botId) { setWording(null); return; }
     let active = true;
@@ -191,6 +211,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [activated, setActivated] = useState(false);
   const [voiceInputEnabled, setVoiceInputEnabled] = useState(false);
   const [botLanguage, setBotLanguage] = useState("en");   // what the bot says on its own behalf
+  const [langBusy, setLangBusy] = useState(false);
   const [code, setCode] = useState("");
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
@@ -1100,15 +1121,7 @@ function Builder({ user, onAuthed, onLogout }) {
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
       botLanguage={botLanguage}
-      onChangeBotLanguage={async (code) => {
-        setBotLanguage(code);
-        // Saved bots switch language right away; an unsaved one carries it to its first save.
-        if (botId) {
-          await api.saveBotLanguage(botId, code);
-          setWording(null);
-          setWordingTick(t => t + 1);   // the wording page reloads against the new language
-        } else setDirty(true);
-      }}
+      onChangeBotLanguage={changeBotLanguage}
       wording={wording}
       onSaveWording={async (overrides) => {
         const saved = await api.saveSystemMessages(botId, overrides);
@@ -1170,6 +1183,13 @@ function Builder({ user, onAuthed, onLogout }) {
             ))}
           </select>
           <button style={S.ghostBtn} onClick={newFlow}>+ New</button>
+          <select style={{ ...S.input, width: isMobile ? 116 : 150 }} value={botLanguage} disabled={langBusy}
+            title="The language your bot answers in on its own — menus, errors, cart lines"
+            onChange={(e) => changeBotLanguage(e.target.value)}>
+            {BOT_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>{lang.flag} {lang.native}</option>
+            ))}
+          </select>
           <select style={{ ...S.input, width: isMobile ? 130 : 180 }} value=""
             onChange={(e) => e.target.value && loadTemplate(e.target.value)}>
             <option value="">✨ Start from template…</option>

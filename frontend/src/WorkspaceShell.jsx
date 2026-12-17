@@ -2,14 +2,7 @@ import React from "react";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
-
-// Mirrors backend/wording-packs.js. The navbar needs these before any bot is open,
-// so they are listed here rather than fetched.
-const BOT_LANGUAGES = [
-  ["en", "English"], ["hi", "हिन्दी"], ["hinglish", "Hinglish"], ["mr", "मराठी"],
-  ["gu", "ગુજરાતી"], ["bn", "বাংলা"], ["pa", "ਪੰਜਾਬੀ"], ["ta", "தமிழ்"],
-  ["te", "తెలుగు"], ["kn", "ಕನ್ನಡ"], ["ml", "മലയാളം"],
-];
+import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 
 const NAV = [
   { group: "WORKSPACE", items: [
@@ -347,7 +340,7 @@ export default function WorkspaceShell({
       const base = { ...defaults, ...(wording.base || {}) };
       const groups = wording.groups || [];
       const hints = wording.hints || {};
-      const langName = (BOT_LANGUAGES.find(([code]) => code === (wording.language || "en")) || [])[1] || "English";
+      const langName = languageName(wording.language || "en");
       const saved = wording.overrides || {};
       const limit = wording.maxLength || 400;
       // A key the owner edited this visit wins; otherwise show what is stored.
@@ -865,7 +858,7 @@ export default function WorkspaceShell({
         <label className="fbw-lang" title="The language your bot answers in on its own — menus, errors, cart lines">
           <span>🌐</span>
           <select value={botLanguage} onChange={(e) => { setLangBusy(true); Promise.resolve(onChangeBotLanguage?.(e.target.value)).finally(() => setLangBusy(false)); }} disabled={langBusy}>
-            {BOT_LANGUAGES.map(([code, native]) => <option key={code} value={code}>{native}</option>)}
+            {BOT_LANGUAGES.map((lang) => <option key={lang.code} value={lang.code}>{lang.flag} {lang.native}</option>)}
           </select>
         </label>
         <button className="fbw-secondary" onClick={onOpenBuilder}>Open builder</button></div></div>

@@ -14,17 +14,17 @@
 // block that does not exist by that name.
 
 const LANGUAGES = [
-  { code: "en", label: "English", native: "English" },
-  { code: "hi", label: "Hindi", native: "हिन्दी" },
-  { code: "hinglish", label: "Hinglish", native: "Hinglish" },
-  { code: "mr", label: "Marathi", native: "मराठी" },
-  { code: "gu", label: "Gujarati", native: "ગુજરાતી" },
-  { code: "bn", label: "Bengali", native: "বাংলা" },
-  { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ" },
-  { code: "ta", label: "Tamil", native: "தமிழ்" },
-  { code: "te", label: "Telugu", native: "తెలుగు" },
-  { code: "kn", label: "Kannada", native: "ಕನ್ನಡ" },
-  { code: "ml", label: "Malayalam", native: "മലയാളം" },
+  { code: "en", label: "English", native: "English", flag: "🇺🇸" },
+  { code: "hi", label: "Hindi", native: "हिन्दी", flag: "🇮🇳" },
+  { code: "hinglish", label: "Hinglish", native: "Hinglish", flag: "🇮🇳" },
+  { code: "mr", label: "Marathi", native: "मराठी", flag: "🇮🇳" },
+  { code: "gu", label: "Gujarati", native: "ગુજરાતી", flag: "🇮🇳" },
+  { code: "bn", label: "Bengali", native: "বাংলা", flag: "🇮🇳" },
+  { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ", flag: "🇮🇳" },
+  { code: "ta", label: "Tamil", native: "தமிழ்", flag: "🇮🇳" },
+  { code: "te", label: "Telugu", native: "తెలుగు", flag: "🇮🇳" },
+  { code: "kn", label: "Kannada", native: "ಕನ್ನಡ", flag: "🇮🇳" },
+  { code: "ml", label: "Malayalam", native: "മലയാളം", flag: "🇮🇳" },
 ];
 
 const PACKS = {};
