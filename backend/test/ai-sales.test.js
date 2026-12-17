@@ -18,7 +18,7 @@ test("the playbook sells by understanding first, and refuses invented urgency",(
   const p = S.SALES_PLAYBOOK;
   // SPIN, in the order the research found it works: situation, problem, cost, then fit.
   assert.match(p, /Understand first/i);
-  assert.match(p, /problem behind it before naming any product/i);
+  assert.match(p, /problem behind it before naming a product/i);
   assert.match(p, /costing them/i);
   assert.match(p, /initiative/i);
   assert.match(p, /objection is information/i);

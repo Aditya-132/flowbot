@@ -16,13 +16,18 @@ const flow = () => ({
       { name: "Quilted Gilet — Olive", price: 3499, stock: 8, specifications: "Recycled fill · S–XXL",
         image: "https://images.example.com/gilet.jpg" },
       { name: "Wool Socks — Box of 3", price: 899, stock: 50, specifications: "Merino · UK 6–11" },
+      { name: "Merino Roll Neck", price: 2899, image: "https://images.example.com/rollneck.jpg" },
+      { name: "Lambswool V-Neck", price: 2399, image: "https://images.example.com/vneck.jpg" },
+      { name: "Shawl Collar Cardigan", price: 3799, image: "https://images.example.com/shawl.jpg" },
+      { name: "Thermal Henley", price: 1599, image: "https://images.example.com/henley.jpg" },
+      { name: "Corduroy Shirt", price: 2499, image: "https://images.example.com/cord.jpg" },
     ] } },
   ],
   edges: [{ from: "w", fromPort: 0, to: "sales" }],
 });
 
 /** Run one customer turn with the model replying exactly `reply`. */
-async function turn(reply, text = "show me something warm") {
+async function turn(reply, text = "show me something warm", session = { state: "sales", vars: {} }) {
   const realFetch = global.fetch;
   const realKey = process.env.SARVAM_API_KEY;
   process.env.SARVAM_API_KEY = "test-key";
@@ -32,7 +37,7 @@ async function turn(reply, text = "show me something warm") {
     text: async () => JSON.stringify({ choices: [{ message: { content: reply } }] }),
   });
   try {
-    return await handleMessage(flow(), text, { state: "sales", vars: {} });
+    return await handleMessage(flow(), text, session);
   } finally {
     global.fetch = realFetch;
     if (realKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = realKey;
@@ -81,13 +86,79 @@ test("links that are not catalogue images are left alone", () => {
   assert.equal(kept, "Pay here: https://rzp.io/l/aurelia");
 });
 
-test("at most three photos go out in one turn", () => {
+test("five photos go out in one turn, and the rest are offered", () => {
   const nodes = [{ type: "store_catalog", config: { currency: "₹", products:
-    Array.from({ length: 6 }, (_, i) => ({ name: `Cable Sweater Number ${i + 1}`, price: 1999, image: `https://img.example.com/${i}.jpg` })) } }];
-  const named = Array.from({ length: 6 }, (_, i) => `Cable Sweater Number ${i + 1}`).join(", ");
-  assert.equal(S.productImages(nodes, named).length, 3);
+    Array.from({ length: 8 }, (_, i) => ({ name: `Cable Sweater Number ${i + 1}`, price: 1999, image: `https://img.example.com/${i}.jpg` })) } }];
+  const named = Array.from({ length: 8 }, (_, i) => `Cable Sweater Number ${i + 1}`).join(", ");
+  assert.equal(S.productImages(nodes, named).length, 5, "the default batch is five");
+  assert.equal(S.productImages(nodes, named, { max: 0 }).length, 8, "the caller can see them all");
 });
 
-test("the playbook tells the model not to paste links", () => {
-  assert.match(S.SALES_PLAYBOOK, /Never paste an image link/);
+test("the playbook tells the model not to paste links or list products as text", () => {
+  assert.match(S.SALES_PLAYBOOK, /never paste an image link/i);
+  assert.match(S.SALES_PLAYBOOK, /Never list products as text/i);
+  assert.ok(S.SALES_PLAYBOOK.length <= 1400, `playbook grew to ${S.SALES_PLAYBOOK.length} chars`);
+});
+
+const SEVEN = "Merino Roll Neck, Lambswool V-Neck, Shawl Collar Cardigan, Thermal Henley, "
+  + "Corduroy Shirt, Fair Isle Crew Sweater, Quilted Gilet — Olive";
+
+test("five photos go out, and the rest are offered rather than dumped", async () => {
+  const session = { state: "sales", vars: {} };
+  const replies = await turn(`Here are some ideas: ${SEVEN}.`, "show me warm things", session);
+  assert.equal(media(replies).length, 5, "a customer gets five photos at most");
+  assert.equal(session.salesPhotoQueue.length, 2, "the rest wait in the session");
+  assert.match(replies.join("\n"), /Want to see the other 2\?/);
+});
+
+test("saying yes sends the rest without asking the model again", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(`Here are some ideas: ${SEVEN}.`, "show me warm things", session);
+  // No fetch stub this time: reaching the model at all would throw.
+  const replies = await handleMessage(flow(), "yes", session);
+  assert.equal(media(replies).length, 2);
+  assert.equal(session.salesPhotoQueue, undefined, "the queue is spent");
+  assert.doesNotMatch(replies.join("\n"), /Want to see the other/);
+});
+
+test("a queue does not swallow a real question", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(`Here are some ideas: ${SEVEN}.`, "show me warm things", session);
+  const replies = await turn("The Thermal Henley is ₹1,599.", "how much is the henley?", session);
+  assert.equal(session.salesPhotoQueue, undefined, "asking something else clears the queue");
+  assert.match(replies.join("\n"), /Thermal Henley/);
+});
+
+test("a reply naming five or fewer offers nothing extra", async () => {
+  const session = { state: "sales", vars: {} };
+  const replies = await turn("Try the Fair Isle Crew Sweater.", "ideas?", session);
+  assert.equal(media(replies).length, 1);
+  assert.equal(session.salesPhotoQueue, undefined);
+  assert.doesNotMatch(replies.join("\n"), /Want to see the other/);
+});
+
+test("double asterisks become WhatsApp's single asterisk", async () => {
+  const replies = await turn("### Warmest pick\n**Fair Isle Crew Sweater** is ₹2,699.");
+  const text = replies.filter((reply) => !reply.startsWith(CTRL)).join("\n");
+  assert.doesNotMatch(text, /\*\*/, "WhatsApp renders ** literally");
+  assert.match(text, /\*Fair Isle Crew Sweater\*/);
+  assert.doesNotMatch(text, /#/, "a heading would show its hashes");
+  assert.match(text, /Warmest pick/, "the heading's words stay");
+});
+
+test("the follow-up question follows the bot's language", async () => {
+  const japanese = { ...flow(), language: "ja" };
+  const session = { state: "sales", vars: {} };
+  const realFetch = global.fetch;
+  const realKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async () => ({ ok: true, status: 200,
+    json: async () => ({ choices: [{ message: { content: `Ideas: ${SEVEN}.` } }] }) });
+  try {
+    const replies = await handleMessage(japanese, "warm things", session);
+    assert.match(replies.join("\n"), /残りの 2 点/);
+  } finally {
+    global.fetch = realFetch;
+    if (realKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = realKey;
+  }
 });

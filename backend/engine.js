@@ -567,6 +567,34 @@ function buildOptionPrompt(c, vars, fallback, sys) {
   return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\n${sys("menu.replyWithNumber")}`;
 }
 
+
+// A customer gets at most five photographs in one message; more than that reads as
+// spam and takes a minute to load on a phone. The rest wait in the session until
+// they say yes, so nobody is shown a wall of products they did not ask for.
+const SALES_PHOTO_BATCH = 5;
+
+function pushSalesPhotos(out, session, products, sys) {
+  const batch = products.slice(0, SALES_PHOTO_BATCH);
+  for (const product of batch) {
+    out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
+  }
+  const rest = products.slice(SALES_PHOTO_BATCH);
+  if (rest.length) {
+    session.salesPhotoQueue = rest;
+    out.push(String(sys("sales.showMore") || "").replace("{count}", String(rest.length)));
+  } else {
+    delete session.salesPhotoQueue;
+  }
+  return batch.length;
+}
+
+/** "yes", "haan", "show more" — a bare agreement, not a new question. */
+function wantsMorePhotos(text) {
+  const t = String(text || "").trim().toLowerCase().replace(/[!.?]+$/, "");
+  if (!t || t.length > 24) return false;
+  return /^(y|yes|yeah|yep|yup|sure|ok|okay|please|yes please|go on|more|show|show more|show them|see more|all|next|haan|han|ha|haa|dikhao|dikha do|aur dikhao|si|sí|oui|ya|sim|hai|是|はい|네)$/.test(t);
+}
+
 function miniStoreCartText(c, lines, sys) {
   const items = Array.isArray(lines) ? lines : [];
   if (!items.length) return sys("cart.emptyBasket");
@@ -2365,6 +2393,15 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   }
 
   // AI chat mode: every message goes to the owner's LLM until the customer exits with 0
+  if (cur.type === "ai_sales_employee" && Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
+    // Answering "yes, show me" costs nothing: the photographs are already chosen.
+    if (wantsMorePhotos(t)) {
+      pushSalesPhotos(out, session, session.salesPhotoQueue, sys);
+      return out;
+    }
+    delete session.salesPhotoQueue;   // they moved on; so does the queue
+  }
+
   if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       // In autonomous AI Employee mode the flow is a knowledge/action manual,
@@ -2609,7 +2646,11 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       }
       // History keeps the described photo, not an empty turn, so the next message can
       // refer back to "the one I sent" and still make sense.
-      if (cur.type === "ai_sales_employee") customerReply = require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply) || customerReply;
+      if (cur.type === "ai_sales_employee") {
+        const cleaned = require("./vision").forWhatsApp(
+          require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply), 3500);
+        if (cleaned) customerReply = cleaned;
+      }
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
       const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
@@ -2618,9 +2659,8 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
       // model is never trusted with a URL, so what goes out is always a real product
       // card from the block the owner filled in.
       if (cur.type === "ai_sales_employee") {
-        for (const product of require("./ai-sales").productImages(flow.nodes || [], customerReply)) {
-          out.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: product.image, caption: product.caption })}`);
-        }
+        const named = require("./ai-sales").productImages(flow.nodes || [], customerReply, { max: 0 });
+        pushSalesPhotos(out, session, named, sys);
       }
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);

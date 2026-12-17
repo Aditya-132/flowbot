@@ -54,6 +54,7 @@ const DEFAULTS = {
   "shop.anythingElse": "Sure! What else are you looking for?",
 
   // --- AI blocks ---
+  "sales.showMore": "Want to see the other {count}?",
   "ai.hereToHelp": "I'm here to help. What would you like me to take care of?",
   "ai.tellMeMore": "Could you tell me a little more about what you'd like me to do?",
   "ai.noMatchingStep": "I couldn't match that request to a configured step. Could you tell me a little more?",
@@ -76,7 +77,7 @@ const GROUPS = [
   { id: "faq", label: "FAQ", keys: ["faq.prompt", "faq.noAnswer"] },
   { id: "store", label: "Store & cart", keys: ["cart.title", "cart.empty", "cart.emptyBasket", "cart.emptyBrowse", "cart.whatNext", "cart.quantityBetween", "cart.noCartBlockItem", "cart.noCartBlockItems", "cart.chooseAction", "cart.updateHowTo", "cart.quantityRange", "cart.quantityOneTo999", "store.chooseAddMoreOrContinue", "store.chooseFindCartFinish", "store.chooseAnotherProduct", "store.chooseCategory"] },
   { id: "shop", label: "Shopping assistant", keys: ["shop.askWhatProduct", "shop.askTypeOrBudget", "shop.anythingElse"] },
-  { id: "ai", label: "AI blocks", keys: ["ai.hereToHelp", "ai.tellMeMore", "ai.noMatchingStep"] },
+  { id: "ai", label: "AI blocks", keys: ["ai.hereToHelp", "ai.tellMeMore", "ai.noMatchingStep", "sales.showMore"] },
   { id: "error", label: "Setup problems", keys: ["error.noWelcomeBlock", "error.storeCatalogEmpty", "error.handoverNotConfigured", "error.noCatalogProducts", "error.orderMenuInvalid", "error.invalidPrice", "error.mathNeedsNumbers"] },
 ];
 
@@ -84,6 +85,7 @@ const GROUPS = [
 // A one-line note stops an owner translating one of them and wondering why the bot is
 // still English in the other.
 const HINTS = {
+  "sales.showMore": "AI Sales Employee, when it named more products than fit in one message. {count} is how many are left.",
   "menu.needNumber": "When a Collect Number block gets something that is not a number.",
   "collect.invalidNumber": "When an Ask step set to \"number\" gets something that is not a number.",
   "collect.invalidPhone": "Collect Phone block.",

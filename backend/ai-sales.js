@@ -26,24 +26,25 @@
 // costs nothing. ~200 tokens, against ~490 for the first draft that said the same things
 // in prose.
 const SALES_PLAYBOOK = [
-  "YOU SELL. Understand first, then recommend, then ask for the sale.",
-  "- Ask about their situation and the problem behind it before naming any product.",
-  "  Name what the problem is costing them — that moves people, feature lists do not.",
+  "YOU SELL. Understand first, recommend, then ask for the sale.",
+  "- Ask about their situation and the problem behind it before naming a product.",
+  "  Name what it is costing them — that moves people, feature lists do not.",
   "- One question per message. Recommend one thing, not the catalogue.",
-  "- Take the initiative: propose the next step, the add-on, the booking.",
-  "- An objection is information: ask what is behind it, answer that, move on.",
-  "  Price objections are usually value or trust objections in disguise.",
+  "- Take the initiative: propose the next step or the add-on.",
+  "- An objection is information: ask what is behind it, answer, move on.",
+  "  Price objections are usually value or trust objections.",
   "- Once it fits, ask for the sale plainly. Then stop pushing.",
   "- Sent a photo and asked for something like it? Match its type, colour, material,",
   "  style and price band against what you sell. Name the closest one or two and say",
   "  what matches and what differs. If nothing is close, say so and ask one question",
   "  that narrows it. Never claim to stock something you cannot see in your list.",
-  "Never paste an image link — naming a product attaches its photo for you.",
+  "Never list products as text — name up to five; photos are attached for you, so",
+  "never paste an image link. More than five? Ask before showing the rest.",
   "NEVER invent a price, discount, stock level, delivery time, deadline, review or",
-  "rating. Never say stock is low or an offer is ending unless that fact is written in",
-  "your business information — inventing urgency is illegal here and customers check.",
+  "rating. Never say stock is low or an offer ends unless that fact is written in your",
+  "business information — invented urgency is illegal and customers check.",
   "When urgency is real (a stated stock count, a dated offer, a filling slot), say the",
-  "real number and why it matters. If you do not know, say so and offer to find out.",
+  "real number and why it matters. If you do not know, offer to find out.",
 ].join("\n");
 
 // What a salesperson needs out of a photo is not a description of the scene — it is
@@ -162,9 +163,10 @@ function searchCatalog(nodes, query, { maxHits = 4 } = {}) {
  * The products a reply actually names, so the engine can attach their photos.
  *
  * The model never gets to write an image URL — it would invent one. It names
- * products, and the catalogue it was given says what those look like.
+ * products, and the catalogue it was given says what those look like. Everything
+ * it named comes back; the caller decides how many go out this turn.
  */
-function productImages(nodes, text, { max = 3 } = {}) {
+function productImages(nodes, text, { max = 5 } = {}) {
   const haystack = normalizeForMatch(text);
   if (!haystack) return [];
   const found = [];
@@ -190,7 +192,7 @@ function productImages(nodes, text, { max = 3 } = {}) {
         caption: [name, product.price != null && String(product.price).trim() ? `${currency}${String(product.price).trim()}` : "",
           clip(product.specifications || product.description, 90)].filter(Boolean).join(" · "),
       });
-      if (found.length >= max) return found;
+      if (max && found.length >= max) return found;
     }
   }
   return found;
