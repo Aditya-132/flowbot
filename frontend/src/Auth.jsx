@@ -80,7 +80,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const submitGooglePhone = async (e) => {
     e.preventDefault();
     setPhoneError("");
-    const digits = googlePhone.replace(/\\D/g, "");
+    const digits = googlePhone.replace(/\D/g, "");
     if (digits.length < 5 || digits.length > 15) {
       setPhoneError("Please enter a valid phone number.");
       return;
@@ -255,7 +255,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
               </label>
               <p style={{fontSize:12,lineHeight:1.5,color:"#64748b",margin:0}}>Please enter correct number as it will be used in conecting whatsapp.</p>
               {phoneError && <div role="alert" style={S.error}>{phoneError}</div>}
-              <button type="submit" disabled={phoneSaving} style={{...S.primaryBtn,opacity:phoneSaving?.65:1}}>{phoneSaving?"Saving…":"Continue"}</button>
+              <button type="submit" disabled={phoneSaving} style={{...S.primaryBtn,opacity:phoneSaving ? 0.65 : 1}}>{phoneSaving?"Saving…":"Continue"}</button>
             </form>
           </div>
         </div>
