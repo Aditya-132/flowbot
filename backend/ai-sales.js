@@ -71,7 +71,8 @@ const CATALOG_TYPES = new Set(["store_catalog", "catalog", "product_card", "prod
  * urgency rules above enforceable: the employee can only cite a stock count or a
  * price that exists here.
  */
-function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
+function formatCatalog(nodes, { maxItems = 14, maxChars = 900, exclude = [] } = {}) {
+  const skip = new Set(exclude);
   const groups = [];
   for (const node of nodes || []) {
     if (!node || !CATALOG_TYPES.has(node.type)) continue;
@@ -106,7 +107,7 @@ function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
   // for menswear would be answered from a list that is entirely womenswear.
   const items = [];
   for (let depth = 0; groups.some((group) => group.length > depth); depth++) {
-    for (const group of groups) if (group[depth]) items.push(group[depth]);
+    for (const group of groups) if (group[depth] && !skip.has(group[depth])) items.push(group[depth]);
   }
   if (!items.length) return "";
   const header = "WHAT YOU SELL (the only products, prices and stock you may quote):";
@@ -141,21 +142,65 @@ function formatCatalog(nodes, { maxItems = 14, maxChars = 900 } = {}) {
  * from the catalogue and queued for the owner as unanswered at the same time. The
  * Learning Center filled with questions the employee had already handled.
  */
-function searchCatalog(nodes, query, { maxHits = 4 } = {}) {
+// Words that say nothing about a product. "Can you show me some shirts for my dad"
+// is a question about shirts; everything else in it is grammar.
+const SEARCH_NOISE = new Set([
+  "can", "you", "your", "our", "the", "and", "for", "with", "that", "this", "there",
+  "have", "has", "any", "some", "something", "anything", "show", "see", "look",
+  "looking", "find", "get", "give", "tell", "want", "need", "like", "would", "could",
+  "please", "about", "from", "what", "which", "who", "how", "are", "its", "they",
+  "sell", "sells", "selling", "stock", "available", "there",
+  "them", "him", "her", "his", "she", "mine", "ours", "yours", "more", "most", "very",
+  "just", "also", "but", "not", "one", "two", "all", "men", "women", "mens", "womens",
+  // who it is for, and how much — true of the shopper, not of any product
+  "dad", "dads", "father", "mum", "mom", "mother", "papa", "wife", "husband", "son",
+  "daughter", "brother", "sister", "friend", "gift", "gifts", "present", "christmas",
+  "xmas", "budget", "under", "over", "around", "rupees", "something",
+]);
+
+/** "shirts" and "boxes" should find "Shirt" and "Box". */
+function searchForms(word) {
+  const forms = [word];
+  if (word.length > 4 && word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.length > 3 && word.endsWith("s")) forms.push(word.slice(0, -1));
+  return forms;
+}
+
+/**
+ * Catalogue lines matching a customer's question.
+ *
+ * Strict by default, which is what deciding whether to trouble the owner needs: two
+ * matching words, so "do you sell watch accessories elsewhere" does not get answered
+ * by a catalogue full of watches.
+ *
+ * `broad` is for feeding the employee its own range, where missing a product is the
+ * expensive mistake — "can you show me some shirts" should find the shirts. One word
+ * counts there if it is what the thing is called, and only the best-matching tier
+ * comes back, so "sweater november" returns November rather than every sweater.
+ */
+function searchCatalog(nodes, query, { maxHits = 4, broad = false } = {}) {
   const text = String(query || "").toLowerCase();
-  const words = text.match(/[a-z0-9]{3,}/g) || [];
+  const all = text.match(/[a-z0-9]{3,}/g) || [];
+  const words = all.filter((word) => !SEARCH_NOISE.has(word));
   if (!words.length) return [];
-  const lines = formatCatalog(nodes, { maxItems: 60, maxChars: 6000 }).split("\n").slice(1);
-  const hits = [];
+  const lines = formatCatalog(nodes, { maxItems: 500, maxChars: 60000 }).split("\n").slice(1);
+  const scored = [];
   for (const line of lines) {
+    if (line.startsWith("…")) continue;
     const haystack = line.toLowerCase();
-    // Two matching words keeps "watch" alone from matching a catalogue of watches,
-    // while "classic watch" or "sport strap" still finds its product.
-    const matched = words.filter((word) => haystack.includes(word)).length;
-    if (matched >= 2 || (matched === 1 && words.length === 1)) hits.push(line.replace(/^- /, ""));
-    if (hits.length >= maxHits) break;
+    const name = haystack.split(" · ")[0];
+    const matched = words.filter((word) => searchForms(word).some((form) => haystack.includes(form))).length;
+    if (!matched) continue;
+    const named = words.some((word) => searchForms(word).some((form) => name.includes(form)));
+    const enough = broad ? (matched >= 2 || named) : (matched >= 2 || words.length === 1);
+    if (enough) scored.push({ line: line.replace(/^- /, ""), matched });
   }
-  return hits;
+  if (!scored.length) return [];
+  if (broad) {
+    const best = Math.max(...scored.map((hit) => hit.matched));
+    return scored.filter((hit) => hit.matched === best).slice(0, maxHits).map((hit) => hit.line);
+  }
+  return scored.slice(0, maxHits).map((hit) => hit.line);
 }
 
 
@@ -310,11 +355,27 @@ function stripImageLinks(nodes, text) {
  * The whole selling layer for one turn. Capped: this rides on top of everything an
  * AI Employee already carries, and the block is meant to cost what that one costs.
  */
-function buildSalesContext(nodes, { maxChars = 2000 } = {}) {
-  // The catalogue gets whatever the playbook leaves, and gets to spend it on whole
-  // products — rather than being written in full and then sliced mid-word.
-  const catalog = formatCatalog(nodes, { maxChars: Math.max(0, maxChars - SALES_PLAYBOOK.length - 2) });
-  return [SALES_PLAYBOOK, catalog].filter(Boolean).join("\n\n").slice(0, maxChars);
+function buildSalesContext(nodes, { maxChars = 2000, query = "" } = {}) {
+  let budget = Math.max(0, maxChars - SALES_PLAYBOOK.length - 2);
+  const parts = [SALES_PLAYBOOK];
+
+  // What they just asked about outranks a general sample. Without this the employee
+  // only ever saw the handful of products that fitted the prompt, and told a customer
+  // asking for shirts that there were none — in a shop with three.
+  const hits = query ? searchCatalog(nodes, query, { maxHits: 6, broad: true }) : [];
+  if (hits.length) {
+    const header = "WHAT THEY ASKED ABOUT (from your catalogue):";
+    const block = [header, ...hits.map((hit) => `- ${hit}`)].join("\n");
+    if (block.length + 2 <= budget) {
+      parts.push(block);
+      budget -= block.length + 2;
+    }
+  }
+
+  // The rest of the budget shows a spread of the range, skipping anything already above.
+  const catalog = formatCatalog(nodes, { maxChars: budget, exclude: hits });
+  if (catalog) parts.push(catalog);
+  return parts.filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
 module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, splitForCards, mentions, stripImageLinks, buildSalesContext };

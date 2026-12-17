@@ -574,6 +574,15 @@ function buildOptionPrompt(c, vars, fallback, sys) {
 const SALES_PHOTO_BATCH = 5;
 
 
+
+/** Anything that means "I am done shopping", in the middle of a sentence or alone. */
+function wantsCheckout(text) {
+  const said = String(text || "").trim().toLowerCase();
+  if (!said || said.length > 80) return false;
+  return /\b(check ?out|view (?:my |the )?cart|see (?:my |the )?cart|open (?:my |the )?cart|show (?:my |the )?cart|my cart|my bag|my basket|place (?:the |my )?order|pay now|proceed to pay|complete (?:my |the )?order)\b/i.test(said)
+    || /^(cart|basket|checkout)$/i.test(said);
+}
+
 /** "Add to Cart 2", or "add the faux-fur collar coat" — both mean the same thing. */
 function pickSalesProduct(session, text) {
   const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
@@ -2460,10 +2469,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const count = cart.reduce((sum, item) => sum + item.quantity, 0);
       session.salesAdded = `[${product.name} has just been added to their cart. The cart now holds `
         + `${count} item${count === 1 ? "" : "s"}, ${product.currency}${total.toFixed(2)}. Confirm it briefly, `
-        + `then help them decide what is next. They can reply "View cart" whenever they want to check out.]`;
+        + `then help them decide what is next. Never tell them to type anything to check out — `
+        + `say you are opening their cart and it opens by itself.]`;
     }
     // Checkout belongs to the Cart block: it already knows totals, edits and billing.
-    if (/^(view cart|cart|checkout|check out|basket|my cart|my bag)$/i.test(String(t || "").trim())) {
+    // Telling a customer to type "View cart" themselves is what a form does, not a
+    // salesperson, so anything that means "I am ready" opens the cart here.
+    if (wantsCheckout(t)) {
       const cartNode = (flow.nodes || []).find((item) => item.type === "cart");
       delete session.salesPhotoQueue;
       delete session.salesCartOffer;
@@ -2617,7 +2629,7 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
     // Sales only: how to sell, and what there is to sell. Placed before the Pro context
     // so today's updates and this customer's history still land closest to the reply.
     if (cur.type === "ai_sales_employee") {
-      const sales = require("./ai-sales").buildSalesContext(flow.nodes || []);
+      const sales = require("./ai-sales").buildSalesContext(flow.nodes || [], { query: t });
       if (sales) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + sales };
     }
 

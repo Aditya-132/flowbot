@@ -236,7 +236,7 @@ test("the employee is told what was added, and what the cart now holds", async (
   try { await handleMessage(flow(), "Add to Cart 1", session); } finally { global.fetch = realFetch; }
   assert.match(seen, /Fair Isle Crew Sweater has just been added to their cart/);
   assert.match(seen, /1 item, ₹2699.00/);
-  assert.match(seen, /View cart/);
+  assert.match(seen, /Never tell them to type anything to check out/);
 });
 
 test("asking for it by name adds it too", async () => {
@@ -278,4 +278,56 @@ test("without a Cart block the customer is told, not left silent", async () => {
   const session = { state: "sales", vars: {}, miniStoreCart: [{ key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
   const replies = await handleMessage(noCart, "checkout", session);
   assert.match(replies.join("\n"), /Cart block/);
+});
+
+test("what the customer asked about reaches the employee, not just a sample", async () => {
+  // One department, shirts at the back of it — exactly where a real rail puts them.
+  const nodes = [{ type: "store_catalog", config: { currency: "₹", products: [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      name: `Knit Jumper ${i + 1}`, price: 2000 + i, stock: 5, specifications: "Lambswool · S–XXL" })),
+    { name: "Oxford Shirt — White", price: 1899, stock: 30, specifications: "Cotton · S–XXL" },
+    { name: "Corduroy Shirt — Rust", price: 2499, stock: 14, specifications: "Corduroy · S–XXL" },
+  ] } }];
+  const sample = S.buildSalesContext(nodes);
+  assert.doesNotMatch(sample, /Corduroy Shirt/, "with no question, the shirts are past the budget");
+
+  const asked = S.buildSalesContext(nodes, { query: "can you show me some shirts for my dad" });
+  assert.match(asked, /WHAT THEY ASKED ABOUT/);
+  assert.match(asked, /Oxford Shirt — White · ₹1899/);
+  assert.match(asked, /Corduroy Shirt — Rust · ₹2499/);
+  assert.ok(asked.length <= 2000, `context is ${asked.length} chars`);
+});
+
+test("a question about nothing in the catalogue adds nothing", () => {
+  const nodes = [{ type: "store_catalog", config: { currency: "₹", products: [
+    { name: "Oxford Shirt — White", price: 1899, specifications: "Cotton" } ] } }];
+  const asked = S.buildSalesContext(nodes, { query: "do you do dry cleaning" });
+  assert.doesNotMatch(asked, /WHAT THEY ASKED ABOUT/);
+});
+
+test("deciding whether to trouble the owner stays strict", () => {
+  const nodes = [{ type: "store_catalog", config: { currency: "₹", products: [
+    { name: "Classic Watch", price: 1999, specifications: "Steel case", stock: 3 },
+    { name: "Sport Watch", price: 2499, specifications: "Silicone strap" },
+  ] } }];
+  assert.equal(S.searchCatalog(nodes, "do you sell watch accessories elsewhere").length, 0);
+  assert.ok(S.searchCatalog(nodes, "classic watch stock").length, "a real product question still answers itself");
+});
+
+test("wanting to check out opens the cart, whatever words they use", async () => {
+  for (const said of ["i wanna checkout", "can i view my cart", "place the order", "checkout"]) {
+    const session = { state: "sales", vars: {}, miniStoreCart: [
+      { key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
+    const replies = await handleMessage(flow(), said, session);   // no model: nothing to ask it
+    assert.match(replies.join("\n"), /Subtotal: ₹2699/, `"${said}" should open the cart`);
+    assert.equal(session.state, "mini_cart|cart|action");
+  }
+});
+
+test("a sentence that merely mentions a cart is not a checkout", async () => {
+  const session = { state: "sales", vars: {} };
+  const replies = await turn("It would fit in a shopping bag, yes.",
+    "does the throw blanket fit in a cart or do I need a bag", session);
+  assert.notEqual(session.state, "mini_cart|cart|action");
+  assert.match(replies.join("\n"), /fit in a shopping bag/);
 });
