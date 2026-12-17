@@ -130,7 +130,7 @@ async function login(req, res) {
 
 /* Google Identity Services sign-in */
 async function googleLogin(req, res) {
-  const clientId = String(process.env.VITE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "").trim();
+  const clientId = String(process.env.VITE_GOOGLE_CLIENT_ID || "").trim();
   if (!clientId) return res.status(503).json({ error: "Google sign-in is not configured yet." });
   const credential = String(req.body.credential || "").trim();
   if (!credential || credential.length > 10000) return res.status(400).json({ error: "A valid Google credential is required." });
