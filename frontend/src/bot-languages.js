@@ -6,7 +6,6 @@ export const BOT_LANGUAGES = [
   { code: "es-MX", native: "Español (México)", flag: "🇲🇽" },
   { code: "pt-BR", native: "Português (Brasil)", flag: "🇧🇷" },
   { code: "fr", native: "Français", flag: "🇫🇷" },
-  { code: "ar", native: "العربية", flag: "🇸🇦" },
   { code: "id", native: "Bahasa Indonesia", flag: "🇮🇩" },
   { code: "zh", native: "中文", flag: "🇨🇳" },
   { code: "ja", native: "日本語", flag: "🇯🇵" },

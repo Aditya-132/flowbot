@@ -7,7 +7,7 @@ import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
-import { t, setUiLanguage, useUiLanguage, isRtl, uiLanguage } from "./i18n.js";
+import { t, setUiLanguage, useUiLanguage, uiLanguage } from "./i18n.js";
 import AccountSettings from "./AccountSettings.jsx";
 
 /* ============================================================
@@ -1166,7 +1166,7 @@ function Builder({ user, onAuthed, onLogout }) {
       onOpenBilling={() => { window.location.href = "/billing"; }}
       onLogout={handleLogout}
     >
-    <div style={S.app} dir={isRtl() ? "rtl" : "ltr"}>
+    <div style={S.app}>
       <form id="flowbot-credential-fields" onSubmit={(e) => e.preventDefault()} hidden />
       {/* ---------- header ---------- */}
       <div style={S.header}>

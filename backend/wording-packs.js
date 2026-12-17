@@ -19,7 +19,6 @@ const LANGUAGES = [
   { code: "es-MX", label: "Mexican Spanish", native: "Español (México)", flag: "🇲🇽" },
   { code: "pt-BR", label: "Portuguese", native: "Português (Brasil)", flag: "🇧🇷" },
   { code: "fr", label: "French", native: "Français", flag: "🇫🇷" },
-  { code: "ar", label: "Arabic", native: "العربية", flag: "🇸🇦" },
   { code: "id", label: "Indonesian", native: "Bahasa Indonesia", flag: "🇮🇩" },
   { code: "zh", label: "Mandarin", native: "中文", flag: "🇨🇳" },
   { code: "ja", label: "Japanese", native: "日本語", flag: "🇯🇵" },
@@ -204,54 +203,6 @@ PACKS.fr = {
   "error.orderMenuInvalid": "Ce menu de commande n'a aucun produit valide. Ajoutez au moins une liste avec des prix valides dans les paramètres du bloc.",
   "error.invalidPrice": "Le prix de ce produit n'est pas valide. Merci de contacter la boutique.",
   "error.mathNeedsNumbers": "L'opération Math nécessite deux nombres valides. Vérifiez les valeurs ou les variables de ce bloc.",
-};
-
-// Arabic reads right to left, but the digits stay ASCII like every other pack: the
-// engine parses the customer's reply with /\d+/, and WhatsApp lays the direction out
-// on its own. Latin block names inside the sentence are the price of the owner being
-// able to find that block in the builder.
-PACKS.ar = {
-  "menu.replyWithNumber": "أرسل رقمًا من فضلك.",
-  "menu.notUnderstood": "عذرًا، لم أفهم ذلك.",
-  "menu.needNumber": "من فضلك أجب برقم (مثال: 2).",
-  "menu.chooseOption": "اختر أحد الخيارات",
-  "menu.pickRecommended": "من فضلك اختر أحد المنتجات المقترحة برقمه.",
-  "rating.needOneToFive": "من فضلك أرسل تقييمًا من 1 إلى 5.",
-  "collect.invalidEmail": "هذا البريد الإلكتروني لا يبدو صحيحًا — من فضلك حاول مرة أخرى (مثال: name@example.com).",
-  "collect.invalidPhone": "هذا الرقم لا يبدو صحيحًا — من فضلك أرسل رقمك كاملًا مع رمز المنطقة.",
-  "collect.invalidPhoneAsk": "هذا الرقم لا يبدو صحيحًا — من فضلك أرسل رقمك كاملًا.",
-  "collect.invalidNumber": "من فضلك أجب برقم (مثال: 2).",
-  "faq.prompt": "ما الذي تود معرفته؟\nاكتب 0 عند الانتهاء.",
-  "faq.noAnswer": "ليس لدي إجابة عن ذلك بعد. جرّب كلمة أخرى، أو اكتب 0 للمتابعة.",
-  "cart.empty": "سلتك فارغة.",
-  "cart.title": "🛒 سلتك",
-  "cart.emptyBasket": "🛒 سلتك فارغة.",
-  "cart.whatNext": "ماذا تود أن تفعل؟",
-  "cart.quantityBetween": "يجب أن تكون الكمية بين 0 و 999.",
-  "cart.noCartBlockItem": "تم حفظ المنتج في السلة. أضف كتلة Cart إلى مسارك لمراجعتها وإتمام الطلب.",
-  "cart.noCartBlockItems": "تم حفظ منتجاتك، لكن هذا المسار لا يحتوي على كتلة Cart. أضف كتلة Cart لإنهاء التسوق.",
-  "cart.emptyBrowse": "🛒 سلتك فارغة. تصفح Store Catalog لإضافة منتجات.",
-  "cart.chooseAction": "أرسل 1 لإضافة منتجات أو 2 لإصدار الفاتورة.",
-  "cart.updateHowTo": "أرسل رقم المنتج ثم الكمية الجديدة. مثال: 2 3. اجعل الكمية 0 للحذف.",
-  "cart.quantityRange": "أدخل كمية من 0 إلى 999.",
-  "cart.quantityOneTo999": "من فضلك أدخل كمية صحيحة من 1 إلى 999.",
-  "store.chooseAddMoreOrContinue": "من فضلك اختر «Add more» من هذا القسم أو «Continue».",
-  "store.chooseFindCartFinish": "من فضلك اختر «Find more products» أو «View cart» أو «Finish shopping».",
-  "store.chooseAnotherProduct": "اختر منتجًا آخر عبر خيار «Add to Cart» بالأعلى.",
-  "store.chooseCategory": "اختر فئة منتجات من مسارك لمتابعة التسوق.",
-  "shop.askWhatProduct": "أخبرني عن المنتج الذي تبحث عنه.",
-  "shop.askTypeOrBudget": "يمكنني مساعدتك في العثور على المنتج المناسب. ما نوع المنتج أو الميزانية التي تفكر فيها؟",
-  "shop.anythingElse": "بالتأكيد! عن أي شيء آخر تبحث؟",
-  "ai.hereToHelp": "أنا هنا للمساعدة. بماذا أخدمك؟",
-  "ai.tellMeMore": "هل يمكنك أن تخبرني المزيد عما تريده؟",
-  "ai.noMatchingStep": "لم أتمكن من ربط هذا الطلب بأي خطوة معدّة. هل يمكنك أن تخبرني المزيد؟",
-  "error.noWelcomeBlock": "لم يتم إعداد كتلة Welcome لهذا البوت بعد.",
-  "error.handoverNotConfigured": "لم يتم إعداد التحويل إلى موظف: أضف اسم المسؤول ورمز الدولة ورقم WhatsApp.",
-  "error.storeCatalogEmpty": "لا توجد منتجات في Store Catalog هذا بعد.",
-  "error.noCatalogProducts": "لم أجد أي منتجات Store Catalog في هذا المسار بعد. أضف منتجات إلى كتلة Store Catalog أولًا.",
-  "error.orderMenuInvalid": "لا توجد منتجات صحيحة في قائمة الطلبات هذه. أضف قائمة واحدة على الأقل بأسعار صحيحة في إعدادات الكتلة.",
-  "error.invalidPrice": "سعر هذا المنتج غير صحيح. من فضلك تواصل مع المتجر.",
-  "error.mathNeedsNumbers": "تحتاج عملية Math إلى رقمين صحيحين. تحقق من القيم أو المتغيرات في هذه الكتلة.",
 };
 
 PACKS.id = {

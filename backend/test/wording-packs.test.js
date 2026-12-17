@@ -66,6 +66,7 @@ test("an unknown, blank or missing language code means English", () => {
   assert.equal(packs.normalizeLanguage("es-MX"), "es-MX");
   // Languages FlowBot used to ship fall back to English rather than to a missing pack.
   assert.equal(packs.normalizeLanguage("hi"), "en");
+  assert.equal(packs.normalizeLanguage("ar"), "en");
   assert.deepEqual(packs.packFor("klingon"), {});
 });
 

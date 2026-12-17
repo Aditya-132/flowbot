@@ -3,7 +3,7 @@ import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
-import { t, useUiLanguage, isRtl } from "./i18n.js";
+import { t, useUiLanguage } from "./i18n.js";
 
 const NAV = [
   { group: "WORKSPACE", items: [
@@ -729,7 +729,7 @@ export default function WorkspaceShell({
     return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">?</span><div><h3>We're here to help</h3><p>Read the documentation or join the FlowBot support community for setup help.</p><div className="fbw-actions"><a className="fbw-secondary" href="/docs">Documentation</a><a className="fbw-primary" href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noreferrer">Join community →</a></div></div></div></div>;
   };
 
-  return <div dir={isRtl() ? "rtl" : "ltr"} className={"fbw-shell" + (page === "builder" ? " is-builder" : "")}>
+  return <div className={"fbw-shell" + (page === "builder" ? " is-builder" : "")}>
     <style>{`
       .fbw-shell{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr);background:#f7f9f8;color:#17231d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
       .fbw-sidebar{background:#fff;border-right:1px solid #e7ece8;padding:22px 14px;display:flex;flex-direction:column;gap:24px;min-height:100vh;position:sticky;top:0;height:100vh;overflow:auto}

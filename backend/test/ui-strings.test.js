@@ -11,7 +11,7 @@ const load = () => import(pathToFileURL(path.join(__dirname, "..", "..", "fronte
 test("every interface language covers the same strings", async () => {
   const { UI_STRINGS } = await load();
   const codes = Object.keys(UI_STRINGS);
-  assert.ok(codes.length >= 9, `expected a table per language, found ${codes.length}`);
+  assert.ok(codes.length >= 8, `expected a table per language, found ${codes.length}`);
   const expected = Object.keys(UI_STRINGS.es);
   assert.ok(expected.length > 90, "the catalogue should cover the whole shell");
   for (const code of codes) {

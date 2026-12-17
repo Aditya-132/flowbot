@@ -12,7 +12,6 @@ import { useState, useEffect } from "react";
 import { UI_STRINGS } from "./ui-strings.js";
 
 const KEY = "flowbot_ui_lang";
-const RTL = new Set(["ar"]);
 
 const read = () => {
   try { return window.localStorage.getItem(KEY) || "en"; } catch { return "en"; }
@@ -21,16 +20,12 @@ const read = () => {
 let current = read();
 const listeners = new Set();
 
-/** Tell the browser what it is rendering — Arabic needs the page flipped, not just retyped. */
+/** Tell the browser what it is rendering, so it stops offering to translate for us. */
 function applyDocument(code) {
-  try {
-    document.documentElement.lang = code;
-    document.documentElement.dir = RTL.has(code) ? "rtl" : "ltr";
-  } catch { /* no document during tests */ }
+  try { document.documentElement.lang = code; } catch { /* no document during tests */ }
 }
 
 export const uiLanguage = () => current;
-export const isRtl = (code = current) => RTL.has(code);
 
 export function setUiLanguage(code) {
   current = code || "en";
@@ -52,8 +47,8 @@ export function useUiLanguage() {
   const [code, setCode] = useState(current);
   useEffect(() => {
     listeners.add(setCode);
-    // Re-assert lang/dir after mount: the module-scope call lands before React paints,
-    // and anything that rewrites the attribute in between would otherwise win.
+    // Re-assert lang after mount: the module-scope call lands before React paints, and
+    // browser translation features rewrite the attribute out from under us.
     applyDocument(current);
     return () => { listeners.delete(setCode); };
   }, []);
