@@ -128,6 +128,40 @@ async function login(req, res) {
   res.json({ token, user: publicUser(user), accountRestored });
 }
 
+/* Google Identity Services sign-in */
+async function googleLogin(req, res) {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+  if (!clientId) return res.status(503).json({ error: "Google sign-in is not configured yet." });
+  const credential = String(req.body.credential || "").trim();
+  if (!credential || credential.length > 10000) return res.status(400).json({ error: "A valid Google credential is required." });
+  let claims;
+  try { const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential)); if (!response.ok) return res.status(401).json({ error: "Google sign-in could not be verified. Please try again." }); claims = await response.json(); }
+  catch (error) { console.error("Google token verification unavailable:", error.message); return res.status(503).json({ error: "Google sign-in is temporarily unavailable. Please try again." }); }
+  const issuer=String(claims.iss||""), expiresAt=Number(claims.exp||0), email=String(claims.email||"").trim().toLowerCase(), googleSub=String(claims.sub||"").trim();
+  const emailVerified=claims.email_verified===true || claims.email_verified==="true";
+  if (claims.aud!==clientId || !["accounts.google.com","https://accounts.google.com"].includes(issuer) || !expiresAt || expiresAt<=Math.floor(Date.now()/1000) || !googleSub || !email || !EMAIL_RE.test(email) || !emailVerified) return res.status(401).json({ error: "Google account verification failed. Please try again." });
+  const name=String(claims.name||email.split("@")[0]).trim().slice(0,60);
+  const client=await store.pool.connect(); let user;
+  try {
+    await client.query("BEGIN");
+    const byGoogle=await client.query("SELECT id,email,name,country_code,phone,tz_offset_minutes,status FROM users WHERE google_sub=$1 FOR UPDATE",[googleSub]);
+    if (byGoogle.rows[0]) user=byGoogle.rows[0];
+    else {
+      const byEmail=await client.query("SELECT id,email,name,country_code,phone,tz_offset_minutes,status,google_sub FROM users WHERE email=$1 FOR UPDATE",[email]);
+      if (byEmail.rows[0]) {
+        if (byEmail.rows[0].google_sub && byEmail.rows[0].google_sub!==googleSub) { await client.query("ROLLBACK"); return res.status(409).json({error:"This email is already linked to a different Google account."}); }
+        const linked=await client.query("UPDATE users SET google_sub=$1,name=CASE WHEN name='' THEN $2 ELSE name END WHERE id=$3 RETURNING id,email,name,country_code,phone,tz_offset_minutes,status",[googleSub,name,byEmail.rows[0].id]); user=linked.rows[0];
+      } else {
+        const id=crypto.randomBytes(6).toString("hex"), unusableHash=crypto.randomBytes(16).toString("hex")+":"+crypto.randomBytes(64).toString("hex");
+        const created=await client.query("INSERT INTO users (id,email,name,password_hash,google_sub) VALUES ($1,$2,$3,$4,$5) RETURNING id,email,name,country_code,phone,tz_offset_minutes,status",[id,email,name,unusableHash,googleSub]); user=created.rows[0];
+      }
+    }
+    await client.query("COMMIT");
+  } catch(error) { await client.query("ROLLBACK").catch(()=>{}); if(error.code==="23505") return res.status(409).json({error:"This Google account is already linked. Please log in again."}); throw error; } finally { client.release(); }
+  if(user.status==="suspended") return res.status(403).json({error:"This account is suspended. Contact FlowBot support."});
+  if(user.status==="deletion_pending") { const restored=await store.pool.query("UPDATE users SET status='active',deletion_requested_at=NULL WHERE id=$1 AND status='deletion_pending' AND deletion_requested_at > now()-interval '30 days' RETURNING id",[user.id]); if(!restored.rows[0]) return res.status(403).json({error:"The 30-day recovery period has expired. This account is no longer available."}); await store.pool.query("UPDATE flows SET active=COALESCE(deletion_was_active,false),deletion_was_active=NULL WHERE user_id=$1",[user.id]); }
+  const token=await createSession(user.id); res.json({token,user:publicUser(user)});
+}
 async function logout(req, res) {
   await store.pool.query(`DELETE FROM sessions WHERE token = $1`, [req.token]);
   res.json({ ok: true });
@@ -149,4 +183,4 @@ async function me(req, res) {
   res.json({ user: req.user });
 }
 
-module.exports = { requireAuth, signup, login, logout, me, requestAccountDeletion };
+module.exports = { requireAuth, signup, login, googleLogin, logout, me, requestAccountDeletion };
