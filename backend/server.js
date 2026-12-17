@@ -2099,6 +2099,23 @@ const proEmployeeNode=(flow,nodeId)=>{
 // One list per workspace, imported into Store Catalog blocks. The cap is on the
 // library, not on any one block: a plan is a limit on how much you can sell through
 // FlowBot, not on how you arrange it across bots.
+// --- What the bot says on its own behalf -------------------------------------
+// Editable per bot so a Hindi flow does not switch to English at its error messages.
+app.get("/api/flows/:id/system-messages", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const sys = require("./system-messages");
+  res.json({ defaults: sys.DEFAULTS, groups: sys.GROUPS, hints: sys.HINTS, overrides: sys.sanitize(f.systemMessages), maxLength: sys.MAX_LENGTH });
+}));
+
+app.put("/api/flows/:id/system-messages", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  const sys = require("./system-messages");
+  const saved = await store.upsert({ id: f.id, systemMessages: sys.sanitize(req.body?.overrides || req.body || {}) });
+  res.json({ overrides: sys.sanitize(saved.systemMessages) });
+}));
+
 app.use("/api/bookings", auth.requireAuth);
 const BOOKING_STATUSES = ["confirmed", "completed", "cancelled", "no_show"];
 

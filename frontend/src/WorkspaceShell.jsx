@@ -17,6 +17,7 @@ const NAV = [
     ["learning", "✦", "Learning Center"],
     ["catalog", "▦", "Catalog"],
     ["bookings", "◷", "Bookings"],
+    ["wording", "⌯", "Bot Wording"],
   ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
@@ -42,6 +43,7 @@ const pageMeta = {
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
   catalog: ["Catalog", "Your product list — add once here, import into any bot's Store Catalog block."],
   bookings: ["Bookings", "Every appointment your bots took, by day."],
+  wording: ["Bot Wording", "The sentences FlowBot says on its own — rewrite them in your customers' language."],
   "lead-finder": ["Columbus Leads", "Discover and research B2B prospects across countries, with public-source evidence for every lead."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
@@ -76,6 +78,7 @@ export default function WorkspaceShell({
   onAddDailyUpdate, onDeleteDailyUpdate,
   catalogProducts = [], catalogLimit = null, onSaveProduct, onDeleteProduct, onUploadProductImage,
   bookings = [], bookingMonth = null, onChangeBookingMonth, onSetBookingStatus,
+  wording = null, onSaveWording,
 }) {
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
@@ -92,6 +95,13 @@ export default function WorkspaceShell({
   const [productError, setProductError] = React.useState("");
   const [pickedDay, setPickedDay] = React.useState(null);   // YYYY-MM-DD
   const [bookingBusy, setBookingBusy] = React.useState("");
+  // Wording drafts: only keys the owner has touched this visit. Everything else reads
+  // from what the server returned, so a saved override survives a tab switch.
+  const [wordingDrafts, setWordingDrafts] = React.useState({});
+  const [wordingBusy, setWordingBusy] = React.useState(false);
+  const [wordingError, setWordingError] = React.useState("");
+  const [wordingSaved, setWordingSaved] = React.useState(false);
+  const [wordingFilter, setWordingFilter] = React.useState("");
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
     setPage(next);
@@ -318,6 +328,100 @@ export default function WorkspaceShell({
       })}
       {learningError && <div role="alert" className="fbl-error">{learningError}</div>}
     </div>;
+    }
+    if (page === "wording") {
+      if (!botId) return <div className="fbw-page"><div className="fbw-feature"><span className="fbw-feature-icon">⌯</span><div><h3>Open a bot first</h3><p>Wording is saved per bot, so pick the bot you want to translate and come back.</p><button className="fbw-primary" onClick={onOpenBuilder}>Open builder →</button></div></div></div>;
+      if (!wording) return <div className="fbw-page fbl"><p className="fbl-blank">Loading this bot's wording…</p></div>;
+
+      const defaults = wording.defaults || {};
+      const groups = wording.groups || [];
+      const hints = wording.hints || {};
+      const saved = wording.overrides || {};
+      const limit = wording.maxLength || 400;
+      // A key the owner edited this visit wins; otherwise show what is stored.
+      const valueOf = (key) => (key in wordingDrafts ? wordingDrafts[key] : (saved[key] ?? ""));
+      const allKeys = groups.flatMap((g) => g.keys);
+      const customised = allKeys.filter((key) => (valueOf(key) || "").trim()).length;
+      const dirty = Object.keys(wordingDrafts).some((key) => (wordingDrafts[key] || "").trim() !== (saved[key] || ""));
+
+      const needle = wordingFilter.trim().toLowerCase();
+      const matches = (key) => !needle
+        || key.toLowerCase().includes(needle)
+        || String(defaults[key] || "").toLowerCase().includes(needle)
+        || String(valueOf(key) || "").toLowerCase().includes(needle);
+
+      const edit = (key, text) => {
+        setWordingSaved(false);
+        setWordingError("");
+        setWordingDrafts((old) => ({ ...old, [key]: text.slice(0, limit) }));
+      };
+      const save = async () => {
+        setWordingBusy(true);
+        setWordingError("");
+        try {
+          await onSaveWording?.({ ...saved, ...wordingDrafts });
+          setWordingDrafts({});
+          setWordingSaved(true);
+        } catch (err) {
+          setWordingError(err?.message || "Could not save. Try again.");
+        } finally {
+          setWordingBusy(false);
+        }
+      };
+
+      return <div className="fbw-page fbl fbt">
+        <div className="fbl-stats">
+          <div className="fbl-stat"><b>{allKeys.length}</b><span>sentences</span></div>
+          <div className="fbl-stat"><b>{customised}</b><span>in your words</span></div>
+          <div className="fbl-stat"><b>{allKeys.length - customised}</b><span>still English</span></div>
+        </div>
+
+        <div className="fbl-card">
+          <div className="fbl-card-head"><b>{botName || "This bot"}</b></div>
+          <p className="fbl-hint">
+            Your blocks already speak your language — these are the lines FlowBot adds by itself when a
+            customer sends something unexpected, so a Hindi bot stops switching to English halfway.
+            Leave a box empty to keep the English line shown under it.
+          </p>
+          <input className="fbt-search" type="search" placeholder="Search a sentence…" value={wordingFilter}
+            onChange={(e) => setWordingFilter(e.target.value)} />
+        </div>
+
+        {groups.map((group) => {
+          const keys = group.keys.filter(matches);
+          if (!keys.length) return null;
+          return <div className="fbl-card" key={group.id}>
+            <div className="fbl-card-head">
+              <b>{group.label}</b>
+              <span className="fbl-count">{group.keys.filter((key) => (valueOf(key) || "").trim()).length}/{group.keys.length}</span>
+            </div>
+            {keys.map((key) => {
+              const text = valueOf(key);
+              return <div className="fbt-row" key={key}>
+                <label className="fbt-default" htmlFor={"sys-" + key}>
+                  {defaults[key]}
+                  {hints[key] && <small>{hints[key]}</small>}
+                </label>
+                <div className="fbt-input">
+                  <textarea id={"sys-" + key} rows={String(defaults[key] || "").length > 90 ? 3 : 2}
+                    placeholder={defaults[key]} value={text} maxLength={limit}
+                    onChange={(e) => edit(key, e.target.value)} />
+                  {!!text.trim() && <button type="button" className="fbt-reset" onClick={() => edit(key, "")}>Use English</button>}
+                </div>
+              </div>;
+            })}
+          </div>;
+        })}
+
+        {wordingError && <div role="alert" className="fbl-error">{wordingError}</div>}
+
+        <div className="fbt-save">
+          <button className="fbw-primary" disabled={!dirty || wordingBusy} onClick={save}>
+            {wordingBusy ? "Saving…" : "Save wording"}
+          </button>
+          {wordingSaved && !dirty && <span className="fbt-ok">Saved — your bot uses these from the next message.</span>}
+        </div>
+      </div>;
     }
     if (page === "catalog") {
       const used = catalogProducts.length;
@@ -714,6 +818,21 @@ export default function WorkspaceShell({
       .fbl-pill.done{color:#3f6212;background:#ecfccb}
       .fbl-pill.off{color:#64748b;background:#f1f5f9}
       .fbl-pill.warn{color:#92400e;background:#fdf1dd}
+      /* Bot wording. The English default is the label, so the owner translates what they read. */
+      .fbt-search{width:100%;margin-top:12px;padding:9px 12px;border:1px solid #dce5df;border-radius:10px;font:12px/1.4 inherit;color:#17231d;background:#fff}
+      .fbt-search:focus{outline:0;border-color:#b8d4c0}
+      .fbt-row{border-top:1px solid #eff2ef;padding:13px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+      .fbt-row:first-of-type{border-top:0}
+      .fbt-default{display:block;font-size:11.5px;line-height:1.65;color:#6c7a71;white-space:pre-wrap}
+      .fbt-default small{display:block;margin-top:4px;font-size:10px;color:#9aa69e;white-space:normal}
+      .fbt-input{position:relative}
+      .fbt-input textarea{width:100%;padding:9px 11px;border:1px solid #dce5df;border-radius:10px;font:12px/1.55 inherit;color:#17231d;background:#fff;resize:vertical}
+      .fbt-input textarea:focus{outline:0;border-color:#b8d4c0}
+      .fbt-reset{margin-top:5px;border:0;background:none;padding:0;font:10.5px/1.3 inherit;font-weight:700;color:#8a978e;cursor:pointer}
+      .fbt-reset:hover{color:#176b46;text-decoration:underline}
+      .fbt-save{display:flex;align-items:center;gap:12px;margin-top:4px}
+      .fbt-ok{font-size:11px;color:#176b46}
+      @media(max-width:720px){.fbt-row{grid-template-columns:minmax(0,1fr);gap:7px}}
       @media(max-width:900px){.fbb-split{grid-template-columns:minmax(0,1fr)}}
       @media(max-width:850px){.fbw-shell{grid-template-columns:66px minmax(0,1fr)}.fbw-sidebar{padding:17px 8px;align-items:center}.fbw-brand{padding:0}.fbw-brand>div,.fbw-nav-label,.fbw-nav-item:not(.active){font-size:0}.fbw-nav-group{width:100%}.fbw-nav-item{justify-content:center;padding:0}.fbw-nav-item span:first-child{font-size:17px}.fbw-nav-item span:last-child{display:none}.fbw-sidebar-foot{padding:12px 0 0}.fbw-user{display:none}.fbw-pagehead{padding:22px 20px 0}.fbw-page{padding:20px}.fbw-top{padding:0 18px}.fbw-grid{grid-template-columns:1fr}.fbw-grid-2{grid-template-columns:1fr}.fbw-orbit{display:none}.fbw-welcome{padding:25px}.fbw-welcome h2{font-size:23px}}
     `}</style>

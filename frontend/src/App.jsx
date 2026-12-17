@@ -88,7 +88,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [user]);
 
   const [tab, setTab] = useState(0);
-  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","bookings","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
+  const [workspacePage, setWorkspacePage] = useState(() => { const hash = window.location.hash.replace(/^#/, ""); return ["overview","bots","builder","inbox","learning","catalog","bookings","wording","lead-finder","analytics","heatmap","broadcasts","data","ai-data","time-machine","mini-store","orders","integrations","settings","billing","help"].includes(hash) ? hash : "builder"; });
   const [workspaceReturnPage, setWorkspaceReturnPage] = useState("analytics");
   const [mcpCopied, setMcpCopied] = useState(false);
   const [botId, setBotId] = useState(null);
@@ -107,6 +107,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [bookingMonth, setBookingMonth] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() }; });
   const [bookings, setBookings] = useState([]);
   const [bookingTick, setBookingTick] = useState(0);
+  const [wording, setWording] = useState(null);   // {defaults, groups, overrides}
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
   const [botName, setBotName] = useState("FreshMart Grocery Store");
@@ -153,6 +154,12 @@ function Builder({ user, onAuthed, onLogout }) {
     return () => { active = false; };
   }, [workspacePage, catalogTick]);
   const refreshCatalog = () => setCatalogTick(value => value + 1);
+  useEffect(() => {
+    if (workspacePage !== "wording" || !botId) { setWording(null); return; }
+    let active = true;
+    api.systemMessages(botId).then(r => { if (active) setWording(r); }).catch(() => { if (active) setWording(null); });
+    return () => { active = false; };
+  }, [workspacePage, botId]);
   useEffect(() => {
     if (workspacePage !== "bookings") return;
     let active = true;
@@ -1089,6 +1096,11 @@ function Builder({ user, onAuthed, onLogout }) {
       onUpdateLearningKnowledge={async (nodeId, knowledgeId, answer) => { await api.updateAiEmployeeKnowledge(botId,nodeId,knowledgeId,answer); refreshLearning(); }}
       onRetireLearningKnowledge={async (nodeId, knowledgeId) => { await api.retireAiEmployeeKnowledge(botId,nodeId,knowledgeId); refreshLearning(); }}
       onSaveLearningSettings={async (nodeId, current, changes) => { await api.saveAiEmployeeSettings(botId,nodeId,{...current,...changes}); refreshLearning(); }}
+      wording={wording}
+      onSaveWording={async (overrides) => {
+        const saved = await api.saveSystemMessages(botId, overrides);
+        setWording(w => w ? { ...w, overrides: saved.overrides || {} } : w);
+      }}
       bookings={bookings}
       bookingMonth={bookingMonth}
       onChangeBookingMonth={setBookingMonth}

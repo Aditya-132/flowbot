@@ -21,6 +21,8 @@ const EMPLOYEE_IMAGE_TASK = "Describe this photo for a colleague who cannot see 
   "this is a description to work from, not a transcript of everything visible. " +
   "No headings or bullet points. If it is unclear or unreadable, say so instead of guessing.";
 
+const systemMessages = require("./system-messages");
+
 const collectConfig = {
   collect: { field: "field", question: "question", ack: "Got it." },
   collect_number: { field: "field", question: "Please share a number:", ack: "Got it." },
@@ -512,7 +514,7 @@ function missingVar(node, vars) {
    Steps run in order; ask/ai/choice pause for the user's reply (ai chats
    until the customer types 0, then the remaining steps continue). */
 
-async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun, hooks) {
+async function runCustomSteps(node, session, out, startIdx, interpFn, optionPromptFn, dryRun, hooks, sys) {
   const steps = (node.config && Array.isArray(node.config.steps) ? node.config.steps : []);
   for (let i = startIdx; i < steps.length; i++) {
     const s = steps[i] || {};
@@ -547,31 +549,32 @@ async function runCustomSteps(node, session, out, startIdx, interpFn, optionProm
   return false; // ran to the end without pausing
 }
 
+// Each validator is handed the flow's own wording; module scope has no flow of its own.
 const ASK_VALIDATORS = {
-  number: (t) => {
+  number: (t, sys) => {
     const m = t.match(/\d+/);
-    return m ? { value: m[0] } : { error: "Please reply with a number (e.g. 2)." };
+    return m ? { value: m[0] } : { error: sys("collect.invalidNumber") };
   },
-  email: (t) =>
-    /^\S+@\S+\.\S+$/.test(t) ? { value: t } : { error: "That doesn't look like a valid email — please try again (e.g. name@example.com)." },
-  phone: (t) =>
-    t.replace(/\D/g, "").length >= 7 ? { value: t } : { error: "That doesn't look like a valid phone number — please send your full number." },
+  email: (t, sys) =>
+    /^\S+@\S+\.\S+$/.test(t) ? { value: t } : { error: sys("collect.invalidEmail") },
+  phone: (t, sys) =>
+    t.replace(/\D/g, "").length >= 7 ? { value: t } : { error: sys("collect.invalidPhoneAsk") },
 };
 
-function optionPrompt(c, vars, fallback = "Choose an option") {
+function buildOptionPrompt(c, vars, fallback, sys) {
   const options = c.options || [];
   const lines = options.map((o, i) => `${i + 1}. ${o}`).join("\n");
-  return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\nReply with a number.`;
+  return `${interp(c.prompt || fallback, vars)}\n\n${lines}\n\n${sys("menu.replyWithNumber")}`;
 }
 
-function miniStoreCartText(c, lines) {
+function miniStoreCartText(c, lines, sys) {
   const items = Array.isArray(lines) ? lines : [];
-  if (!items.length) return "🛒 Your cart is empty.";
+  if (!items.length) return sys("cart.emptyBasket");
   const rows = items.map((line, i) =>
     `${i + 1}. ${line.name} × ${line.quantity} — ${line.currency || c.currency || "₹"}${(line.price * line.quantity).toFixed(2)}`
   );
   const total = Math.round(items.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
-  return [interp(c.title || "🛒 Your cart", {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
+  return [interp(c.title || sys("cart.title"), {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
 }
 
 function catalogText(c, vars) {
@@ -656,6 +659,9 @@ async function handleMessage(flow, text, session, trace, dryRun, hooks) {
 }
 
 async function processMessage(flow, text, session, trace, dryRun, hooks) {
+  // What FlowBot says on its own behalf, in the owner's wording when they wrote one.
+  const sys = systemMessages.resolver(flow);
+  const optionPrompt = (c, vars, fallback = sys("menu.chooseOption")) => buildOptionPrompt(c, vars, fallback, sys);
   const out = [];
   const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
   let businessTimezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim();
@@ -686,12 +692,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
       if (menuTypes.has(cur.type)) {
         session.miniStoreLastMenu = cur.id;
-        const prompt = optionPrompt(c, session.vars, "Choose an option");
+        const prompt = optionPrompt(c, session.vars);
         // Invisible marker lets WhatsApp adapters distinguish this dedicated
         // block from legacy numbered menus without changing the visible copy.
         out.push(cur.type === "clickable_menu"
           ? `\u2063MENU:${JSON.stringify({
-              prompt: interp(c.prompt || "Choose an option", session.vars),
+              prompt: interp(c.prompt || sys("menu.chooseOption"), session.vars),
               options: (c.options || []).map((o) => interp(o, session.vars)),
               twilioContentSid: String(c.twilioContentSid || "").trim(),
             })}`
@@ -734,7 +740,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
         case "faq": {
           // Keep configured trigger keywords internal; never expose them in chat.
-          out.push("What would you like to know?\nType 0 when you're done.");
+          out.push(sys("faq.prompt"));
           session.state = cur.id;
           return;
         }
@@ -820,7 +826,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             })).filter((item) => item.name.trim() && Number.isFinite(item.priceShown) && item.priceShown >= 0 && Number.isFinite(item.priceUsed) && item.priceUsed >= 0),
           })).filter((list) => list.items.length);
           if (!lists.length) {
-            out.push("This order menu has no valid products. Add at least one list with valid product prices in the block settings.");
+            out.push(sys("error.orderMenuInvalid"));
             cur = next(cur.id, 0);
             break;
           }
@@ -901,7 +907,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         case "store_catalog": {
           const products = (Array.isArray(c.products) ? c.products : []).slice(0, 100);
           if (!products.length) {
-            out.push("This Store Catalog has no products configured yet.");
+            out.push(sys("error.storeCatalogEmpty"));
             cur = next(cur.id, 0);
             break;
           }
@@ -932,12 +938,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         case "cart": {
           const lines = Array.isArray(session.miniStoreCart) ? session.miniStoreCart : [];
           if (!lines.length) {
-            out.push("🛒 Your cart is empty. Browse a Store Catalog to add products.");
+            out.push(sys("cart.emptyBrowse"));
             cur = next(cur.id, 0);
             break;
           }
-          out.push(miniStoreCartText(c, lines));
-          out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+          out.push(miniStoreCartText(c, lines, sys));
+          out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
           session.state = `mini_cart|${cur.id}|action`;
           return;
         }
@@ -973,7 +979,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           const countryCode = String(c.countryCode || "").replace(/[^+\d]/g, "");
           const phone = String(c.phone || "").replace(/\D/g, "");
           if (!String(c.resolverName || "").trim() || !countryCode || !phone) {
-            out.push("Human handover is not configured: add resolver name, country code and WhatsApp number.");
+            out.push(sys("error.handoverNotConfigured"));
             return;
           }
           session.agentMode = true;
@@ -1021,7 +1027,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           const left = Number(leftText);
           const right = Number(rightText);
           if (!leftText || !rightText || !Number.isFinite(left) || !Number.isFinite(right)) {
-            out.push("Math operation needs two valid numbers. Check the values or variables in this block.");
+            out.push(sys("error.mathNeedsNumbers"));
             cur = next(cur.id, 0);
             break;
           }
@@ -1148,7 +1154,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         }
 
         case "custom": {
-          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun, hooks);
+          const waiting = await runCustomSteps(cur, session, out, 0, interp, optionPrompt, dryRun, hooks, sys);
           if (waiting) return;
           cur = next(cur.id, 0);
           break;
@@ -1532,14 +1538,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     if (decision.action === "reply") { out.push(String(decision.reply || "Could you tell me more?").slice(0,1200)); return out; }
     if (decision.action !== "navigate") {
-      out.push("Could you tell me a little more about what you'd like me to do?");
+      out.push(sys("ai.tellMeMore"));
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
     const forbiddenTypes = new Set(["welcome", "shopify_trigger", "ai_takeover", "goodbye"]);
     if (!target || target.id === takeoverId || forbiddenTypes.has(target.type)) {
       session.state = `takeover|${takeoverId}`;
-      out.push("I couldn't match that request to a configured step. Could you tell me a little more?");
+      out.push(sys("ai.noMatchingStep"));
       return out;
     }
 
@@ -1598,7 +1604,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
       : flow.nodes.find((n) => n.type === "welcome");
     if (!start) {
-      if (!event) out.push("This bot has no Welcome block configured yet.");
+      if (!event) out.push(sys("error.noWelcomeBlock"));
       return out;
     }
     await runFrom(start);
@@ -1643,7 +1649,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out.length ? out : ["Shopping assistant closed."];
       }
       if (!catalogProducts.length) {
-        out.push("I couldn't find any Store Catalog products in this flow yet. Add products to a Store Catalog block first.");
+        out.push(sys("error.noCatalogProducts"));
         return out;
       }
       if (dryRun) {
@@ -1676,7 +1682,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const json = raw.match(/\{[\s\S]*\}/);
         decision = JSON.parse(json ? json[0] : raw);
       } catch {
-        out.push("I can help you find the right product. What type of product or budget do you have in mind?");
+        out.push(sys("shop.askTypeOrBudget"));
         return out;
       }
       const indexes = Array.isArray(decision.productIndexes) ? decision.productIndexes : [];
@@ -1717,7 +1723,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const index = match ? Number(match[1] || match[2]) - 1 : -1;
       const product = (session.aiShopMatches || [])[index];
       if (!product) {
-        out.push("Please choose one of the recommended products by its number.");
+        out.push(sys("menu.pickRecommended"));
         return out;
       }
       session.aiShopPending = product;
@@ -1728,13 +1734,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const product = session.aiShopPending;
       if (!product) {
         session.state = `ai_shop|${nodeId}|chat`;
-        out.push("Tell me what product you're looking for.");
+        out.push(sys("shop.askWhatProduct"));
         return out;
       }
       const key = `${product.nodeId}:${product.index}`;
@@ -1756,13 +1762,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "after_add") {
       if (/^(find more products|find more|more|1)$/i.test(t)) {
         session.state = `ai_shop|${nodeId}|chat`;
-        out.push("Sure! What else are you looking for?");
+        out.push(sys("shop.anythingElse"));
         return out;
       }
       if (/^(view cart|cart|2)$/i.test(t)) {
         const cartNode = flow.nodes.find((item) => item.type === "cart");
         if (!cartNode) {
-          out.push("Your item is saved in the cart. Add a Cart block to your flow to review and checkout.");
+          out.push(sys("cart.noCartBlockItem"));
           session.state = `ai_shop|${nodeId}|chat`;
           return out;
         }
@@ -1776,13 +1782,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         const cartNode = flow.nodes.find((item) => item.type === "cart");
         session.state = null;
         if (!cartNode) {
-          out.push("Your items are saved, but this flow has no Cart block. Add a Cart block to finish shopping.");
+          out.push(sys("cart.noCartBlockItems"));
           return out;
         }
         await runFrom(cartNode);
         return out;
       }
-      out.push("Please choose Find more products, View cart or Finish shopping.");
+      out.push(sys("store.chooseFindCartFinish"));
       return out;
     }
   }
@@ -1811,7 +1817,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const pending = session.miniStorePending || {};
@@ -1823,7 +1829,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       }
       const price = Number(product.price);
       if (!Number.isFinite(price) || price < 0) {
-        out.push("This product has an invalid price. Please contact the store.");
+        out.push(sys("error.invalidPrice"));
         return out;
       }
       const quantity = Number(t);
@@ -1847,7 +1853,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "after_add") {
       if (/^(add more from this section|add more|same section|1)$/i.test(t)) {
         session.state = `mini_store|${nodeId}|select`;
-        out.push("Choose another product using its Add to Cart option above.");
+        out.push(sys("store.chooseAnotherProduct"));
         return out;
       }
       if (/^(continue|2)$/i.test(t)) {
@@ -1855,7 +1861,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await continueOrEnd(node, 0);
         return out;
       }
-      out.push("Please choose Add more from this section or Continue.");
+      out.push(sys("store.chooseAddMoreOrContinue"));
       return out;
     }
   }
@@ -1869,12 +1875,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
     const c = node.config || {};
     const cart = (session.miniStoreCart ??= []);
-    const showCart = () => miniStoreCartText(c, cart);
+    const showCart = () => miniStoreCartText(c, cart, sys);
     if (stage === "action") {
       const answer = t.toLowerCase();
       if (/^(checkout|1)$/i.test(answer)) {
         if (!cart.length) {
-          out.push("Your cart is empty.");
+          out.push(sys("cart.empty"));
           session.state = null;
           return out;
         }
@@ -1892,7 +1898,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       if (/^(remove item|remove|2)$/i.test(answer)) {
-        if (!cart.length) { out.push("Your cart is empty."); session.state = null; return out; }
+        if (!cart.length) { out.push(sys("cart.empty")); session.state = null; return out; }
         out.push(`Reply with the item number to update its quantity (use 0 to remove it):\n${cart.map((line, i) => `${i + 1}. ${line.name} × ${line.quantity}`).join("\n")}`);
         session.state = `mini_cart|${nodeId}|update`;
         return out;
@@ -1907,7 +1913,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           session.state = null;
           await runFrom(last);
         } else {
-          out.push("Choose a product category from your flow to continue shopping.");
+          out.push(sys("store.chooseCategory"));
           session.state = null;
         }
         return out;
@@ -1918,7 +1924,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (stage === "update") {
       const match = /^(\d+)\s*(?:[.)]\s*)?(\d+)?$/.exec(t);
       if (!match) {
-        out.push("Reply with the item number, followed by the new quantity. Example: 2 3. Use 0 as quantity to remove.");
+        out.push(sys("cart.updateHowTo"));
         return out;
       }
       const index = Number(match[1]) - 1;
@@ -1935,14 +1941,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       const quantity = Number(match[2]);
       if (quantity === 0) cart.splice(index, 1);
       else if (quantity <= 999) cart[index].quantity = quantity;
-      else { out.push("Quantity must be between 0 and 999."); return out; }
+      else { out.push(sys("cart.quantityBetween")); return out; }
       out.push(showCart());
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
       session.state = `mini_cart|${nodeId}|action`;
       return out;
     }
     if (stage === "quantity") {
-      if (!/^\d+$/.test(t) || Number(t) > 999) { out.push("Enter a quantity from 0 to 999."); return out; }
+      if (!/^\d+$/.test(t) || Number(t) > 999) { out.push(sys("cart.quantityRange")); return out; }
       const index = session.miniStoreUpdateIndex;
       if (!Number.isInteger(index) || !cart[index]) {
         session.state = `mini_cart|${nodeId}|action`;
@@ -1953,7 +1959,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       else cart[index].quantity = Number(t);
       delete session.miniStoreUpdateIndex;
       out.push(showCart());
-      out.push(`\u2063MENU:${JSON.stringify({ prompt: "What would you like to do?", options: ["Checkout", "Remove item", "Keep shopping"] })}`);
+      out.push(`\u2063MENU:${JSON.stringify({ prompt: sys("cart.whatNext"), options: ["Checkout", "Remove item", "Keep shopping"] })}`);
       session.state = `mini_cart|${nodeId}|action`;
       return out;
     }
@@ -2040,7 +2046,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
     if (stage === "quantity") {
       if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 999) {
-        out.push("Please enter a valid quantity from 1 to 999.");
+        out.push(sys("cart.quantityOneTo999"));
         return out;
       }
       const quantity = Number(t);
@@ -2086,7 +2092,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         await finishOrder();
         return out;
       }
-      out.push("Reply 1 to add items or 2 to generate your bill.");
+      out.push(sys("cart.chooseAction"));
       return out;
     }
   }
@@ -2108,7 +2114,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         return out;
       }
       const validator = ASK_VALIDATORS[s.validate];
-      const result = validator ? validator(t) : { value: t };
+      const result = validator ? validator(t, sys) : { value: t };
       if (result.error) {
         out.push(result.error);
         return out;
@@ -2116,7 +2122,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       session.state = null;
       session.vars[s.field || "value"] = result.value;
       if (s.ack) out.push(interp(s.ack, session.vars));
-      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
+      const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks, sys);
       if (!waiting) await continueOrEnd(node, 0);
       return out;
     }
@@ -2125,7 +2131,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
         delete (session.aiHist || {})[`${nodeId}:${idx}`];
         session.state = null;
-        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks);
+        const waiting = await runCustomSteps(node, session, out, idx + 1, interp, optionPrompt, dryRun, hooks, sys);
         if (!waiting) await continueOrEnd(node, 0);
         return out;
       }
@@ -2163,7 +2169,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (s.field) session.vars[s.field] = options[idx2];
       await continueOrEnd(node, idx2);
     } else {
-      out.push(`Sorry, I didn't catch that.\n\n${optionPrompt({ prompt: s.prompt, options }, session.vars)}`);
+      out.push(`${sys("menu.notUnderstood")}\n\n${optionPrompt({ prompt: s.prompt, options }, session.vars)}`);
     }
     return out;
   }
@@ -2249,7 +2255,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       if (cur.type === "language") session.vars.language = options[idx];
       await continueOrEnd(cur, idx);
     } else {
-      out.push(`Sorry, I didn't catch that.\n\n${optionPrompt(c, session.vars)}`);
+      out.push(`${sys("menu.notUnderstood")}\n\n${optionPrompt(c, session.vars)}`);
     }
     return out;
   }
@@ -2298,7 +2304,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const hit = (c.pairs || []).find((p) => t.toLowerCase().includes(String(p.k || "").toLowerCase()));
-    out.push(hit ? interp(hit.a, session.vars) : "I don't have an answer for that yet. Try another keyword, or type 0 to continue.");
+    out.push(hit ? interp(hit.a, session.vars) : sys("faq.noAnswer"));
     return out;
   }
 
@@ -2308,17 +2314,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     if (cur.type === "collect_email" && !/^\S+@\S+\.\S+$/.test(t)) {
-      out.push("That doesn't look like a valid email — please try again (e.g. name@example.com).");
+      out.push(sys("collect.invalidEmail"));
       return out;
     }
     if (cur.type === "collect_phone" && t.replace(/\D/g, "").length < 7) {
-      out.push("That doesn't look like a valid phone number — please send your full number with area code.");
+      out.push(sys("collect.invalidPhone"));
       return out;
     }
     if (cur.type === "collect_number") {
       const numMatch = t.match(/\d+/);
       if (!numMatch) {
-        out.push("Please reply with a number (e.g. 2).");
+        out.push(sys("menu.needNumber"));
         return out;
       }
       session.vars[fieldName(cur)] = numMatch[0];
@@ -2347,7 +2353,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (cur.type === "csat") {
     const rating = parseInt(t, 10);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      out.push("Please reply with a rating from 1 to 5.");
+      out.push(sys("rating.needOneToFive"));
       return out;
     }
     session.vars[c.field || "rating"] = String(rating);
@@ -2365,7 +2371,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       // not a customer-facing navigation graph. Never exit into a menu or
       // deterministic flow block just because the customer types "0/menu/back".
       if (session.aiEmployeeAutonomousNodeId === cur.id) {
-        out.push("I'm here to help. What would you like me to take care of?");
+        out.push(sys("ai.hereToHelp"));
         session.state = cur.id;
         return out;
       }
