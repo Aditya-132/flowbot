@@ -137,6 +137,9 @@ async function init() {
       created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Google Identity Services account linking.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users (google_sub) WHERE google_sub IS NOT NULL;`);
   // Signup phone details (safe for existing databases).
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT '+91';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
