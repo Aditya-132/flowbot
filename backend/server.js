@@ -1559,7 +1559,7 @@ app.post("/api/flows/:id/deactivate", wrap(async (req, res) => {
 // Open to guests like the canvas itself: it only proxies the requester's own
 // LLM key to their chosen provider and validates the generated flow. Nothing
 // is stored; the bot runtime stays deterministic.
-app.post("/api/assistant", wrap(async (req, res) => {
+app.post("/api/assistant", auth.requireAuth, wrap(async (req, res) => {
   const b = req.body || {};
   if (!String(b.apiKey || "").trim()) return res.status(400).json({ error: "add your AI provider API key in the panel first" });
   if (!String(b.message || "").trim()) return res.status(400).json({ error: "describe the bot you want" });
@@ -1984,11 +1984,6 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
 
 /* ------------------- Whinta (app.whinta.com) webhook ------------------- */
 // Demo helper: clear a bot's chat session so a fresh chat starts at Welcome.
-app.get("/whinta/_reset", wrap(async (req, res) => {
-  if (req.query.k !== "whinta-debug") return res.sendStatus(404);
-  if (req.query.key) await store.deleteChatSession(String(req.query.key));
-  res.json({ reset: req.query.key || null });
-}));
 // Incoming messages: parse Whinta's payload, run the same engine, reply via
 // Whinta's POST /api/send. Whinta also posts Message.Sent/Status events — those
 // are ignored by extractIncoming so the bot never talks to itself.
@@ -2411,7 +2406,7 @@ app.post("/api/flows/:id/timemachine", wrap(async (req, res) => {
    get stuck. Dry-run engine ⇒ no HTTP/email/AI ever fires; seeded PRNG ⇒ the
    same canvas always yields the same report. Open to guests like the canvas
    itself — the workload is fixed server-side and validateFlow caps flow size. */
-app.post("/api/chaos", wrap(async (req, res) => {
+app.post("/api/chaos", auth.requireAuth, wrap(async (req, res) => {
   const err = validateFlow(req.body || {});
   if (err) {
     const catalogLimit = String(err).startsWith("a Store Catalog needs ");
@@ -2665,8 +2660,13 @@ if (!process.env.VERCEL) {
 // <CRON_SECRET>" when a CRON_SECRET env var is set; enforce it when present so
 // the endpoint can't be triggered by the public.
 app.get("/api/cron/broadcasts", wrap(async (req, res) => {
-  const secret = process.env.CRON_SECRET;
-  if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+  // No secret configured means no one may run this, rather than everyone: it sends
+  // real broadcasts and reminders to real customers.
+  const secret = String(process.env.CRON_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!secret) return res.status(503).json({ error: "CRON_SECRET is not configured." });
+  const a = Buffer.from(secret), b = Buffer.from(supplied);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(401).json({ error: "unauthorized" });
   }
   // cron-job.org gives up after 30s, so stay under that; leftovers resume on the next minute's hit
